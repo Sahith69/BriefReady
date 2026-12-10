@@ -25,12 +25,17 @@ export function formatBriefForCopy(analysis: BriefAnalysis): string {
   const confirmedClient = analysis.items.filter(
     (i) => i.status === 'Confirmed' && i.provenance !== 'builder',
   );
-  const unclearItems = analysis.items.filter((i) => i.status === 'Unclear');
-  const missingItems = analysis.items.filter((i) => i.status === 'Missing');
+  const unclearItems = analysis.items.filter(
+    (i) => i.status === 'Unclear' && i.provenance !== 'builder',
+  );
+  const missingItems = analysis.items.filter(
+    (i) => i.status === 'Missing' && i.provenance !== 'builder',
+  );
   const builderEdits = analysis.items.filter((i) => i.provenance === 'builder');
   const builderGuesses = CARD_ORDER.filter((id) =>
     Boolean(analysis.cards[id].builderGuess?.trim()),
   );
+  const unresolvedConflicts = analysis.conflicts.filter((c) => !c.resolvedAction);
 
   lines.push('1. CONFIRMED FROM CLIENT');
   if (confirmedClient.length === 0) {
@@ -79,12 +84,14 @@ export function formatBriefForCopy(analysis: BriefAnalysis): string {
     }
   }
 
-  if (analysis.conflicts.length > 0) {
+  if (unresolvedConflicts.length > 0) {
     lines.push('');
     lines.push('5. UNRESOLVED CONFLICTS');
-    for (const conflict of analysis.conflicts) {
+    for (const conflict of unresolvedConflicts) {
+      const origLabel = messageLabelFor(analysis, conflict.originalMessageId);
+      const replyLabel = messageLabelFor(analysis, conflict.replyMessageId);
       lines.push(
-        `- ${conflict.summary} | Original: "${conflict.originalQuote}" vs. ${conflict.replyMessageId}: "${conflict.replyQuote}"`,
+        `- ${conflict.summary} | ${origLabel}: "${conflict.originalQuote}" vs. ${replyLabel}: "${conflict.replyQuote}"`,
       );
     }
   }
@@ -108,11 +115,14 @@ export function formatChecklistForCopy(analysis: BriefAnalysis): string {
   const excludedOrDeferred = analysis.checklist.filter(
     (c) =>
       c.status === 'Confirmed' &&
+      c.provenance !== 'builder' &&
       (c.scopeTag === 'Excluded' || c.scopeTag === 'Deferred'),
   );
-  const openItems = analysis.checklist.filter((c) => c.status === 'To be confirmed');
+  const openItems = analysis.checklist.filter(
+    (c) => c.status === 'To be confirmed' && c.provenance !== 'builder',
+  );
   const builderAdded = analysis.checklist.filter(
-    (c) => c.provenance === 'builder' && c.status === 'Confirmed',
+    (c) => c.provenance === 'builder',
   );
 
   lines.push('CONFIRMED DELIVERABLES');

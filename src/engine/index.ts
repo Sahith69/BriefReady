@@ -12,6 +12,8 @@ export {
   formatChecklistForCopy,
   formatQuestionsForCopy,
 } from './export.ts';
+export { extractClaimsFromSegment } from './extract.ts';
+export type { ExtractOptions, ExtractedClaim } from './extract.ts';
 export { analyzeBriefRequest } from './parser.ts';
 export {
   createSourceIndex,
@@ -24,7 +26,9 @@ export {
   classifyPolarity,
   extractNamedPages,
   isGreetingOrFiller,
+  matchEcommerceGoal,
   segmentMessage,
+  trimPunctuation,
 } from './rules.ts';
 export { SAMPLE_REQUESTS } from './samples.ts';
 export type { SampleRequest } from './samples.ts';
@@ -33,6 +37,7 @@ export {
   editChecklistItem,
   removeChecklistItem,
   resolveAmbiguousMatch,
+  resolveScopeConflict,
   setCardBuilderGuess,
   toggleChecklistItem,
   updateBriefItem,

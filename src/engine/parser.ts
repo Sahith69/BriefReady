@@ -2,27 +2,18 @@ import {
   CARD_TITLES,
   recomputeAnalysis,
 } from './blockers.ts';
+import { extractClaimsFromSegment } from './extract.ts';
+import type { ExtractedClaim } from './extract.ts';
 import { createSourceIndex, resolveQuoteSpan } from './quotes.ts';
 import type { SourceIndex } from './quotes.ts';
 import {
   BUILDER_CONTENT_OWNER_PATTERN,
-  BUDGET_PATTERN,
   CLIENT_CONTENT_OWNER_PATTERN,
-  DONE_CRITERIA_PATTERN,
-  EXPLICIT_DATE_PATTERN,
-  FEATURE_DEFS,
-  PAGE_COUNT_PATTERN,
   PASSIVE_MISSING_OWNER_PATTERN,
-  RELATIVE_DEADLINE_PATTERN,
-  SITE_GOAL_DEFS,
-  UNCLEAR_ASSET_PATTERN,
-  VAGUE_TERMS,
-  WEEKDAY_ONLY_PATTERN,
-  classifyPolarity,
-  extractNamedPages,
   isGreetingOrFiller,
   segmentMessage,
 } from './rules.ts';
+import type { TextSegment } from './rules.ts';
 import type {
   BriefAnalysis,
   BriefItem,
@@ -44,15 +35,7 @@ interface CandidatePoint {
   reason?: string;
   segmentText: string;
   segmentRawSpan: { start: number; end: number };
-}
-
-/**
- * Normalizes a matched quote snippet to a clean phrase inside `rawText` so
- * highlighting shows meaningful context (e.g. "No later than Friday" or
- * "don't need a blog") without leading/trailing punctuation.
- */
-function trimPunctuation(text: string): string {
-  return text.replace(/^[\s.,;:!?-]+|[\s.,;:!?-]+$/g, '');
+  segmentIndex: number;
 }
 
 /**
@@ -71,17 +54,17 @@ export function analyzeBriefRequest(rawText: string): BriefAnalysis {
 
   const sourceIndex = createSourceIndex(rawText, sourceMessageId);
   const segments = segmentMessage(sourceIndex.normalized);
-  const candidates: CandidatePoint[] = [];
   const coverage: SentenceCoverage[] = [];
-  const segmentItemsMap = new Map<number, CandidatePoint[]>();
-
-  const hasAnyExplicitDateInMessage = EXPLICIT_DATE_PATTERN.test(sourceIndex.normalized);
+  const extractedSegments: Array<{
+    segIdx: number;
+    seg: TextSegment;
+    rawSegSpan: { start: number; end: number };
+    claims: ExtractedClaim[];
+  }> = [];
 
   segments.forEach((seg, segIdx) => {
     const rawSegSpan = sourceIndex.mapNormRangeToRaw(seg.start, seg.end);
     const rawSegText = rawText.slice(rawSegSpan.start, rawSegSpan.end);
-    const segCandidates: CandidatePoint[] = [];
-    segmentItemsMap.set(segIdx, segCandidates);
 
     if (isGreetingOrFiller(seg.text)) {
       coverage.push({
@@ -97,299 +80,19 @@ export function analyzeBriefRequest(rawText: string): BriefAnalysis {
       return;
     }
 
-    // Passive asset statements ("Photos will be uploaded.") stay flagged for owner review.
-    if (
+    const claims = extractClaimsFromSegment(seg.text, {
+      mode: 'initial',
+      hasConfirmedExplicitDate: false,
+    });
+
+    const missingOwnerNote =
       PASSIVE_MISSING_OWNER_PATTERN.test(seg.text) &&
       !CLIENT_CONTENT_OWNER_PATTERN.test(seg.text) &&
       !BUILDER_CONTENT_OWNER_PATTERN.test(seg.text)
-    ) {
-      coverage.push({
-        id: `seg-${segIdx}`,
-        text: rawSegText,
-        start: rawSegSpan.start,
-        end: rawSegSpan.end,
-        isBullet: seg.isBullet,
-        status: 'Unmapped: Review',
-        linkedItemIds: [],
-        note: 'no owner stated',
-      });
-      return;
-    }
+        ? 'no owner stated'
+        : undefined;
 
-    // 1. Site Goal / Type (avoid overlapping spans within the same phrase like "online store website",
-    // while capturing distinct negated vs. positive goals in separate clauses like "website, not an online store").
-    const claimedGoalSpans: Array<{ start: number; end: number }> = [];
-    let hasIncludedGoal = false;
-    for (const def of SITE_GOAL_DEFS) {
-      const m = def.pattern.exec(seg.text);
-      if (!m) {
-        continue;
-      }
-      const mStart = m.index;
-      const mEnd = m.index + m[0].length;
-      const overlaps = claimedGoalSpans.some(
-        (s) => Math.max(s.start, mStart) < Math.min(s.end, mEnd),
-      );
-      if (overlaps) {
-        continue;
-      }
-      const polarity = classifyPolarity(seg.text, mStart);
-      const isIncluded = polarity.status === 'Confirmed' && polarity.scopeTag === 'Included';
-      if (hasIncludedGoal && isIncluded) {
-        continue;
-      }
-      if (isIncluded) {
-        hasIncludedGoal = true;
-      }
-      claimedGoalSpans.push({ start: mStart, end: mEnd });
-      const quoteText =
-        polarity.scopeTag === 'Excluded' ? trimPunctuation(seg.text) : m[0];
-      segCandidates.push({
-        cardId: def.cardId,
-        text: def.label,
-        status: polarity.status,
-        scopeTag: polarity.scopeTag,
-        quote: quoteText,
-        key: def.key,
-        reason: polarity.reason,
-        segmentText: seg.text,
-        segmentRawSpan: rawSegSpan,
-      });
-    }
-
-    // 2. Page Count (guarded against "phase 2", "24/7", etc.)
-    const pageMatch = PAGE_COUNT_PATTERN.exec(seg.text);
-    if (pageMatch) {
-      const polarity = classifyPolarity(seg.text, pageMatch.index);
-      segCandidates.push({
-        cardId: 'pages',
-        text: `Page count: ${pageMatch[0]}`,
-        status: polarity.status,
-        scopeTag: polarity.scopeTag,
-        quote: trimPunctuation(pageMatch[0]),
-        key: 'page_count',
-        reason: polarity.reason,
-        segmentText: seg.text,
-        segmentRawSpan: rawSegSpan,
-      });
-    }
-
-    // 3. Named Pages (e.g. Home, About, Services, Pricing, Contact)
-    for (const np of extractNamedPages(seg.text)) {
-      const polarity = classifyPolarity(seg.text, np.index);
-      segCandidates.push({
-        cardId: 'pages',
-        text: np.label,
-        status: polarity.status,
-        scopeTag: polarity.scopeTag,
-        quote: polarity.scopeTag === 'Excluded' ? trimPunctuation(seg.text) : np.quote,
-        key: np.key,
-        reason: polarity.reason,
-        segmentText: seg.text,
-        segmentRawSpan: rawSegSpan,
-      });
-    }
-
-    // 4. Features & Exclusions / Deferrals
-    for (const def of FEATURE_DEFS) {
-      const m = def.pattern.exec(seg.text);
-      if (!m) {
-        continue;
-      }
-      const polarity = classifyPolarity(seg.text, m.index);
-      const quoteText =
-        polarity.scopeTag === 'Excluded' || polarity.scopeTag === 'Deferred'
-          ? trimPunctuation(seg.text)
-          : trimPunctuation(m[0]);
-      segCandidates.push({
-        cardId: def.cardId,
-        text: def.label,
-        status: polarity.status,
-        scopeTag: polarity.scopeTag,
-        quote: quoteText,
-        key: def.key,
-        reason: polarity.reason,
-        segmentText: seg.text,
-        segmentRawSpan: rawSegSpan,
-      });
-    }
-
-    // 5. Content & Asset Owner
-    const clientContentMatch = CLIENT_CONTENT_OWNER_PATTERN.exec(seg.text);
-    const builderContentMatch = BUILDER_CONTENT_OWNER_PATTERN.exec(seg.text);
-    if (clientContentMatch) {
-      const polarity = classifyPolarity(seg.text, clientContentMatch.index);
-      segCandidates.push({
-        cardId: 'content',
-        text: 'Client provides copy/content or assets',
-        status: polarity.status,
-        scopeTag: polarity.scopeTag,
-        quote: trimPunctuation(clientContentMatch[0]),
-        key: 'content_owner',
-        reason: polarity.reason,
-        segmentText: seg.text,
-        segmentRawSpan: rawSegSpan,
-      });
-    } else if (builderContentMatch) {
-      const polarity = classifyPolarity(seg.text, builderContentMatch.index);
-      segCandidates.push({
-        cardId: 'content',
-        text: 'Builder writes or sources content',
-        status: polarity.status,
-        scopeTag: polarity.scopeTag,
-        quote: trimPunctuation(builderContentMatch[0]),
-        key: 'content_owner',
-        reason: polarity.reason,
-        segmentText: seg.text,
-        segmentRawSpan: rawSegSpan,
-      });
-    } else {
-      const assetMatch = UNCLEAR_ASSET_PATTERN.exec(seg.text);
-      if (assetMatch && !/\blogos?\b/i.test(assetMatch[0])) {
-        const polarity = classifyPolarity(seg.text, assetMatch.index);
-        if (polarity.status === 'Unclear') {
-          segCandidates.push({
-            cardId: 'content',
-            text: `Asset status unclear: ${trimPunctuation(seg.text)}`,
-            status: 'Unclear',
-            quote: trimPunctuation(seg.text),
-            key: 'unclear_asset',
-            reason: polarity.reason ?? 'Asset details uncertain',
-            segmentText: seg.text,
-            segmentRawSpan: rawSegSpan,
-          });
-        }
-      }
-    }
-
-    // 6. Dates & Deadlines (guarded against "phase 2" and "24/7")
-    const explicitDateMatch = EXPLICIT_DATE_PATTERN.exec(seg.text);
-    const relativeDateMatch = RELATIVE_DEADLINE_PATTERN.exec(seg.text);
-    const weekdayMatch = WEEKDAY_ONLY_PATTERN.exec(seg.text);
-
-    if (explicitDateMatch) {
-      const polarity = classifyPolarity(seg.text, explicitDateMatch.index);
-      const quotePhrase = trimPunctuation(
-        relativeDateMatch ? seg.text : explicitDateMatch[0],
-      );
-      segCandidates.push({
-        cardId: 'deadline',
-        text: `Target date: ${explicitDateMatch[0]}`,
-        status: polarity.status,
-        scopeTag: polarity.scopeTag,
-        quote: quotePhrase,
-        key: 'deadline_date',
-        reason: polarity.reason,
-        segmentText: seg.text,
-        segmentRawSpan: rawSegSpan,
-      });
-    } else if (relativeDateMatch) {
-      const polarity = classifyPolarity(seg.text, relativeDateMatch.index);
-      const relPhrase = trimPunctuation(relativeDateMatch[0]);
-      if (polarity.status === 'Confirmed' && polarity.scopeTag === 'Included') {
-        segCandidates.push({
-          cardId: 'deadline',
-          text: `Deadline limit: ${relPhrase}`,
-          status: 'Confirmed',
-          scopeTag: 'Included',
-          quote: relPhrase,
-          key: 'deadline_cap',
-          reason: 'Firm timing cap stated, but calendar date unconfirmed',
-          segmentText: seg.text,
-          segmentRawSpan: rawSegSpan,
-        });
-      } else {
-        segCandidates.push({
-          cardId: 'deadline',
-          text: `Timeline mention: ${relPhrase}`,
-          status: polarity.status,
-          scopeTag: polarity.scopeTag,
-          quote: relPhrase,
-          key: 'deadline_cap',
-          reason: polarity.reason,
-          segmentText: seg.text,
-          segmentRawSpan: rawSegSpan,
-        });
-      }
-
-      if (!hasAnyExplicitDateInMessage) {
-        const dateTargetQuote = weekdayMatch ? weekdayMatch[0] : relPhrase;
-        segCandidates.push({
-          cardId: 'deadline',
-          text: `Exact calendar date for "${dateTargetQuote}"`,
-          status: 'Unclear',
-          quote: dateTargetQuote,
-          key: 'deadline_date',
-          reason: 'Relative weekday/window without calendar date',
-          segmentText: seg.text,
-          segmentRawSpan: rawSegSpan,
-        });
-      }
-    } else if (weekdayMatch) {
-      segCandidates.push({
-        cardId: 'deadline',
-        text: `Mentioned day: ${weekdayMatch[0]} (exact date unclear)`,
-        status: 'Unclear',
-        quote: weekdayMatch[0],
-        key: 'deadline_date',
-        reason: 'Weekday mentioned without exact date',
-        segmentText: seg.text,
-        segmentRawSpan: rawSegSpan,
-      });
-    }
-
-    // 7. Definition of Done & Budget Constraints
-    const doneMatch = DONE_CRITERIA_PATTERN.exec(seg.text);
-    if (doneMatch) {
-      const polarity = classifyPolarity(seg.text, doneMatch.index);
-      segCandidates.push({
-        cardId: 'done',
-        text: `Handoff / done condition: ${trimPunctuation(seg.text)}`,
-        status: polarity.status,
-        scopeTag: polarity.scopeTag,
-        quote: trimPunctuation(seg.text),
-        key: 'done',
-        reason: polarity.reason,
-        segmentText: seg.text,
-        segmentRawSpan: rawSegSpan,
-      });
-    }
-
-    const budgetMatch = BUDGET_PATTERN.exec(seg.text);
-    if (budgetMatch) {
-      const polarity = classifyPolarity(seg.text, budgetMatch.index);
-      segCandidates.push({
-        cardId: 'goal',
-        text: `Budget constraint: ${trimPunctuation(budgetMatch[0])}`,
-        status: polarity.status,
-        scopeTag: polarity.scopeTag,
-        quote: trimPunctuation(budgetMatch[0]),
-        key: 'budget',
-        reason: polarity.reason,
-        segmentText: seg.text,
-        segmentRawSpan: rawSegSpan,
-      });
-    }
-
-    // 8. Vague Terms
-    for (const vague of VAGUE_TERMS) {
-      const m = vague.pattern.exec(seg.text);
-      if (!m) {
-        continue;
-      }
-      segCandidates.push({
-        cardId: vague.cardId,
-        text: `Vague term: "${m[0]}"`,
-        status: 'Unclear',
-        quote: m[0],
-        key: `vague:${vague.term.toLowerCase()}`,
-        reason: vague.questionPrompt,
-        segmentText: seg.text,
-        segmentRawSpan: rawSegSpan,
-      });
-    }
-
-    candidates.push(...segCandidates);
+    extractedSegments.push({ segIdx, seg, rawSegSpan, claims });
     coverage.push({
       id: `seg-${segIdx}`,
       text: rawSegText,
@@ -398,17 +101,49 @@ export function analyzeBriefRequest(rawText: string): BriefAnalysis {
       isBullet: seg.isBullet,
       status: 'Unmapped: Review',
       linkedItemIds: [],
+      ...(missingOwnerNote ? { note: missingOwnerNote } : {}),
     });
   });
 
+  // Only treat an explicit date as confirmed if it is actually Included (not "Not May 22").
+  const hasConfirmedExplicitDate = extractedSegments.some(({ claims }) =>
+    claims.some(
+      (c) =>
+        c.key === 'deadline_date' &&
+        c.isExplicitDate &&
+        c.status === 'Confirmed' &&
+        c.scopeTag !== 'Excluded' &&
+        c.scopeTag !== 'Deferred',
+    ),
+  );
+
+  const candidates: CandidatePoint[] = [];
+  for (const entry of extractedSegments) {
+    const finalClaims = hasConfirmedExplicitDate
+      ? extractClaimsFromSegment(entry.seg.text, {
+          mode: 'initial',
+          hasConfirmedExplicitDate: true,
+        })
+      : entry.claims;
+
+    for (const claim of finalClaims) {
+      candidates.push({
+        cardId: claim.cardId,
+        text: claim.text,
+        status: claim.status,
+        scopeTag: claim.scopeTag,
+        quote: claim.quote,
+        key: claim.key,
+        reason: claim.reason,
+        segmentText: entry.seg.text,
+        segmentRawSpan: entry.rawSegSpan,
+        segmentIndex: entry.segIdx,
+      });
+    }
+  }
+
   // Verify every quote against rawText via precomputed SourceIndex and link spans back to coverage.
   const verifiedItems: BriefItem[] = [];
-  const segIdByCandidate = new Map<CandidatePoint, number>();
-  segments.forEach((_, idx) => {
-    for (const c of segmentItemsMap.get(idx) ?? []) {
-      segIdByCandidate.set(c, idx);
-    }
-  });
 
   candidates.forEach((cand, idx) => {
     const res = resolveQuoteSpan(
@@ -447,9 +182,9 @@ export function analyzeBriefRequest(rawText: string): BriefAnalysis {
 
     verifiedItems.push(item);
 
-    const segIdx = segIdByCandidate.get(cand);
-    if (segIdx !== undefined && coverage[segIdx]) {
-      coverage[segIdx].linkedItemIds.push(id);
+    const cov = coverage[cand.segmentIndex];
+    if (cov) {
+      cov.linkedItemIds.push(id);
     }
   });
 
@@ -489,16 +224,18 @@ function mergeRepeatedQuotes(
   coverage: SentenceCoverage[],
 ): BriefItem[] {
   const deduped: BriefItem[] = [];
-  const seen = new Set<string>();
+  const seen = new Map<string, string>();
   const idRemap = new Map<string, string>();
 
   for (const item of items) {
     const spanKey = item.span ? `${item.span.start}-${item.span.end}` : 'amb';
     const sig = `${item.cardId}|${item.key ?? item.text}|${spanKey}|${item.status}|${item.scopeTag ?? ''}`;
-    if (seen.has(sig)) {
+    const existingId = seen.get(sig);
+    if (existingId) {
+      idRemap.set(item.id, existingId);
       continue;
     }
-    seen.add(sig);
+    seen.set(sig, item.id);
     deduped.push(item);
   }
 
@@ -548,9 +285,19 @@ function mergeRepeatedQuotes(
   }
 
   if (idRemap.size > 0) {
+    const resolveRemap = (id: string): string => {
+      let current = id;
+      const visited = new Set<string>();
+      while (idRemap.has(current) && !visited.has(current)) {
+        visited.add(current);
+        current = idRemap.get(current)!;
+      }
+      return current;
+    };
+
     for (const seg of coverage) {
       seg.linkedItemIds = Array.from(
-        new Set(seg.linkedItemIds.map((id) => idRemap.get(id) ?? id)),
+        new Set(seg.linkedItemIds.map(resolveRemap)),
       );
     }
   }
@@ -563,8 +310,8 @@ function mergeRepeatedQuotes(
 function appendMissingDecisions(items: BriefItem[]): BriefItem[] {
   const next = [...items];
 
-  const hasAny = (cardId: CardId): boolean =>
-    next.some((i) => i.cardId === cardId);
+  const hasUnclear = (cardId: CardId): boolean =>
+    next.some((i) => i.cardId === cardId && i.status === 'Unclear');
 
   const hasConfirmedIncluded = (cardId: CardId): boolean =>
     next.some(
@@ -575,7 +322,7 @@ function appendMissingDecisions(items: BriefItem[]): BriefItem[] {
         i.scopeTag !== 'Deferred',
     );
 
-  if (!hasAny('goal')) {
+  if (!hasConfirmedIncluded('goal') && !hasUnclear('goal')) {
     next.push({
       id: 'missing-goal',
       cardId: 'goal',
@@ -623,7 +370,13 @@ function appendMissingDecisions(items: BriefItem[]): BriefItem[] {
     });
   }
 
-  if (!hasAny('deadline')) {
+  const hasActiveOrUnclearDeadline = next.some(
+    (i) =>
+      i.cardId === 'deadline' &&
+      (i.status === 'Unclear' ||
+        (i.status === 'Confirmed' && i.scopeTag !== 'Excluded')),
+  );
+  if (!hasActiveOrUnclearDeadline) {
     next.push({
       id: 'missing-deadline',
       cardId: 'deadline',

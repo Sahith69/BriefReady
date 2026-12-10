@@ -26,15 +26,27 @@ export interface VagueTermDef {
   pattern: RegExp;
   questionPrompt: string;
   cardId: CardId;
-  options?: string[];
 }
 
-const ABBREVIATIONS_BEFORE_DOT = /\b(?:e\.g|i\.e|etc|vs|no|mr|mrs|ms|dr|inc|ltd|st|fig)$/i;
+export interface ExtractedPageMatch {
+  label: string;
+  quote: string;
+  key: string;
+  index: number;
+}
+
+export function trimPunctuation(text: string): string {
+  return text.replace(/^[\s.,;:!?-]+|[\s.,;:!?-]+$/g, '');
+}
+
+const ALWAYS_ABBREV_BEFORE_DOT = /\b(?:e\.g|i\.e|no|mr|mrs|ms|dr)$/i;
+const SOFT_ABBREV_BEFORE_DOT = /\b(?:etc|vs|st|inc|ltd|fig)$/i;
+const CLOSING_PUNCT = new Set([')', '"', "'", '\u201D', '\u2019', ']']);
 
 /**
  * Splits a raw request into sentence/line segments, preserving exact character
  * offsets and bullet flags while avoiding splits inside URLs, emails, decimals,
- * and common abbreviations.
+ * years ("2025. Plan"), and abbreviations.
  */
 export function segmentMessage(rawText: string): TextSegment[] {
   const segments: TextSegment[] = [];
@@ -48,7 +60,8 @@ export function segmentMessage(rawText: string): TextSegment[] {
     const lineEnd = nlIdx === -1 ? rawText.length : nlIdx;
     const rawLine = rawText.slice(lineStart, lineEnd);
 
-    const bulletMatch = /^\s*(?:[-*•]+|\d+[.)])\s+/.exec(rawLine);
+    // Restrict numbered bullets to 1-2 digits so years like "2025. Launch" stay normal text.
+    const bulletMatch = /^\s*(?:[-*•]+|\d{1,2}[.)])\s+/.exec(rawLine);
     const isBullet = bulletMatch !== null;
     const contentOffset = bulletMatch ? bulletMatch[0].length : 0;
     const body = rawLine.slice(contentOffset);
@@ -58,32 +71,41 @@ export function segmentMessage(rawText: string): TextSegment[] {
       let segStart = 0;
       for (let i = 0; i < body.length; i += 1) {
         const ch = body[i];
-        const isTerminator = ch === '.' || ch === '!' || ch === '?' || ch === ';';
-        if (!isTerminator) {
+        if (ch !== '.' && ch !== '!' && ch !== '?' && ch !== ';') {
           continue;
         }
 
-        const nextCh = body[i + 1];
         const prevCh = body[i - 1];
-        const atEndOrSpace = nextCh === undefined || /\s/.test(nextCh);
+        let endIdx = i;
+        while (endIdx + 1 < body.length && CLOSING_PUNCT.has(body[endIdx + 1])) {
+          endIdx += 1;
+        }
+        const afterEnd = body[endIdx + 1];
+        const atEndOrSpace = afterEnd === undefined || /\s/.test(afterEnd);
 
         if (ch === '.') {
-          // Skip decimals, emails, domains, and abbreviations like "e.g." or "No."
-          if (/\d/.test(prevCh ?? '') && /\d/.test(nextCh ?? '')) {
+          if (/\d/.test(prevCh ?? '') && /\d/.test(body[i + 1] ?? '')) {
             continue;
           }
-          if (nextCh !== undefined && !/\s/.test(nextCh)) {
+          if (!atEndOrSpace) {
             continue;
           }
           const prefix = body.slice(segStart, i);
-          if (ABBREVIATIONS_BEFORE_DOT.test(prefix)) {
+          if (ALWAYS_ABBREV_BEFORE_DOT.test(prefix)) {
             continue;
+          }
+          if (SOFT_ABBREV_BEFORE_DOT.test(prefix)) {
+            const rest = body.slice(endIdx + 1).trimStart();
+            if (rest.length > 0 && /^[a-z]/.test(rest)) {
+              continue;
+            }
           }
         }
 
         if (atEndOrSpace) {
-          pushTrimmedSegment(segments, body, bodyBaseStart, segStart, i + 1, isBullet);
-          segStart = i + 1;
+          pushTrimmedSegment(segments, body, bodyBaseStart, segStart, endIdx + 1, isBullet);
+          segStart = endIdx + 1;
+          i = endIdx;
         }
       }
 
@@ -128,27 +150,36 @@ function pushTrimmedSegment(
 }
 
 const GREETING_PATTERNS = [
-  /^(?:hi|hello|hey|dear\s+\w+|good\s+(?:morning|afternoon|evening))[,.!\s]*(?:hope\s+you(?:'re|\s+are)\s+(?:doing\s+)?well|how\s+are\s+you)?[.!,\s]*$/i,
+  /^(?:hi|hello|hey|dear\s+[a-z]{1,25}|good\s+(?:morning|afternoon|evening))(?:[,.!\s]+(?:team|there|all|hope\s+you(?:'re|\s+are)\s+(?:doing\s+)?well|how\s+are\s+you))?[,.!\s]*$/i,
   /^(?:hope\s+you(?:'re|\s+are)\s+(?:doing\s+)?well|hope\s+this\s+finds\s+you\s+well)[.!,\s]*$/i,
-  /^(?:thanks|thank\s+you|best|regards|cheers|warm\s+regards|sincerely)[,.!\s\w]*$/i,
-  /^(?:let\s+me\s+know(?:\s+what\s+you\s+think|\s+if\s+you\s+have\s+questions)?|looking\s+forward\s+to\s+hearing\s+from\s+you)[.!,\s]*$/i,
+  /^(?:thanks|thank\s+you|best|regards|cheers|warm\s+regards|sincerely)(?:\s+(?:again|all|so\s+much|in\s+advance))?(?:[,.!\s]+[a-z]{1,20})?[.!\s]*$/i,
+  /^(?:let\s+me\s+know(?:\s+(?:what\s+you\s+think|if\s+you\s+have\s+questions))?|looking\s+forward\s+to\s+hearing\s+from\s+you)[.!,\s]*$/i,
 ];
+
+const REQUIREMENT_HINT_GUARD =
+  /\b(?:need|want|build|create|make|website|site|page|pages|blog|shop|store|form|logo|payment|login|deadline|friday|monday|tuesday|wednesday|thursday|saturday|sunday|asap|quickly|modern|simple|bakery|portfolio)\b/i;
 
 export function isGreetingOrFiller(text: string): boolean {
   const cleaned = text.trim();
   if (!cleaned) {
     return true;
   }
+  if (REQUIREMENT_HINT_GUARD.test(cleaned)) {
+    return false;
+  }
   return GREETING_PATTERNS.some((re) => re.test(cleaned));
 }
 
 /**
- * Extracts the narrowest local clause around `matchIndex` so negation or
- * deferral in one clause does not bleed into a sibling clause.
+ * Extracts the narrowest local clause around `matchIndex` along with its exact
+ * start index in `segmentText` so offset math never breaks on repeated clauses.
  */
-function extractLocalClause(segmentText: string, matchIndex: number): string {
+function extractLocalClause(
+  segmentText: string,
+  matchIndex: number,
+): { clause: string; clauseStart: number } {
   const separators =
-    /[,;]|\b(?:but|however|although|whereas)\b|\band\s+(?=(?:we|i|you|they|also|please|add|include|keep|make|skip|exclude|don't|do\s+not)\b)/gi;
+    /[,;]|\b(?:but|however|although|whereas)\b|\band\s+(?=(?:we|i|you|they|it|there|also|please|want|need|include|add|keep|make|skip|exclude|omit|drop|save|leave|have|has|are|is|will|won't|don't|do\s+not|doesn't|[a-z]+\s+(?:are|is|will|won't|don't|should|must|can|might|may))\b)/gi;
   let clauseStart = 0;
   let clauseEnd = segmentText.length;
 
@@ -163,7 +194,10 @@ function extractLocalClause(segmentText: string, matchIndex: number): string {
     }
   }
 
-  return segmentText.slice(clauseStart, clauseEnd);
+  return {
+    clause: segmentText.slice(clauseStart, clauseEnd),
+    clauseStart,
+  };
 }
 
 function extractNarrowAndClause(clause: string, localMatchOffset: number): string {
@@ -183,24 +217,47 @@ function extractNarrowAndClause(clause: string, localMatchOffset: number): strin
   return clause.slice(start, end);
 }
 
-const FIRM_LIMIT_EXCEPTION = /\b(?:no\s+later\s+than|not\s+later\s+than|at\s+the\s+latest|no\s+more\s+than)\b/i;
+const MONTH_PATTERN =
+  '(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)';
+const WEEKDAY_PATTERN =
+  '(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)';
+
+const FIRM_LIMIT_EXCEPTION =
+  /\b(?:no\s+later\s+than|not\s+later\s+than|at\s+the\s+latest|no\s+more\s+than)\b/i;
 const POSITIVE_INCLUSION_EXCEPTION = /\b(?:not\s+only|not\s+just)\b/i;
 const POSITIVE_REMINDER_OR_IDIOM =
-  /\b(?:(?:don't|do\s+not|never|make\s+sure\s+not\s+to)\s+(?:forget|miss|skip|omit|drop|exclude|leave\s+out)|without\s+(?:a\s+)?doubt|no\s+(?:doubt|problem|worries|issue)|not\s+a\s+problem)\b/gi;
-const UNCERTAINTY_PATTERN =
-  /\b(?:maybe|perhaps|possibly|probably|might|could|unsure|not\s+sure|tbd|if\s+possible|if\s+budget\s+allows|thinking\s+about|optionally|around|roughly|approx(?:imately)?)\b|\b\d+\s*(?:-|to)\s*\d+\s+pages?\b/i;
-const DEFERRAL_PATTERN = /\b(?:phase\s*(?:2|two)|v2|version\s*2|later\s+(?:stage|phase|on)|at\s+a\s+later(?:\s+(?:date|stage|time))?|save\s+.*\s+for\s+later|leave\s+.*\s+for\s+later|for\s+later|next\s+phase|in\s+(?:the\s+)?future|after\s+launch)\b/i;
-const NEGATION_PATTERN = /\b(?:don't|do\s+not|doesn't|does\s+not|didn't|won't|will\s+not|no\s+need(?:\s+for)?|not\s+need(?:ing)?|not\s+require[sd]?|not\s+include[sd]?|not\s+(?:a|an|the|any|for)|without|skip(?:ping)?|exclude(?:d|ing)?|drop(?:ping)?|omit(?:ted|ting)?|no\s+(?:extra\s+)?)\b|\bnot\s*$/i;
-const POST_NEGATION_PATTERN = /\b(?:not\s+needed|not\s+required|excluded|out\s+of\s+scope|skipped)\b/i;
+  /\b(?:(?:don't|do\s+not|never|make\s+sure\s+not\s+to)\s+(?:forget|miss|skip|omit|drop|exclude|leave\s+out)|no\s+(?:doubt|problem|worries|issue|question|matter\s+what)|not\s+a\s+problem)\b/gi;
+
+// When "without <something>" precedes an active requirement verb ("Without question we need a logo"),
+// "without" modifies an introductory prepositional phrase rather than negating the object after the verb.
+const WITHOUT_WITH_ACTIVE_VERB =
+  /\bwithout\b[^.!?;,\n]{0,40}\b(?:(?:we|i|you|they|please)\s+(?:need|want|require|should|must|will|include|add)|(?:include|add)\s+(?:a|an|the)\b)/i;
+
+const UNCERTAINTY_PATTERN = new RegExp(
+  `\\b(?:maybe|perhaps|possibly|probably|might|unsure|not\\s+sure|tbd|if\\s+possible|if\\s+budget\\s+allows|thinking\\s+about|optionally|roughly|approx(?:imately)?)\\b|\\bcould\\b(?!\\s+(?:you|we)\\b)|\\baround\\s+(?:(?:\\$|₹|€|£)\\s*)?(?:\\d+|one|two|three|four|five|six|seven|eight|nine|ten|${WEEKDAY_PATTERN}|${MONTH_PATTERN}|next|this)\\b|\\beither\\b(?=[^.!?;,\\n]{1,50}\\bor\\b)|\\b\\d+\\s*(?:-|to)\\s*\\d+\\s+pages?\\b`,
+  'i',
+);
+
+const DEFERRAL_PATTERN =
+  /\b(?:phase\s*(?:2|two)|v2|version\s*2|later\s+(?:stage|phase|on)|at\s+a\s+later(?:\s+(?:date|stage|time))?|save\s+[^.!?;,\n]{1,60}?\s+for\s+later|leave\s+[^.!?;,\n]{1,60}?\s+for\s+later|for\s+later|next\s+phase|in\s+(?:the\s+)?future|after\s+launch)\b/i;
+
+const SEGMENT_LEADING_DEFERRAL = /^(?:phase\s*(?:2|two)|v2|version\s*2)\s*:/i;
+
+const NEGATION_PATTERN =
+  /\b(?:don't|do\s+not|doesn't|does\s+not|didn't|won't|will\s+not|can't|cannot|never|no\s+thanks\s+to|no\s+need(?:\s+for)?|not\s+need(?:ing)?|not\s+require[sd]?|not\s+include[sd]?|not\s+(?:a|an|the|any|for)|without|skip(?:ping)?|exclude(?:d|ing)?|drop(?:ping)?|omit(?:ted|ting)?)\b|\bnot\s*$/i;
+
+const CONTEXTUAL_NO_NEGATION =
+  /(?:^|\b(?:with|have|want|need|and|or)\s+)\bno\s+(?:[a-z]+\s+){0,2}(?:(?:or|and)\s+(?:a|an|the)?\s*(?:[a-z]+\s+){0,2})?$|\bno\s+(?:extra\s+)?(?:a|an|the)?\s*$/i;
+
+const POST_NEGATION_PATTERN =
+  /\b(?:not\s+needed|not\s+required|excluded|out\s+of\s+scope|skipped|not\s+ready)\b/i;
 
 /**
  * Classifies whether a matched phrase is Included, Excluded, Deferred, or Unclear.
- * Safely handles exceptions like "no later than Friday", "not only a blog",
- * "don't forget the contact form", "no problem", and "without a doubt".
  */
 export function classifyPolarity(segmentText: string, matchStart: number): PolarityResult {
-  const clause = extractLocalClause(segmentText, matchStart);
-  const localMatchOffset = Math.max(0, matchStart - segmentText.indexOf(clause));
+  const { clause, clauseStart } = extractLocalClause(segmentText, matchStart);
+  const localMatchOffset = Math.max(0, matchStart - clauseStart);
   const andSubClause = extractNarrowAndClause(clause, localMatchOffset);
   const beforeMatch = clause.slice(0, localMatchOffset);
   const afterMatch = clause.slice(localMatchOffset);
@@ -212,16 +269,14 @@ export function classifyPolarity(segmentText: string, matchStart: number): Polar
     };
   }
 
-  // Strip "no later than" and positive idioms like "don't forget" / "without a doubt"
-  // so they never trigger deferral or false exclusion.
   const subClauseWithoutLimit = andSubClause
     .replace(FIRM_LIMIT_EXCEPTION, '')
     .replace(POSITIVE_REMINDER_OR_IDIOM, '');
-  const beforeClean = beforeMatch
-    .replace(FIRM_LIMIT_EXCEPTION, '')
-    .replace(POSITIVE_REMINDER_OR_IDIOM, '');
 
-  if (DEFERRAL_PATTERN.test(subClauseWithoutLimit)) {
+  if (
+    DEFERRAL_PATTERN.test(subClauseWithoutLimit) ||
+    (SEGMENT_LEADING_DEFERRAL.test(segmentText) && !/\bphase\s*1\b|\bnow\b/i.test(andSubClause))
+  ) {
     return {
       status: 'Confirmed',
       scopeTag: 'Deferred',
@@ -237,9 +292,17 @@ export function classifyPolarity(segmentText: string, matchStart: number): Polar
     };
   }
 
+  let beforeClean = beforeMatch
+    .replace(FIRM_LIMIT_EXCEPTION, '')
+    .replace(POSITIVE_REMINDER_OR_IDIOM, '');
+
+  if (WITHOUT_WITH_ACTIVE_VERB.test(beforeClean)) {
+    beforeClean = beforeClean.replace(WITHOUT_WITH_ACTIVE_VERB, '');
+  }
+
   if (
     NEGATION_PATTERN.test(beforeClean) ||
-    /\bno\s*$/i.test(beforeClean) ||
+    CONTEXTUAL_NO_NEGATION.test(beforeClean) ||
     POST_NEGATION_PATTERN.test(afterMatch)
   ) {
     return {
@@ -255,14 +318,41 @@ export function classifyPolarity(segmentText: string, matchStart: number): Polar
   };
 }
 
+export const EXPLICIT_ECOMMERCE_PATTERN =
+  /\b(?:e-?commerce(?:\s+(?:site|website|store|shop))?|online\s+(?:store|shop)|web\s+shop|shop(?:ping)?\s+site)\b/i;
+
+const STANDALONE_STORE_ACTION_PATTERN =
+  /\b(?:add|build|create|need|want|include|launch|open)\s+(?:(?:a|an|the)\s+)?(?:store|shop)\b/i;
+
+const PHYSICAL_BUSINESS_MODIFIERS =
+  /\b(?:coffee|pizza|bakery|flower|barber|cake|auto|repair|bike|book|gift|print|pet|ice\s+cream|tea|wine|shoe|candy|sweet|donut|sandwich|taco|burger|deli|hardware|thrift|local|corner|carpentry|repair|beauty|smoke|pawn|tailor|grocery)\s+(?:store|shop)\b|\bfor\s+(?:my|our|the|a)\s+(?:[a-z]+\s+){0,2}(?:store|shop)\b|\b(?:store|shop)\s+(?:website|site|page|hours|address|location|locations)\b|\b(?:i|we|you|they|people|customers|users)\s+shop\b/i;
+
+/**
+ * Finds an e-commerce goal match while distinguishing actual online store
+ * deliverables from physical business names ("coffee shop website", "pizza shop")
+ * and verbs ("I shop online daily").
+ */
+export function matchEcommerceGoal(segmentText: string): RegExpExecArray | null {
+  const explicit = EXPLICIT_ECOMMERCE_PATTERN.exec(segmentText);
+  if (explicit) {
+    return explicit;
+  }
+
+  const standalone = STANDALONE_STORE_ACTION_PATTERN.exec(segmentText);
+  if (standalone && !PHYSICAL_BUSINESS_MODIFIERS.test(segmentText)) {
+    return standalone;
+  }
+
+  return null;
+}
+
 export const SITE_GOAL_DEFS: FeatureDef[] = [
   {
     key: 'site_ecommerce',
     label: 'Online store / e-commerce website',
     checklistText: 'Set up core online store website structure',
     cardId: 'goal',
-    pattern:
-      /\b(?:e-?commerce(?:\s+(?:site|website|store|shop))?|online\s+(?:store|shop)|web\s+shop|shop(?:ping)?\s+site)\b|(?<!app\s|play\s)\b(?:shop|store)\b(?!\s+(?:hours|address|location|locations))\b/i,
+    pattern: EXPLICIT_ECOMMERCE_PATTERN,
   },
   {
     key: 'site_portfolio',
@@ -321,7 +411,7 @@ export const FEATURE_DEFS: FeatureDef[] = [
     label: 'Online payments / checkout',
     checklistText: 'Integrate checkout & payment flow',
     cardId: 'features',
-    pattern: /\b(?:payments?|checkout|stripe|razorpay|paypal|shopping\s+cart|cart)\b/i,
+    pattern: /\b(?:payments?|checkout|online\s+ordering|stripe|razorpay|paypal|shopping\s+cart|cart)\b/i,
   },
   {
     key: 'booking',
@@ -363,7 +453,8 @@ export const FEATURE_DEFS: FeatureDef[] = [
     label: 'Multi-language support',
     checklistText: 'Add multi-language page support',
     cardId: 'features',
-    pattern: /\b(?:multi[\s-]?lingual|spanish|french|german|hindi|kannada|arabic|translations?)\b/i,
+    pattern:
+      /\b(?:multi[\s-]?lingual|translations?|in\s+(?:spanish|french|german|hindi|kannada|arabic)|(?:spanish|french|german|hindi|kannada|arabic)\s+(?:version|language|site|support|pages?))\b/i,
   },
   {
     key: 'mobile_friendly',
@@ -388,33 +479,24 @@ export const FEATURE_DEFS: FeatureDef[] = [
   },
 ];
 
-export interface ExtractedPageMatch {
-  label: string;
-  quote: string;
-  key: string;
-  index: number;
-}
-
 const SINGLE_PAGE_WORDS =
   /\b(home\s*page|home|about\s+us|about|services?|pricing|contact(?:\s+us)?|faq|testimonials?|menu|catalog|products?|team|careers?)\b(?:\s+pages?)?/gi;
 
 /**
  * Extracts page names only when context clearly indicates website pages
- * (explicit "page/pages" mention, "homepage", or capitalized multi-page list),
- * avoiding ordinary English phrases like "small team" or "about our services".
+ * (explicit "page/pages" suffix, "homepage", "about us", or capitalized multi-page list).
  */
 export function extractNamedPages(segmentText: string): ExtractedPageMatch[] {
-  const hasExplicitPagesContext = /\bpages?\b|\bhomepage\b/i.test(segmentText);
+  const hasListPageContext = /\bpages\b|\bpages?\s*:/i.test(segmentText);
   const results: ExtractedPageMatch[] = [];
   const rawMatches: Array<{ raw: string; word: string; index: number; hasPageSuffix: boolean }> = [];
 
-  SINGLE_PAGE_WORDS.lastIndex = 0;
-  let m: RegExpExecArray | null;
-  while ((m = SINGLE_PAGE_WORDS.exec(segmentText)) !== null) {
-    const raw = m[0].replace(/^[\s.,;:!?-]+|[\s.,;:!?-]+$/g, '');
+  for (const m of segmentText.matchAll(SINGLE_PAGE_WORDS)) {
+    const matchIndex = m.index ?? 0;
+    const raw = trimPunctuation(m[0]);
     const word = m[1].trim();
-    const after = segmentText.slice(m.index + m[0].length);
-    const before = segmentText.slice(Math.max(0, m.index - 12), m.index);
+    const after = segmentText.slice(matchIndex + m[0].length);
+    const before = segmentText.slice(Math.max(0, matchIndex - 12), matchIndex);
 
     if (/^contact$/i.test(word) && /^\s+(?:form|me|us|you)\b/i.test(after)) {
       continue;
@@ -428,14 +510,14 @@ export function extractNamedPages(segmentText: string): ExtractedPageMatch[] {
     if (/^team$/i.test(word) && /\b(?:our|my|the|small|a)\s+$/i.test(before)) {
       continue;
     }
-    if (/^services?$/i.test(word) && /\b(?:our|your|their)\s+$/i.test(before) && !hasExplicitPagesContext) {
+    if (/^services?$/i.test(word) && /\b(?:our|your|their)\s+$/i.test(before) && !hasListPageContext) {
       continue;
     }
 
     rawMatches.push({
       raw,
       word,
-      index: m.index,
+      index: matchIndex,
       hasPageSuffix: /\bpages?$/i.test(raw) || /^home\s*page$/i.test(word),
     });
   }
@@ -445,7 +527,7 @@ export function extractNamedPages(segmentText: string): ExtractedPageMatch[] {
   for (const hit of rawMatches) {
     const isExplicit =
       hit.hasPageSuffix ||
-      hasExplicitPagesContext ||
+      hasListPageContext ||
       /^faq$/i.test(hit.word) ||
       /^about\s+us$/i.test(hit.word) ||
       (capitalizedHits >= 2 && /^[A-Z]/.test(hit.word));
@@ -454,7 +536,10 @@ export function extractNamedPages(segmentText: string): ExtractedPageMatch[] {
       continue;
     }
 
-    const cleanName = hit.word.replace(/\s+page$/i, '').trim();
+    let cleanName = hit.word.replace(/\s*page$/i, '').trim();
+    if (/^home$/i.test(cleanName)) {
+      cleanName = 'home';
+    }
     const label = `${cleanName[0].toUpperCase()}${cleanName.slice(1).toLowerCase()} page`;
     results.push({
       label,
@@ -468,7 +553,7 @@ export function extractNamedPages(segmentText: string): ExtractedPageMatch[] {
 }
 
 export const PAGE_COUNT_PATTERN =
-  /\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten|single)\s*(?:-|\s+to\s+\d+\s+)?pages?\b|\b(\d+)\s*-?\s*page\s+(?:site|website|app)\b|\b(?:single|one)[\s-]page\b/i;
+  /\b((?:\d+(?:\s*(?:-|to)\s*\d+)?)|one|two|three|four|five|six|seven|eight|nine|ten|single)(?:\s*-\s*|\s+)pages?\b|\b((?:\d+(?:\s*(?:-|to)\s*\d+)?))\s*-?\s*page\s+(?:site|website|app)\b|\b(?:single|one)[\s-]page\b/i;
 
 export const VAGUE_TERMS: VagueTermDef[] = [
   {
@@ -563,29 +648,39 @@ export const VAGUE_TERMS: VagueTermDef[] = [
   },
 ];
 
-export const EXPLICIT_DATE_PATTERN =
-  /\b(?:(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+\d{1,2}(?:st|nd|rd|th)?(?:,?\s+\d{4})?|\d{1,2}(?:st|nd|rd|th)?\s+(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)(?:,?\s+\d{4})?|\d{4}-\d{2}-\d{2}|(?:0?[1-9]|[12]\d|3[01])\/(?:0?[1-9]|1[0-2])\/\d{2,4})\b/i;
+export const EXPLICIT_DATE_PATTERN = new RegExp(
+  `\\b(?:${MONTH_PATTERN}\\s+\\d{1,2}(?:st|nd|rd|th)?(?:,?\\s+\\d{4})?|\\d{1,2}(?:st|nd|rd|th)?\\s+${MONTH_PATTERN}(?:,?\\s+\\d{4})?|\\d{4}-\\d{2}-\\d{2}|(?:0?[1-9]|[12]\\d|3[01])/(?:0?[1-9]|1[0-2])/\\d{2,4}|(?:0?[1-9]|1[0-2])/(?:0?[1-9]|[12]\\d|3[01])/\\d{2,4})\\b`,
+  'i',
+);
+
+export const RELATIVE_DEADLINE_PATTERN = new RegExp(
+  `\\b(?:(?:no\\s+later\\s+than|not\\s+later\\s+than|by|before|on)\\s+(?:(?:this|next)\\s+)?(?:${WEEKDAY_PATTERN}|(?:the\\s+)?(?:[12]?\\d|3[01])(?:st|nd|rd|th))|(?:this|next)\\s+${WEEKDAY_PATTERN}|(?:no\\s+later\\s+than|within|in)\\s+\\d+\\s+(?:days?|weeks?|months?)|end\\s+of\\s+(?:(?:this|next)\\s+)?(?:week|month)|next\\s+week|this\\s+week|tomorrow)\\b`,
+  'i',
+);
+
+export const WEEKDAY_ONLY_PATTERN = new RegExp(`\\b${WEEKDAY_PATTERN}\\b`, 'i');
+
+const CONTENT_OBJECT_PATTERN =
+  '(?:copy(?:writing)?|text|content|wording|photos?|images?|pictures?|logos?|assets?|branding|materials?|media|files?)';
+
+export const CLIENT_CONTENT_OWNER_PATTERN = new RegExp(
+  `\\b(?:(?:we|i)(?:'ll|\\s+(?:will|can))?\\s+(?:provide|send|supply|share|write|give)(?=\\s+(?:(?:all|the|our|some|my)\\s+(?:own\\s+)?)?${CONTENT_OBJECT_PATTERN}\\b)|client\\s+(?:provides?|sends?|supplies|writes?)|we\\s+(?:already\\s+)?have\\s+(?:the\\s+)?${CONTENT_OBJECT_PATTERN}|all\\s+${CONTENT_OBJECT_PATTERN}\\s+(?:are\\s+)?ready)\\b`,
+  'i',
+);
+
+export const BUILDER_CONTENT_OWNER_PATTERN = new RegExp(
+  `\\b(?:you(?:'ll|\\s+will)?\\s+(?:write|create|provide|source)\\s+(?:(?:all|the|our)\\s+)?${CONTENT_OBJECT_PATTERN}|need\\s+you\\s+to\\s+(?:write|create|source)\\s+(?:(?:all|the|our)\\s+)?${CONTENT_OBJECT_PATTERN}|write\\s+(?:the\\s+)?(?:copy|text|content)\\s+for\\s+us|use\\s+stock\\s+photos|copywriting\\s+included)\\b`,
+  'i',
+);
 
 export const UNCLEAR_ASSET_PATTERN =
   /\b(?:logo|branding|brand\s+assets?|photos?|images?|copy|text|content)\b/i;
 
-export const RELATIVE_DEADLINE_PATTERN =
-  /\b(?:(?:no\s+later\s+than|not\s+later\s+than|by|before|on)\s+(?:(?:this|next)\s+)?(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|(?:the\s+)?(?:[12]?\d|3[01])(?:st|nd|rd|th))|(?:this|next)\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)|(?:no\s+later\s+than|within|in)\s+\d+\s+(?:days?|weeks?|months?)|end\s+of\s+(?:this\s+|next\s+)?(?:week|month)|next\s+week|this\s+week|tomorrow)\b/i;
-
-export const WEEKDAY_ONLY_PATTERN =
-  /\b(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/i;
-
-export const CLIENT_CONTENT_OWNER_PATTERN =
-  /\b(?:(?:we|i)(?:'ll|\s+will|\s+can)?\s+(?:provide|send|supply|share|write|give)|client\s+(?:provides?|sends?|supplies|writes?)|we\s+(?:already\s+)?have\s+(?:the\s+)?(?:copy|text|content|photos|images|logo)|all\s+(?:text|copy|content|photos|images)\s+(?:are\s+)?ready)\b/i;
-
-export const BUILDER_CONTENT_OWNER_PATTERN =
-  /\b(?:you(?:'ll|\s+will)?\s+(?:write|create|provide|source)|need\s+you\s+to\s+(?:write|create|source)|write\s+(?:the\s+)?(?:copy|text|content)\s+for\s+us|use\s+stock\s+photos|copywriting\s+included)\b/i;
-
 export const PASSIVE_MISSING_OWNER_PATTERN =
-  /\b(?:photos?|images?|assets?|text|copy|content|logo|branding)\s+(?:will\s+be|need\s+to\s+be|needs\s+to\s+be|are\s+to\s+be|should\s+be)\s+(?:uploaded|added|provided|sent|written|updated|created|shared)\b/i;
+  /\b(?:photos?|images?|assets?|text|copy|content|logo|branding)\s+(?:will\s+be|need\s+to\s+be|needs\s+to\s+be|are\s+to\s+be|should\s+be)\s+(?:uploaded|added|provided|sent|written|updated|created|shared)\b|\b(?:photos?|images?|assets?|text|copy|content|logo|branding)\s+(?:is|are)\s+not\s+ready\b/i;
 
 export const DONE_CRITERIA_PATTERN =
-  /\b(?:live\s+on\s+(?:our|your|the|client'?s?)?\s*(?:domain|server|host|hosting|vercel|netlify|github)|deployed(?:\s+to|\s+on)?|launch(?:ed)?\s+on\s+(?:our|your|the|client'?s?)?\s*(?:domain|server|host|hosting|vercel|netlify)|hand(?:off|over)|source\s+code|zip\s+file|figma\s+file|revision\s+rounds?|revisions?\s+included|acceptance\s+(?:criteria|testing)|final\s+sign[\s-]?off|definition\s+of\s+done|vercel|netlify|github\s+pages|our\s+domain)\b/i;
+  /\b(?:live\s+on\s+(?:(?:our|your|the|client'?s?)\s+)?(?:domain|server|host|hosting|vercel|netlify|github)|deployed(?:\s+(?:to|on))?|launch(?:ed)?\s+on\s+(?:(?:our|your|the|client'?s?)\s+)?(?:domain|server|host|hosting|vercel|netlify)|hand(?:off|over)|source\s+code|zip\s+file|figma\s+file|revision\s+rounds?|revisions?\s+included|acceptance\s+(?:criteria|testing)|final\s+sign[\s-]?off|definition\s+of\s+done|vercel|netlify|github\s+pages|our\s+domain)\b/i;
 
 export const BUDGET_PATTERN =
-  /(?:\$|₹|€|£)\s*\d[\d,]*(?:\.\d+)?(?:\s*[kKmM])?|\b\d[\d,]*(?:\.\d+)?\s*(?:usd|inr|eur|gbp|rs|rupees|dollars)\b|\bbudget(?:\s+is|\s+around|\s+of)?\s+(?:max\s+|under\s+)?(?:\$|₹|€|£)?\d[\d,]*/i;
+  /\bbudget(?:\s+(?:is|around|of))?(?:\s+(?:max|under))?\s+(?:\$|₹|€|£)?\d[\d,]*(?:\.\d+)?(?:\s*[kKmM])?|(?:\$|₹|€|£)\s*\d[\d,]*(?:\.\d+)?(?:\s*[kKmM])?|\b\d[\d,]*(?:\.\d+)?\s*(?:usd|inr|eur|gbp|rs|rupees|dollars)\b/i;

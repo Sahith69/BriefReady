@@ -10,7 +10,6 @@ import type {
   SentenceCoverage,
   SentenceStatus,
 } from './types.ts';
-import { isGreetingOrFiller } from './rules.ts';
 
 export const CARD_ORDER: CardId[] = [
   'goal',
@@ -28,6 +27,32 @@ export const CARD_TITLES: Record<CardId, string> = {
   content: 'Content & Asset Owner',
   deadline: 'Timeline & Deadline',
   done: 'Definition of Done',
+};
+
+const STANDARD_CARD_MESSAGES: Record<
+  Exclude<CardId, 'deadline'>,
+  { confirmedUnclear: string; onlyUnclear: string }
+> = {
+  goal: {
+    confirmedUnclear: 'clarify vague style/goal',
+    onlyUnclear: 'clarify unclear goal wording',
+  },
+  pages: {
+    confirmedUnclear: 'clarify page scope',
+    onlyUnclear: 'clarify page count',
+  },
+  features: {
+    confirmedUnclear: 'confirm tentative features',
+    onlyUnclear: 'confirm unclear features',
+  },
+  content: {
+    confirmedUnclear: 'confirm changing/unclear assets',
+    onlyUnclear: 'confirm asset owner',
+  },
+  done: {
+    confirmedUnclear: 'clarify completion details',
+    onlyUnclear: 'clarify what finished means',
+  },
 };
 
 /**
@@ -86,79 +111,8 @@ export function buildScopeCards(
     const blockerReasons: string[] = [];
     let readiness: CardReadiness = 'Empty';
 
-    if (id === 'goal') {
-      if (hasConfirmedIncluded('goal')) {
-        if (!pagesConfirmed) {
-          blockedBy.push('pages');
-          blockerReasons.push('needs pages');
-        }
-        if (!featuresConfirmed) {
-          blockedBy.push('features');
-          blockerReasons.push('needs features');
-        }
-        if (hasUnclear('goal')) {
-          blockerReasons.push('clarify vague style/goal');
-        }
-        readiness = blockerReasons.length > 0 ? 'Stated, not ready' : 'Settled';
-      } else if (hasOnlyExcludedOrDeferred('goal')) {
-        readiness = 'Excluded';
-      } else if (hasUnclear('goal')) {
-        readiness = 'Stated, not ready';
-        blockerReasons.push('clarify unclear goal wording');
-      } else {
-        readiness = 'Empty';
-      }
-    } else if (id === 'pages') {
-      if (pagesConfirmed) {
-        if (hasUnclear('pages')) {
-          readiness = 'Stated, not ready';
-          blockerReasons.push('clarify page scope');
-        } else {
-          readiness = 'Settled';
-        }
-      } else if (hasOnlyExcludedOrDeferred('pages')) {
-        readiness = 'Excluded';
-      } else if (hasUnclear('pages')) {
-        readiness = 'Stated, not ready';
-        blockerReasons.push('clarify page count');
-      } else {
-        readiness = 'Empty';
-      }
-    } else if (id === 'features') {
-      if (featuresConfirmed) {
-        if (hasUnclear('features')) {
-          readiness = 'Stated, not ready';
-          blockerReasons.push('confirm tentative features');
-        } else {
-          readiness = 'Settled';
-        }
-      } else if (hasOnlyExcludedOrDeferred('features')) {
-        readiness = 'Excluded';
-      } else if (hasUnclear('features')) {
-        readiness = 'Stated, not ready';
-        blockerReasons.push('confirm unclear features');
-      } else {
-        readiness = 'Empty';
-      }
-    } else if (id === 'content') {
-      if (contentConfirmed) {
-        if (hasUnclear('content')) {
-          readiness = 'Stated, not ready';
-          blockerReasons.push('confirm changing/unclear assets');
-        } else {
-          readiness = 'Settled';
-        }
-      } else if (hasOnlyExcludedOrDeferred('content')) {
-        readiness = 'Excluded';
-      } else if (hasUnclear('content')) {
-        readiness = 'Stated, not ready';
-        blockerReasons.push('confirm asset owner');
-      } else {
-        readiness = 'Empty';
-      }
-    } else if (id === 'deadline') {
-      const deadlineCapConfirmed = hasConfirmedIncluded('deadline');
-      if (deadlineCapConfirmed) {
+    if (id === 'deadline') {
+      if (hasConfirmedIncluded('deadline')) {
         if (hasExactDatePending) {
           blockedBy.push('deadline');
           blockerReasons.push('needs exact date');
@@ -178,20 +132,33 @@ export function buildScopeCards(
           blockedBy.push('content');
           blockerReasons.push('needs content owner');
         }
+      } else if (hasOnlyExcludedOrDeferred('deadline')) {
+        readiness = 'Excluded';
       } else {
         readiness = 'Empty';
       }
-    } else if (id === 'done') {
-      if (hasConfirmedIncluded('done')) {
-        readiness = hasUnclear('done') ? 'Stated, not ready' : 'Settled';
-        if (hasUnclear('done')) {
-          blockerReasons.push('clarify completion details');
+    } else {
+      const messages = STANDARD_CARD_MESSAGES[id];
+      if (hasConfirmedIncluded(id)) {
+        if (id === 'goal') {
+          if (!pagesConfirmed) {
+            blockedBy.push('pages');
+            blockerReasons.push('needs pages');
+          }
+          if (!featuresConfirmed) {
+            blockedBy.push('features');
+            blockerReasons.push('needs features');
+          }
         }
-      } else if (hasOnlyExcludedOrDeferred('done')) {
-        readiness = 'Excluded';
-      } else if (hasUnclear('done')) {
+        if (hasUnclear(id)) {
+          blockerReasons.push(messages.confirmedUnclear);
+        }
+        readiness = blockerReasons.length > 0 ? 'Stated, not ready' : 'Settled';
+      } else if (hasUnclear(id)) {
         readiness = 'Stated, not ready';
-        blockerReasons.push('clarify what finished means');
+        blockerReasons.push(messages.onlyUnclear);
+      } else if (hasOnlyExcludedOrDeferred(id)) {
+        readiness = 'Excluded';
       } else {
         readiness = 'Empty';
       }
@@ -220,8 +187,14 @@ export function buildChecklist(
   previousChecklist?: ChecklistItem[],
 ): ChecklistItem[] {
   const prevByText = new Map<string, ChecklistItem>();
+  const editedByOrigin = new Map<string, ChecklistItem>();
+
   for (const prev of previousChecklist ?? []) {
-    prevByText.set(`${prev.cardId}:${prev.text}`, prev);
+    if (prev.provenance === 'builder' && prev.editedFromItemId) {
+      editedByOrigin.set(prev.editedFromItemId, prev);
+    } else {
+      prevByText.set(`${prev.cardId}:${prev.text}`, prev);
+    }
   }
 
   const next: ChecklistItem[] = [];
@@ -229,6 +202,16 @@ export function buildChecklist(
 
   for (const item of items) {
     if (item.status === 'Confirmed') {
+      const generatedId = `chk-${item.id}`;
+      const editedPrev =
+        editedByOrigin.get(generatedId) ?? editedByOrigin.get(item.id);
+      if (editedPrev) {
+        if (!next.some((c) => c.id === editedPrev.id)) {
+          next.push(editedPrev);
+        }
+        continue;
+      }
+
       const scopeTag = item.scopeTag ?? 'Included';
       let label = item.text;
       if (scopeTag === 'Excluded') {
@@ -244,7 +227,7 @@ export function buildChecklist(
 
       const prev = prevByText.get(`${item.cardId}:${label}`);
       next.push({
-        id: prev?.id ?? `chk-${item.id}`,
+        id: prev?.id ?? generatedId,
         cardId: item.cardId,
         text: label,
         checked: prev?.checked ?? false,
@@ -255,6 +238,16 @@ export function buildChecklist(
         sourceMessageId: item.sourceMessageId,
       });
     } else if (item.status === 'Missing') {
+      const generatedId = `chk-tbc-${item.id}`;
+      const editedPrev =
+        editedByOrigin.get(generatedId) ?? editedByOrigin.get(item.id);
+      if (editedPrev) {
+        if (!next.some((c) => c.id === editedPrev.id)) {
+          next.push(editedPrev);
+        }
+        continue;
+      }
+
       const label = `${item.text} — To be confirmed`;
       const dedupeKey = `${item.cardId}:${label.toLowerCase()}`;
       if (seenKeys.has(dedupeKey)) {
@@ -264,7 +257,7 @@ export function buildChecklist(
 
       const prev = prevByText.get(`${item.cardId}:${label}`);
       next.push({
-        id: prev?.id ?? `chk-tbc-${item.id}`,
+        id: prev?.id ?? generatedId,
         cardId: item.cardId,
         text: label,
         checked: prev?.checked ?? false,
@@ -274,7 +267,7 @@ export function buildChecklist(
     }
   }
 
-  // Preserve custom manually-added checklist rows added by the user during editing.
+  // Preserve custom manually-added or previously edited checklist rows.
   for (const prev of previousChecklist ?? []) {
     if (prev.provenance === 'builder' && !next.some((c) => c.id === prev.id)) {
       next.push(prev);
@@ -292,7 +285,6 @@ const PRIORITY_RANK: Record<QuestionPriority, number> = {
 
 function computeUnlocksCards(
   cardId: CardId,
-  itemKey: string | undefined,
   cards: Record<CardId, ScopeCard>,
 ): CardId[] {
   const unlocked = new Set<CardId>([cardId]);
@@ -310,10 +302,6 @@ function computeUnlocksCards(
     if (cards.goal.blockedBy.includes(cardId)) {
       unlocked.add('goal');
     }
-  }
-
-  if (cardId === 'deadline' && itemKey === 'deadline_date') {
-    unlocked.add('deadline');
   }
 
   return Array.from(unlocked);
@@ -341,7 +329,7 @@ export function buildQuestions(
 
   for (const item of items) {
     if (item.status === 'Missing') {
-      const unlocksCards = computeUnlocksCards(item.cardId, item.key, cards);
+      const unlocksCards = computeUnlocksCards(item.cardId, cards);
       let prompt = `Can you confirm: ${item.text}?`;
       let priority: QuestionPriority = 'High';
       let options: string[] | undefined;
@@ -378,7 +366,7 @@ export function buildQuestions(
         relatedItemId: item.id,
       });
     } else if (item.status === 'Unclear') {
-      const unlocksCards = computeUnlocksCards(item.cardId, item.key, cards);
+      const unlocksCards = computeUnlocksCards(item.cardId, cards);
       let prompt = item.reason
         ? `Please clarify "${item.quote ?? item.text}" (${item.reason}).`
         : `Please clarify what you mean by "${item.quote ?? item.text}".`;
@@ -424,7 +412,7 @@ export function buildQuestions(
     if (!guess) {
       continue;
     }
-    const unlocksCards = computeUnlocksCards(cardId, undefined, cards);
+    const unlocksCards = computeUnlocksCards(cardId, cards);
     pushQuestion({
       id: `q-guess-${cardId}`,
       cardId,
@@ -459,15 +447,17 @@ export function recomputeCoverage(
   }
 
   return coverage.map((seg) => {
-    if (isGreetingOrFiller(seg.text)) {
-      return { ...seg, status: 'No requirement found', note: 'Greeting or closing' };
+    if (seg.status === 'No requirement found') {
+      return seg;
     }
 
     const linked = seg.linkedItemIds
       .map((id) => itemById.get(id))
       .filter((x): x is BriefItem => x !== undefined);
 
-    if (linked.length === 0) {
+    const actionable = linked.filter((i) => i.status !== 'Missing');
+
+    if (actionable.length === 0) {
       return {
         ...seg,
         status: 'Unmapped: Review',
@@ -475,14 +465,14 @@ export function recomputeCoverage(
       };
     }
 
-    const hasUnclear = linked.some((i) => i.status === 'Unclear');
-    const hasIncluded = linked.some(
+    const hasUnclear = actionable.some((i) => i.status === 'Unclear');
+    const hasIncluded = actionable.some(
       (i) => i.status === 'Confirmed' && (i.scopeTag ?? 'Included') === 'Included',
     );
-    const hasDeferred = linked.some(
+    const hasDeferred = actionable.some(
       (i) => i.status === 'Confirmed' && i.scopeTag === 'Deferred',
     );
-    const allExcluded = linked.every(
+    const allExcluded = actionable.every(
       (i) => i.status === 'Confirmed' && i.scopeTag === 'Excluded',
     );
 

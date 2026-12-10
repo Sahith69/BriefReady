@@ -26,12 +26,24 @@ const CHAR_REPLACEMENTS: Record<string, string> = {
   '\u00A0': ' ',
 };
 
+function isHorizontalWhitespace(ch: string): boolean {
+  return ch === ' ' || ch === '\t' || ch === '\u00A0';
+}
+
+function isAnyWhitespace(ch: string): boolean {
+  return ch === ' ' || ch === '\t' || ch === '\n' || ch === '\r' || ch === '\u00A0' || ch === '\v' || ch === '\f';
+}
+
 /**
- * Normalizes quotes, dashes, and collapsed whitespace (preserving newlines so
- * line/bullet splitting still works) while retaining exact character offsets
- * back to the original unedited string.
+ * Normalizes quotes, dashes, and collapsed whitespace (optionally preserving
+ * newlines or lowercasing per-character) while maintaining a strict 1-to-1
+ * mapping back to exact character offsets in `raw`.
  */
-export function normalizeWithMap(raw: string, preserveNewlines = false): NormalizedResult {
+export function normalizeWithMap(
+  raw: string,
+  preserveNewlines = false,
+  lowercase = false,
+): NormalizedResult {
   const chars: string[] = [];
   const startMap: number[] = [];
   const endMap: number[] = [];
@@ -52,10 +64,13 @@ export function normalizeWithMap(raw: string, preserveNewlines = false): Normali
       continue;
     }
 
-    if (preserveNewlines ? /[ \t\u00A0]/.test(ch) : /\s/.test(ch)) {
+    const isWs = preserveNewlines ? isHorizontalWhitespace(ch) : isAnyWhitespace(ch);
+    if (isWs) {
       const wsStart = i;
-      const wsPattern = preserveNewlines ? /[ \t\u00A0]/ : /\s/;
-      while (i < raw.length && wsPattern.test(raw[i])) {
+      while (
+        i < raw.length &&
+        (preserveNewlines ? isHorizontalWhitespace(raw[i]) : isAnyWhitespace(raw[i]))
+      ) {
         i += 1;
       }
       if (chars.length > 0 && i < raw.length) {
@@ -67,9 +82,14 @@ export function normalizeWithMap(raw: string, preserveNewlines = false): Normali
     }
 
     const mapped = CHAR_REPLACEMENTS[ch] ?? ch;
-    chars.push(mapped);
-    startMap.push(i);
-    endMap.push(i + 1);
+    const emitted = lowercase ? mapped.toLowerCase() : mapped;
+    // Push per lowercased code unit so haystack.length === startMap.length holds
+    // even for characters whose lowercase expands (e.g. U+0130 "İ" -> "i\u0307").
+    for (let u = 0; u < emitted.length; u += 1) {
+      chars.push(emitted[u]);
+      startMap.push(i);
+      endMap.push(i + 1);
+    }
     i += 1;
   }
 
@@ -80,8 +100,10 @@ export function normalizeWithMap(raw: string, preserveNewlines = false): Normali
   };
 }
 
+const WORD_CHAR_RE = /[\p{L}\p{N}_]/u;
+
 function isWordChar(ch: string | undefined): boolean {
-  return ch !== undefined && /[a-z0-9]/i.test(ch);
+  return ch !== undefined && WORD_CHAR_RE.test(ch);
 }
 
 /**
@@ -92,9 +114,9 @@ export function createSourceIndex(
   rawText: string,
   sourceMessageId: string,
 ): SourceIndex {
-  const lineNorm = normalizeWithMap(rawText, true);
-  const flatNorm = normalizeWithMap(rawText, false);
-  const haystack = flatNorm.normalized.toLowerCase();
+  const lineNorm = normalizeWithMap(rawText, true, false);
+  const flatLower = normalizeWithMap(rawText, false, true);
+  const haystack = flatLower.normalized;
   const cache = new Map<string, QuoteSpan[]>();
 
   const mapNormRangeToRaw = (normStart: number, normEnd: number): QuoteSpan => {
@@ -119,7 +141,7 @@ export function createSourceIndex(
       return [];
     }
 
-    const needle = normalizeWithMap(trimmed, false).normalized.toLowerCase();
+    const needle = normalizeWithMap(trimmed, false, true).normalized;
     if (!needle) {
       return [];
     }
@@ -145,8 +167,8 @@ export function createSourceIndex(
 
       if (beforeOk && afterOk) {
         spans.push({
-          start: flatNorm.startMap[idx],
-          end: flatNorm.endMap[idx + needle.length - 1],
+          start: flatLower.startMap[idx],
+          end: flatLower.endMap[idx + needle.length - 1],
           sourceMessageId,
         });
       }
@@ -177,6 +199,35 @@ export function findAllQuoteSpans(
   sourceMessageId: string,
 ): QuoteSpan[] {
   return createSourceIndex(sourceText, sourceMessageId).findAll(quote);
+}
+
+/**
+ * Returns spans inside `segmentRawSpan` in O(log S + k) using binary search
+ * on ascending-sorted spans.
+ */
+function findSpansInRange(
+  sortedSpans: QuoteSpan[],
+  rangeStart: number,
+  rangeEnd: number,
+): QuoteSpan[] {
+  let lo = 0;
+  let hi = sortedSpans.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (sortedSpans[mid].start < rangeStart) {
+      lo = mid + 1;
+    } else {
+      hi = mid;
+    }
+  }
+
+  const inside: QuoteSpan[] = [];
+  for (let i = lo; i < sortedSpans.length && sortedSpans[i].start < rangeEnd; i += 1) {
+    if (sortedSpans[i].end <= rangeEnd) {
+      inside.push(sortedSpans[i]);
+    }
+  }
+  return inside;
 }
 
 export interface QuoteResolution {
@@ -213,9 +264,7 @@ export function resolveQuoteSpan(
   }
 
   if (segmentRawSpan) {
-    const insideSeg = allSpans.filter(
-      (s) => s.start >= segmentRawSpan.start && s.end <= segmentRawSpan.end,
-    );
+    const insideSeg = findSpansInRange(allSpans, segmentRawSpan.start, segmentRawSpan.end);
     if (insideSeg.length === 1) {
       return { matched: true, span: insideSeg[0] };
     }
@@ -228,9 +277,7 @@ export function resolveQuoteSpan(
     const contextSpans = index.findAll(contextHint);
     if (contextSpans.length === 1) {
       const ctx = contextSpans[0];
-      const insideContext = allSpans.filter(
-        (s) => s.start >= ctx.start && s.end <= ctx.end,
-      );
+      const insideContext = findSpansInRange(allSpans, ctx.start, ctx.end);
       if (insideContext.length === 1) {
         return { matched: true, span: insideContext[0] };
       }

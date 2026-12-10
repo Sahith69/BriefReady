@@ -70,6 +70,7 @@ export interface ChecklistItem {
   provenance: Provenance;
   quote?: string;
   sourceMessageId?: string;
+  editedFromItemId?: string;
 }
 
 export interface ClientQuestion {

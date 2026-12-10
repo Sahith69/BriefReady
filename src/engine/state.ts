@@ -1,4 +1,7 @@
 import { recomputeAnalysis } from './blockers.ts';
+import { extractClaimsFromSegment } from './extract.ts';
+import { createSourceIndex, resolveQuoteSpan } from './quotes.ts';
+import { classifyPolarity } from './rules.ts';
 import type {
   BriefAnalysis,
   BriefItem,
@@ -14,9 +17,17 @@ export interface ItemPatch {
   scopeTag?: ScopeTag;
 }
 
+let userChecklistCounter = 0;
+
+function nextUserChecklistId(): string {
+  userChecklistCounter += 1;
+  return `chk-user-${userChecklistCounter}`;
+}
+
 /**
- * Edits or relabels a single brief item. Text edits mark provenance as 'builder'
- * so manual guesses cannot pass as verbatim client quotes.
+ * Edits or relabels a single brief item. Any change to text, status, or scopeTag
+ * marks provenance as 'builder' and clears stale client quote/span evidence so
+ * builder overrides cannot pass as verbatim client quotes.
  */
 export function updateBriefItem(
   analysis: BriefAnalysis,
@@ -27,13 +38,32 @@ export function updateBriefItem(
     if (item.id !== itemId) {
       return item;
     }
+
     const textChanged = patch.text !== undefined && patch.text !== item.text;
+    const statusChanged = patch.status !== undefined && patch.status !== item.status;
+    const scopeTagChanged =
+      patch.scopeTag !== undefined && patch.scopeTag !== item.scopeTag;
+    const overriddenByBuilder = textChanged || statusChanged || scopeTagChanged;
+
+    if (!overriddenByBuilder) {
+      return item;
+    }
+
+    const nextStatus = patch.status ?? item.status;
+    const nextScopeTag =
+      nextStatus === 'Confirmed'
+        ? (patch.scopeTag ?? item.scopeTag ?? 'Included')
+        : (patch.scopeTag !== undefined ? patch.scopeTag : item.scopeTag);
+
     return {
       ...item,
       text: patch.text ?? item.text,
-      status: patch.status ?? item.status,
-      scopeTag: patch.scopeTag !== undefined ? patch.scopeTag : item.scopeTag,
-      provenance: textChanged ? 'builder' : item.provenance,
+      status: nextStatus,
+      scopeTag: nextScopeTag,
+      provenance: 'builder',
+      quote: undefined,
+      span: undefined,
+      ambiguousMatches: nextStatus === 'Confirmed' ? undefined : item.ambiguousMatches,
     };
   });
 
@@ -58,16 +88,50 @@ export function resolveAmbiguousMatch(
       return item;
     }
 
+    const quoteUnclear =
+      item.quote !== undefined &&
+      classifyPolarity(item.quote, item.quote.length).status === 'Unclear';
+
+    let chosenPolarityStatus: PointStatus = 'Confirmed';
+    let chosenScopeTag: ScopeTag = item.scopeTag ?? 'Included';
+    let chosenReason = 'User selected intended occurrence';
+
+    const msgText = analysis.messages.find(
+      (m) => m.id === item.sourceMessageId,
+    )?.text;
+    if (msgText) {
+      const beforeChosen = msgText.slice(0, chosen.start);
+      const afterChosen = msgText.slice(chosen.start);
+      const sentStartMatch = /[^.!?\n]*$/.exec(beforeChosen);
+      const sentEndMatch = /^[^.!?\n]*/.exec(afterChosen);
+      const localSentence = `${sentStartMatch?.[0] ?? ''}${sentEndMatch?.[0] ?? ''}`;
+      const localOffset = (sentStartMatch?.[0] ?? '').length;
+      const polarity = classifyPolarity(localSentence, localOffset);
+      chosenPolarityStatus = polarity.status;
+      if (polarity.scopeTag) {
+        chosenScopeTag = polarity.scopeTag;
+      }
+      if (polarity.status === 'Unclear' && polarity.reason) {
+        chosenReason = polarity.reason;
+      }
+    }
+
     const staysUnclear =
-      Boolean(item.key?.startsWith('vague:')) || item.key === 'deadline_date';
+      Boolean(item.key?.startsWith('vague:')) ||
+      item.key === 'deadline_date' ||
+      Boolean(item.reason?.startsWith('Tentative')) ||
+      quoteUnclear ||
+      chosenPolarityStatus === 'Unclear';
 
     return {
       ...item,
       span: chosen,
       ambiguousMatches: undefined,
       status: staysUnclear ? 'Unclear' : 'Confirmed',
-      scopeTag: staysUnclear ? undefined : (item.scopeTag ?? 'Included'),
-      reason: staysUnclear ? item.reason : 'User selected intended occurrence',
+      scopeTag: staysUnclear ? undefined : chosenScopeTag,
+      reason: staysUnclear
+        ? (chosenPolarityStatus === 'Unclear' ? chosenReason : item.reason)
+        : 'User selected intended occurrence',
     };
   });
 
@@ -83,15 +147,93 @@ export function setCardBuilderGuess(
   cardId: CardId,
   guessText: string,
 ): BriefAnalysis {
+  const trimmed = guessText.trim();
   const cards = {
     ...analysis.cards,
     [cardId]: {
       ...analysis.cards[cardId],
-      builderGuess: guessText.trim() ? guessText : undefined,
+      builderGuess: trimmed || undefined,
     },
   };
 
   return recomputeAnalysis({ ...analysis, cards });
+}
+
+/**
+ * Resolves a contradictory reply conflict explicitly chosen by the user.
+ */
+export function resolveScopeConflict(
+  analysis: BriefAnalysis,
+  conflictId: string,
+  action: 'kept_original' | 'adopted_reply' | 'marked_unclear',
+): BriefAnalysis {
+  const conflict = analysis.conflicts.find((c) => c.id === conflictId);
+  if (!conflict) {
+    return analysis;
+  }
+
+  const conflicts = analysis.conflicts.map((c) =>
+    c.id === conflictId ? { ...c, resolvedAction: action } : c,
+  );
+
+  if (action === 'kept_original') {
+    return recomputeAnalysis({ ...analysis, conflicts });
+  }
+
+  if (action === 'marked_unclear') {
+    const items: BriefItem[] = analysis.items.map((item) =>
+      item.id === conflict.originalItemId
+        ? {
+            ...item,
+            status: 'Unclear',
+            scopeTag: undefined,
+            reason: `Conflicting client statements (${conflict.originalMessageId} vs. ${conflict.replyMessageId}) — clarify with client`,
+          }
+        : item,
+    );
+    return recomputeAnalysis({ ...analysis, items, conflicts });
+  }
+
+  const replyMsg = analysis.messages.find((m) => m.id === conflict.replyMessageId);
+  const replyRes = replyMsg
+    ? resolveQuoteSpan(
+        createSourceIndex(replyMsg.text, replyMsg.id),
+        conflict.replyQuote,
+        replyMsg.id,
+      )
+    : undefined;
+  const exactReplyQuote =
+    replyMsg && replyRes?.matched && replyRes.span
+      ? replyMsg.text.slice(replyRes.span.start, replyRes.span.end)
+      : conflict.replyQuote;
+
+  const extracted = extractClaimsFromSegment(conflict.replyQuote, {
+    mode: 'reply',
+    hasConfirmedExplicitDate: true,
+  });
+  const adoptedClaim =
+    extracted.find((c) => c.key === conflict.key) ??
+    extracted.find((c) => c.cardId === conflict.cardId);
+
+  const items: BriefItem[] = analysis.items.map((item) => {
+    if (item.id !== conflict.originalItemId) {
+      return item;
+    }
+    return {
+      ...item,
+      text: adoptedClaim?.text ?? item.text,
+      status: 'Confirmed',
+      scopeTag: adoptedClaim?.scopeTag ?? item.scopeTag ?? 'Included',
+      provenance: 'reply',
+      quote: exactReplyQuote,
+      span: replyRes?.matched ? replyRes.span : undefined,
+      ambiguousMatches: replyRes?.matched ? replyRes.ambiguousMatches : undefined,
+      sourceMessageId: conflict.replyMessageId,
+      reason: `Adopted from ${replyMsg?.label ?? conflict.replyMessageId}`,
+    };
+  });
+
+  return recomputeAnalysis({ ...analysis, items, conflicts });
 }
 
 export function toggleChecklistItem(
@@ -111,11 +253,23 @@ export function editChecklistItem(
   checklistId: string,
   text: string,
 ): BriefAnalysis {
+  const trimmed = text.trim();
+  if (!trimmed) {
+    return analysis;
+  }
+
   return {
     ...analysis,
     checklist: analysis.checklist.map((item) =>
       item.id === checklistId
-        ? { ...item, text, provenance: 'builder', quote: undefined }
+        ? {
+            ...item,
+            id: item.id.startsWith('chk-user-') ? item.id : nextUserChecklistId(),
+            text: trimmed,
+            provenance: 'builder',
+            quote: undefined,
+            editedFromItemId: item.editedFromItemId ?? item.id,
+          }
         : item,
     ),
   };
@@ -132,7 +286,7 @@ export function addChecklistItem(
   }
 
   const newItem: ChecklistItem = {
-    id: `chk-user-${Date.now()}-${analysis.checklist.length}`,
+    id: nextUserChecklistId(),
     cardId,
     text: trimmed,
     checked: false,

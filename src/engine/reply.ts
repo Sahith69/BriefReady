@@ -1,23 +1,19 @@
 import { recomputeAnalysis } from './blockers.ts';
+import { extractClaimsFromSegment } from './extract.ts';
+import type { ExtractedClaim } from './extract.ts';
 import { createSourceIndex, resolveQuoteSpan } from './quotes.ts';
 import {
-  BUILDER_CONTENT_OWNER_PATTERN,
-  CLIENT_CONTENT_OWNER_PATTERN,
-  DONE_CRITERIA_PATTERN,
-  EXPLICIT_DATE_PATTERN,
-  FEATURE_DEFS,
-  PAGE_COUNT_PATTERN,
-  RELATIVE_DEADLINE_PATTERN,
-  classifyPolarity,
-  extractNamedPages,
   isGreetingOrFiller,
   segmentMessage,
+  trimPunctuation,
 } from './rules.ts';
+import type { TextSegment } from './rules.ts';
 import type {
   BriefAnalysis,
   BriefItem,
   CardId,
   ClientMessage,
+  PointStatus,
   ReplyUpdateOutcome,
   ScopeConflict,
   ScopeTag,
@@ -30,28 +26,29 @@ const LEADING_NON_ANSWER_PREFIX =
   /^(?:(?:hi|hello|hey|thanks|thank\s+you|sounds\s+good|looks\s+good|works\s+for\s+me|ok(?:ay)?|sure|cool|great|fine)[!.,\s]+)+/i;
 
 const OPTION_A_CLIENT_CONTENT =
-  /\b(?:1\s*a|option\s*a|\(a\)|a\s*[-–:]\s*(?:we|client|i))\b/i;
+  /(?:^|[\s,;])(\(a\)|option\s*a|1\s*a(?=$|[\s,.;:!?])|a\s*[-–:]\s*(?:we|client|i))(?=$|[\s,.;:!?])/i;
 
 const OPTION_B_BUILDER_CONTENT =
-  /\b(?:1\s*b|option\s*b|\(b\)|b\s*[-–:]\s*(?:you|builder))\b/i;
+  /(?:^|[\s,;])(\(b\)|option\s*b|1\s*b(?=$|[\s,.;:!?])|b\s*[-–:]\s*(?:you|builder))(?=$|[\s,.;:!?])/i;
 
 interface ExtractedReplyClaim {
   cardId: CardId;
   key: string;
   text: string;
-  scopeTag: ScopeTag;
+  status: PointStatus;
+  scopeTag?: ScopeTag;
   quote: string;
+  reason?: string;
   segmentText: string;
+  segmentRawSpan: { start: number; end: number };
   resolvesKeys: string[];
+  isExplicitDate?: boolean;
+  fromTargetFallback?: boolean;
 }
 
 export interface ApplyReplyOptions {
   /** Optional open item selected by the user to clarify directly from the reply. */
   targetItemId?: string;
-}
-
-function cleanQuote(raw: string): string {
-  return raw.replace(/^[\s.,;:!?-]+|[\s.,;:!?-]+$/g, '');
 }
 
 function isVagueOnlySegment(text: string): boolean {
@@ -65,6 +62,10 @@ function isVagueOnlySegment(text: string): boolean {
  */
 export function isVagueAcknowledgementOnly(replyText: string): boolean {
   const segments = segmentMessage(replyText);
+  return isSegmentsVagueOnly(segments);
+}
+
+function isSegmentsVagueOnly(segments: TextSegment[]): boolean {
   if (segments.length === 0) {
     return true;
   }
@@ -98,8 +99,9 @@ export function applyClientReply(
   };
 
   const replyIndex = createSourceIndex(rawReplyText, replyMessage.id);
+  const segments = segmentMessage(replyIndex.normalized);
 
-  if (isVagueAcknowledgementOnly(replyIndex.normalized)) {
+  if (isSegmentsVagueOnly(segments)) {
     const outcome: ReplyUpdateOutcome = {
       replyMessage,
       ignoredAsVague: true,
@@ -116,153 +118,132 @@ export function applyClientReply(
     };
   }
 
-  const segments = segmentMessage(replyIndex.normalized);
-  const claims: ExtractedReplyClaim[] = [];
-  const unmatchedSegments: string[] = [];
+  const contentOwnerConfirmed = analysis.items.some(
+    (i) =>
+      i.key === 'content_owner' &&
+      i.status === 'Confirmed' &&
+      i.scopeTag !== 'Excluded' &&
+      i.scopeTag !== 'Deferred',
+  );
+  const targetIsContent = options?.targetItemId
+    ? analysis.items.find((i) => i.id === options.targetItemId)?.cardId === 'content'
+    : false;
+  const allowContentOptionShortcut = !contentOwnerConfirmed || targetIsContent;
+
+  const extractedSegments: Array<{
+    seg: TextSegment;
+    effectiveSeg: string;
+    rawSegSpan: { start: number; end: number };
+    claims: ExtractedClaim[];
+    optionClaim?: ExtractedReplyClaim;
+  }> = [];
+  const unmatchedSegments: Array<{
+    text: string;
+    rawSpan: { start: number; end: number };
+  }> = [];
 
   for (const seg of segments) {
     if (isGreetingOrFiller(seg.text) || isVagueOnlySegment(seg.text)) {
       continue;
     }
 
-    // Strip leading filler like "Sounds good, May 22" so the remaining concrete part still parses cleanly.
+    // Strip leading filler like "Sounds good, May 22" so the remaining concrete part parses cleanly.
     const effectiveSeg = seg.text.replace(LEADING_NON_ANSWER_PREFIX, '').trim();
     if (!effectiveSeg) {
       continue;
     }
 
-    const segClaims: ExtractedReplyClaim[] = [];
+    const rawSegSpan = replyIndex.mapNormRangeToRaw(seg.start, seg.end);
+    const baseClaims = extractClaimsFromSegment(effectiveSeg, {
+      mode: 'reply',
+      hasConfirmedExplicitDate: false,
+    });
 
-    // 1. Explicit date
-    const dateMatch = EXPLICIT_DATE_PATTERN.exec(effectiveSeg);
-    if (dateMatch) {
-      segClaims.push({
-        cardId: 'deadline',
-        key: 'deadline_date',
-        text: `Target launch date: ${dateMatch[0]}`,
-        scopeTag: 'Included',
-        quote: cleanQuote(dateMatch[0]),
-        segmentText: seg.text,
-        resolvesKeys: ['deadline_date', 'deadline'],
-      });
-    } else {
-      const relDate = RELATIVE_DEADLINE_PATTERN.exec(effectiveSeg);
-      if (relDate) {
-        const polarity = classifyPolarity(effectiveSeg, relDate.index);
-        if (polarity.status === 'Confirmed') {
-          segClaims.push({
-            cardId: 'deadline',
-            key: 'deadline_cap',
-            text: `Deadline update: ${cleanQuote(relDate[0])}`,
-            scopeTag: polarity.scopeTag ?? 'Included',
-            quote: cleanQuote(relDate[0]),
-            segmentText: seg.text,
-            resolvesKeys: ['deadline'],
-          });
-        }
-      }
-    }
-
-    // 2. Pages
-    const pageCountMatch = PAGE_COUNT_PATTERN.exec(effectiveSeg);
-    if (pageCountMatch) {
-      const polarity = classifyPolarity(effectiveSeg, pageCountMatch.index);
-      if (polarity.status === 'Confirmed') {
-        segClaims.push({
-          cardId: 'pages',
-          key: 'page_count',
-          text: `Page count: ${pageCountMatch[0]}`,
-          scopeTag: polarity.scopeTag ?? 'Included',
-          quote: cleanQuote(pageCountMatch[0]),
+    let optionClaim: ExtractedReplyClaim | undefined;
+    if (
+      allowContentOptionShortcut &&
+      !baseClaims.some((c) => c.key === 'content_owner')
+    ) {
+      const matchA = OPTION_A_CLIENT_CONTENT.exec(effectiveSeg);
+      const matchB = OPTION_B_BUILDER_CONTENT.exec(effectiveSeg);
+      if (matchA) {
+        optionClaim = {
+          cardId: 'content',
+          key: 'content_owner',
+          text: 'Client provides copy/content or assets',
+          status: 'Confirmed',
+          scopeTag: 'Included',
+          quote: trimPunctuation(matchA[1]),
           segmentText: seg.text,
-          resolvesKeys: ['pages', 'page_count'],
-        });
-      }
-    }
-
-    for (const np of extractNamedPages(effectiveSeg)) {
-      const polarity = classifyPolarity(effectiveSeg, np.index);
-      if (polarity.status === 'Confirmed') {
-        segClaims.push({
-          cardId: 'pages',
-          key: np.key,
-          text: np.label,
-          scopeTag: polarity.scopeTag ?? 'Included',
-          quote: np.quote,
+          segmentRawSpan: rawSegSpan,
+          resolvesKeys: ['content_owner'],
+        };
+      } else if (matchB) {
+        optionClaim = {
+          cardId: 'content',
+          key: 'content_owner',
+          text: 'Builder writes or sources content',
+          status: 'Confirmed',
+          scopeTag: 'Included',
+          quote: trimPunctuation(matchB[1]),
           segmentText: seg.text,
-          resolvesKeys: ['pages'],
-        });
+          segmentRawSpan: rawSegSpan,
+          resolvesKeys: ['content_owner'],
+        };
       }
     }
 
-    // 3. Features (catches overrides like "actually add a blog")
-    for (const def of FEATURE_DEFS) {
-      const m = def.pattern.exec(effectiveSeg);
-      if (!m) {
-        continue;
-      }
-      const polarity = classifyPolarity(effectiveSeg, m.index);
-      if (polarity.status === 'Confirmed') {
-        segClaims.push({
-          cardId: def.cardId,
-          key: def.key,
-          text: def.label,
-          scopeTag: polarity.scopeTag ?? 'Included',
-          quote: cleanQuote(effectiveSeg),
-          segmentText: seg.text,
-          resolvesKeys: ['features', def.key],
-        });
-      }
+    if (baseClaims.length === 0 && !optionClaim) {
+      unmatchedSegments.push({ text: seg.text, rawSpan: rawSegSpan });
+      continue;
     }
 
-    // 4. Content ownership (natural wording or Option A / Option B)
-    const clientContent = CLIENT_CONTENT_OWNER_PATTERN.exec(effectiveSeg);
-    const builderContent = BUILDER_CONTENT_OWNER_PATTERN.exec(effectiveSeg);
-    if (clientContent || OPTION_A_CLIENT_CONTENT.test(effectiveSeg)) {
-      const quote = clientContent ? cleanQuote(clientContent[0]) : cleanQuote(effectiveSeg);
-      segClaims.push({
-        cardId: 'content',
-        key: 'content_owner',
-        text: 'Client provides copy/content or assets',
-        scopeTag: 'Included',
-        quote,
-        segmentText: seg.text,
-        resolvesKeys: ['content_owner'],
-      });
-    } else if (builderContent || OPTION_B_BUILDER_CONTENT.test(effectiveSeg)) {
-      const quote = builderContent ? cleanQuote(builderContent[0]) : cleanQuote(effectiveSeg);
-      segClaims.push({
-        cardId: 'content',
-        key: 'content_owner',
-        text: 'Builder writes or sources content',
-        scopeTag: 'Included',
-        quote,
-        segmentText: seg.text,
-        resolvesKeys: ['content_owner'],
+    extractedSegments.push({
+      seg,
+      effectiveSeg,
+      rawSegSpan,
+      claims: baseClaims,
+      optionClaim,
+    });
+  }
+
+  const replyHasConfirmedExplicitDate = extractedSegments.some(({ claims }) =>
+    claims.some(
+      (c) =>
+        c.key === 'deadline_date' &&
+        c.isExplicitDate &&
+        c.status === 'Confirmed' &&
+        c.scopeTag !== 'Excluded' &&
+        c.scopeTag !== 'Deferred',
+    ),
+  );
+
+  const claims: ExtractedReplyClaim[] = [];
+  for (const entry of extractedSegments) {
+    const finalBaseClaims = replyHasConfirmedExplicitDate
+      ? extractClaimsFromSegment(entry.effectiveSeg, {
+          mode: 'reply',
+          hasConfirmedExplicitDate: true,
+        })
+      : entry.claims;
+
+    for (const c of finalBaseClaims) {
+      claims.push({
+        cardId: c.cardId,
+        key: c.key,
+        text: c.text,
+        status: c.status,
+        scopeTag: c.scopeTag,
+        quote: c.quote,
+        reason: c.reason,
+        segmentText: entry.seg.text,
+        segmentRawSpan: entry.rawSegSpan,
+        resolvesKeys: c.resolvesKeys,
+        isExplicitDate: c.isExplicitDate,
       });
     }
-
-    // 5. Definition of done
-    const doneMatch = DONE_CRITERIA_PATTERN.exec(effectiveSeg);
-    if (doneMatch) {
-      const polarity = classifyPolarity(effectiveSeg, doneMatch.index);
-      if (polarity.status === 'Confirmed') {
-        segClaims.push({
-          cardId: 'done',
-          key: 'done',
-          text: `Handoff / done condition: ${cleanQuote(effectiveSeg)}`,
-          scopeTag: polarity.scopeTag ?? 'Included',
-          quote: cleanQuote(effectiveSeg),
-          segmentText: seg.text,
-          resolvesKeys: ['done'],
-        });
-      }
-    }
-
-    if (segClaims.length === 0) {
-      unmatchedSegments.push(seg.text);
-    } else {
-      claims.push(...segClaims);
+    if (entry.optionClaim) {
+      claims.push(entry.optionClaim);
     }
   }
 
@@ -270,23 +251,27 @@ export function applyClientReply(
   if (claims.length === 0 && options?.targetItemId && unmatchedSegments.length > 0) {
     const targetItem = analysis.items.find((i) => i.id === options.targetItemId);
     if (targetItem && targetItem.status !== 'Confirmed') {
-      const candidateQuote = cleanQuote(unmatchedSegments[0]);
+      const firstUnmatched = unmatchedSegments.shift()!;
+      const candidateQuote = trimPunctuation(firstUnmatched.text);
       claims.push({
         cardId: targetItem.cardId,
         key: targetItem.key ?? targetItem.id,
         text: `${targetItem.text.split(':')[0]}: ${candidateQuote}`,
+        status: 'Confirmed',
         scopeTag: 'Included',
         quote: candidateQuote,
-        segmentText: unmatchedSegments[0],
+        segmentText: firstUnmatched.text,
+        segmentRawSpan: firstUnmatched.rawSpan,
         resolvesKeys: targetItem.key ? [targetItem.key] : [],
+        fromTargetFallback: true,
       });
-      unmatchedSegments.shift();
     }
   }
 
   let nextItems = [...analysis.items];
   const resolvedItemIds: string[] = [];
   const addedConflicts: ScopeConflict[] = [];
+  const coverageRemap = new Map<string, string>();
 
   for (let i = 0; i < claims.length; i += 1) {
     const claim = claims[i];
@@ -295,109 +280,191 @@ export function applyClientReply(
       claim.quote,
       replyMessage.id,
       claim.segmentText,
+      claim.segmentRawSpan,
     );
     if (!res.matched) {
       continue;
     }
+
+    const isAmbiguous = (res.ambiguousMatches?.length ?? 0) > 1;
+    const effectiveStatus: PointStatus = isAmbiguous ? 'Unclear' : claim.status;
+    const effectiveScopeTag: ScopeTag | undefined = isAmbiguous
+      ? undefined
+      : (claim.scopeTag ?? (effectiveStatus === 'Confirmed' ? 'Included' : undefined));
     const exactQuote = res.span
       ? rawReplyText.slice(res.span.start, res.span.end)
       : claim.quote;
 
-    // Check for contradiction against an existing Confirmed item sharing the same semantic key.
-    const conflictingExisting = nextItems.find(
-      (existing) =>
-        existing.status === 'Confirmed' &&
-        existing.key === claim.key &&
-        isConflictingClaim(existing, claim),
-    );
+    if (effectiveStatus === 'Confirmed' && effectiveScopeTag) {
+      // Check for contradiction against an existing Confirmed item sharing the same key.
+      const conflictingExisting = nextItems.find(
+        (existing) =>
+          existing.status === 'Confirmed' &&
+          existing.key === claim.key &&
+          isConflictingClaim(existing, {
+            text: claim.text,
+            scopeTag: effectiveScopeTag,
+          }),
+      );
 
-    if (conflictingExisting) {
-      const conflict: ScopeConflict = {
-        id: `conflict-${replyMessage.id}-${i + 1}`,
-        key: claim.key,
-        cardId: claim.cardId,
-        summary: `${claim.text}: ${conflictingExisting.scopeTag ?? 'Confirmed'} in ${conflictingExisting.sourceMessageId} vs. ${claim.scopeTag} in ${replyMessage.label}`,
-        originalItemId: conflictingExisting.id,
-        originalQuote: conflictingExisting.quote ?? conflictingExisting.text,
-        originalMessageId: conflictingExisting.sourceMessageId,
-        replyQuote: exactQuote,
-        replyMessageId: replyMessage.id,
-      };
-      addedConflicts.push(conflict);
-      continue;
+      if (conflictingExisting) {
+        const conflict: ScopeConflict = {
+          id: `conflict-${replyMessage.id}-${i + 1}`,
+          key: claim.key,
+          cardId: claim.cardId,
+          summary: `${claim.text}: ${conflictingExisting.scopeTag ?? 'Confirmed'} in ${conflictingExisting.sourceMessageId} vs. ${effectiveScopeTag} in ${replyMessage.label}`,
+          originalItemId: conflictingExisting.id,
+          originalQuote: conflictingExisting.quote ?? conflictingExisting.text,
+          originalMessageId: conflictingExisting.sourceMessageId,
+          replyQuote: exactQuote,
+          replyMessageId: replyMessage.id,
+        };
+        addedConflicts.push(conflict);
+        continue;
+      }
+
+      // Skip identical restated Confirmed claims in multi-turn replies instead of duplicating rows.
+      const alreadyConfirmedSame = nextItems.some(
+        (existing) =>
+          existing.status === 'Confirmed' &&
+          existing.key === claim.key &&
+          (existing.scopeTag ?? 'Included') === effectiveScopeTag &&
+          existing.text.toLowerCase() === claim.text.toLowerCase(),
+      );
+      if (alreadyConfirmedSame) {
+        continue;
+      }
+    } else if (effectiveStatus === 'Unclear' && !isAmbiguous) {
+      const alreadyUnclearSame = nextItems.some(
+        (existing) =>
+          existing.status === 'Unclear' &&
+          existing.key === claim.key &&
+          existing.text.toLowerCase() === claim.text.toLowerCase() &&
+          (existing.quote ?? '').toLowerCase() === exactQuote.toLowerCase(),
+      );
+      if (alreadyUnclearSame) {
+        continue;
+      }
     }
 
-    // Remove open Missing/Unclear items that this confirmed reply claim settles.
-    const replacedIds: string[] = [];
-    nextItems = nextItems.filter((existing) => {
-      if (existing.status === 'Confirmed') {
-        return true;
-      }
-      const matchesKey =
-        existing.key !== undefined && claim.resolvesKeys.includes(existing.key);
-      const matchesTarget = options?.targetItemId === existing.id;
-      const matchesVagueOnSameCard =
-        existing.cardId === claim.cardId &&
-        Boolean(existing.key?.startsWith('vague:')) &&
-        ((claim.cardId === 'deadline' && claim.key === 'deadline_date') ||
-          (claim.cardId === 'pages' && claim.key === 'page_count'));
-
-      if (matchesKey || matchesTarget || matchesVagueOnSameCard) {
-        replacedIds.push(existing.id);
-        return false;
-      }
-      return true;
-    });
-
     const newItemId = `item-${replyMessage.id}-${i + 1}`;
+    const replacedIds: string[] = [];
+
+    if (effectiveStatus === 'Confirmed') {
+      nextItems = nextItems.filter((existing) => {
+        if (existing.status === 'Confirmed') {
+          return true;
+        }
+        const matchesKey =
+          existing.key !== undefined && claim.resolvesKeys.includes(existing.key);
+        const matchesFallbackTarget =
+          Boolean(claim.fromTargetFallback) &&
+          options?.targetItemId === existing.id;
+        const matchesDirectTarget =
+          options?.targetItemId === existing.id &&
+          existing.cardId === claim.cardId &&
+          (matchesKey || claim.resolvesKeys.includes(existing.cardId));
+        const matchesVagueOnSameCard =
+          existing.cardId === claim.cardId &&
+          Boolean(existing.key?.startsWith('vague:')) &&
+          ((claim.cardId === 'deadline' && claim.key === 'deadline_date') ||
+            (claim.cardId === 'pages' && claim.key === 'page_count'));
+
+        if (
+          matchesKey ||
+          matchesFallbackTarget ||
+          matchesDirectTarget ||
+          matchesVagueOnSameCard
+        ) {
+          replacedIds.push(existing.id);
+          return false;
+        }
+        return true;
+      });
+    }
+
+    for (const oldId of replacedIds) {
+      coverageRemap.set(oldId, newItemId);
+    }
+
     const newItem: BriefItem = {
       id: newItemId,
       cardId: claim.cardId,
       text: claim.text,
-      status: 'Confirmed',
-      scopeTag: claim.scopeTag,
+      status: effectiveStatus,
+      scopeTag: effectiveScopeTag,
       provenance: 'reply',
       quote: exactQuote,
       span: res.span,
       ambiguousMatches: res.ambiguousMatches,
-      reason: `Confirmed via ${replyMessage.label}`,
+      reason: isAmbiguous
+        ? `Repeated phrase "${claim.quote}" (${res.ambiguousMatches?.length} matches) — pick which one`
+        : effectiveStatus === 'Confirmed'
+          ? `Confirmed via ${replyMessage.label}`
+          : (claim.reason ?? `Unclear wording in ${replyMessage.label}`),
       key: claim.key,
       sourceMessageId: replyMessage.id,
     };
 
     nextItems.push(newItem);
-    resolvedItemIds.push(...replacedIds, newItemId);
+    if (effectiveStatus === 'Confirmed') {
+      resolvedItemIds.push(...replacedIds, newItemId);
+    }
   }
+
+  const updatedCoverage =
+    coverageRemap.size > 0
+      ? analysis.coverage.map((seg) => ({
+          ...seg,
+          linkedItemIds: Array.from(
+            new Set(seg.linkedItemIds.map((id) => coverageRemap.get(id) ?? id)),
+          ),
+        }))
+      : analysis.coverage;
 
   const outcome: ReplyUpdateOutcome = {
     replyMessage,
     ignoredAsVague: false,
     resolvedItemIds,
     addedConflicts,
-    unmatchedSegments,
+    unmatchedSegments: unmatchedSegments.map((u) => u.text),
   };
 
   return recomputeAnalysis({
     ...analysis,
     messages: [...analysis.messages, replyMessage],
     items: nextItems,
+    coverage: updatedCoverage,
     conflicts: [...analysis.conflicts, ...addedConflicts],
     lastReplyOutcome: outcome,
   });
 }
 
-function isConflictingClaim(existing: BriefItem, incoming: ExtractedReplyClaim): boolean {
+function isConflictingClaim(
+  existing: BriefItem,
+  incoming: { text: string; scopeTag: ScopeTag },
+): boolean {
   const existingTag = existing.scopeTag ?? 'Included';
+
+  // "June 10" (Included) vs "Not June 20" (Excluded) do not conflict; only the same date conflicts.
+  if (existing.key === 'deadline_date') {
+    const sameDateText =
+      existing.text.toLowerCase() === incoming.text.toLowerCase();
+    if (existingTag !== incoming.scopeTag) {
+      return sameDateText;
+    }
+    if (existingTag === 'Excluded') {
+      return false;
+    }
+    return !sameDateText;
+  }
+
   if (existingTag !== incoming.scopeTag) {
     return true;
   }
 
-  // Distinct confirmed dates, page counts, or content owners are conflicting changes.
-  if (
-    existing.key === 'deadline_date' ||
-    existing.key === 'page_count' ||
-    existing.key === 'content_owner'
-  ) {
+  // Distinct confirmed page counts or content owners are conflicting changes.
+  if (existing.key === 'page_count' || existing.key === 'content_owner') {
     return existing.text.toLowerCase() !== incoming.text.toLowerCase();
   }
 
