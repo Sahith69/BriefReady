@@ -1,0 +1,182 @@
+import { CARD_ORDER, CARD_TITLES } from './blockers.ts';
+import type { BriefAnalysis, BriefItem } from './types.ts';
+
+function messageLabelFor(analysis: BriefAnalysis, sourceMessageId: string): string {
+  return (
+    analysis.messages.find((m) => m.id === sourceMessageId)?.label ?? sourceMessageId
+  );
+}
+
+function formatQuotedProof(analysis: BriefAnalysis, item: BriefItem): string {
+  if (!item.quote) {
+    return '';
+  }
+  const sourceLabel = messageLabelFor(analysis, item.sourceMessageId);
+  return ` — Quote [${sourceLabel}]: "${item.quote}"`;
+}
+
+/**
+ * Formats the editable brief into plain text while keeping Confirmed client
+ * facts strictly separated from Unclear, To be confirmed, and Builder guesses.
+ */
+export function formatBriefForCopy(analysis: BriefAnalysis): string {
+  const lines: string[] = ['PROJECT BRIEF (BriefReady)', ''];
+
+  const confirmedClient = analysis.items.filter(
+    (i) => i.status === 'Confirmed' && i.provenance !== 'builder',
+  );
+  const unclearItems = analysis.items.filter((i) => i.status === 'Unclear');
+  const missingItems = analysis.items.filter((i) => i.status === 'Missing');
+  const builderEdits = analysis.items.filter((i) => i.provenance === 'builder');
+  const builderGuesses = CARD_ORDER.filter((id) =>
+    Boolean(analysis.cards[id].builderGuess?.trim()),
+  );
+
+  lines.push('1. CONFIRMED FROM CLIENT');
+  if (confirmedClient.length === 0) {
+    lines.push('- To be confirmed (no requirements confirmed yet)');
+  } else {
+    for (const item of confirmedClient) {
+      const tag = item.scopeTag ? `[${item.scopeTag}] ` : '';
+      lines.push(
+        `- ${CARD_TITLES[item.cardId]}: ${tag}${item.text}${formatQuotedProof(analysis, item)}`,
+      );
+    }
+  }
+
+  lines.push('');
+  lines.push('2. UNCLEAR (NEEDS CLARIFICATION)');
+  if (unclearItems.length === 0) {
+    lines.push('- None');
+  } else {
+    for (const item of unclearItems) {
+      lines.push(
+        `- ${CARD_TITLES[item.cardId]}: ${item.text}${formatQuotedProof(analysis, item)}`,
+      );
+    }
+  }
+
+  lines.push('');
+  lines.push('3. MISSING (TO BE CONFIRMED)');
+  if (missingItems.length === 0) {
+    lines.push('- None');
+  } else {
+    for (const item of missingItems) {
+      lines.push(`- ${CARD_TITLES[item.cardId]}: ${item.text} — To be confirmed`);
+    }
+  }
+
+  if (builderGuesses.length > 0 || builderEdits.length > 0) {
+    lines.push('');
+    lines.push('4. BUILDER GUESSES / EDITS (NOT CONFIRMED BY CLIENT)');
+    for (const cardId of builderGuesses) {
+      lines.push(
+        `- ${CARD_TITLES[cardId]} [Builder guess, not confirmed]: ${analysis.cards[cardId].builderGuess}`,
+      );
+    }
+    for (const edit of builderEdits) {
+      lines.push(`- ${CARD_TITLES[edit.cardId]} [Builder edit]: ${edit.text}`);
+    }
+  }
+
+  if (analysis.conflicts.length > 0) {
+    lines.push('');
+    lines.push('5. UNRESOLVED CONFLICTS');
+    for (const conflict of analysis.conflicts) {
+      lines.push(
+        `- ${conflict.summary} | Original: "${conflict.originalQuote}" vs. ${conflict.replyMessageId}: "${conflict.replyQuote}"`,
+      );
+    }
+  }
+
+  return lines.join('\n');
+}
+
+/**
+ * Formats the deliverables checklist for clipboard export.
+ */
+export function formatChecklistForCopy(analysis: BriefAnalysis): string {
+  const lines: string[] = ['DELIVERABLES CHECKLIST', ''];
+
+  const confirmedIncluded = analysis.checklist.filter(
+    (c) =>
+      c.status === 'Confirmed' &&
+      c.provenance !== 'builder' &&
+      c.scopeTag !== 'Excluded' &&
+      c.scopeTag !== 'Deferred',
+  );
+  const excludedOrDeferred = analysis.checklist.filter(
+    (c) =>
+      c.status === 'Confirmed' &&
+      (c.scopeTag === 'Excluded' || c.scopeTag === 'Deferred'),
+  );
+  const openItems = analysis.checklist.filter((c) => c.status === 'To be confirmed');
+  const builderAdded = analysis.checklist.filter(
+    (c) => c.provenance === 'builder' && c.status === 'Confirmed',
+  );
+
+  lines.push('CONFIRMED DELIVERABLES');
+  if (confirmedIncluded.length === 0) {
+    lines.push('- [ ] To be confirmed (no confirmed deliverables yet)');
+  } else {
+    for (const item of confirmedIncluded) {
+      const box = item.checked ? '[x]' : '[ ]';
+      lines.push(`- ${box} ${item.text}`);
+    }
+  }
+
+  if (excludedOrDeferred.length > 0) {
+    lines.push('');
+    lines.push('EXCLUDED / DEFERRED (OUT OF CURRENT SCOPE)');
+    for (const item of excludedOrDeferred) {
+      lines.push(`- ${item.text}`);
+    }
+  }
+
+  if (openItems.length > 0) {
+    lines.push('');
+    lines.push('TO BE CONFIRMED BEFORE STARTING');
+    for (const item of openItems) {
+      const box = item.checked ? '[x]' : '[ ]';
+      lines.push(`- ${box} ${item.text}`);
+    }
+  }
+
+  if (builderAdded.length > 0) {
+    lines.push('');
+    lines.push('BUILDER-ADDED TASKS (NOT CONFIRMED BY CLIENT)');
+    for (const item of builderAdded) {
+      const box = item.checked ? '[x]' : '[ ]';
+      lines.push(`- ${box} ${item.text}`);
+    }
+  }
+
+  return lines.join('\n');
+}
+
+/**
+ * Formats prioritized client questions ready to paste into email or chat.
+ */
+export function formatQuestionsForCopy(analysis: BriefAnalysis): string {
+  if (analysis.questions.length === 0) {
+    return 'No open questions — scope is confirmed.';
+  }
+
+  const lines: string[] = [
+    'Before we finalize scope and timeline, could you confirm these quick details?',
+    '',
+  ];
+
+  analysis.questions.forEach((q, idx) => {
+    const unlocksNote =
+      q.unlocksCards.length > 1
+        ? ` (unlocks ${q.unlocksCards.length} scope areas)`
+        : '';
+    lines.push(`${idx + 1}. [${q.priority}] ${q.prompt}${unlocksNote}`);
+    if (q.options?.length) {
+      lines.push(`   ${q.options.join('  ')}`);
+    }
+  });
+
+  return lines.join('\n');
+}

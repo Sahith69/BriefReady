@@ -1,0 +1,123 @@
+export type CardId = 'goal' | 'pages' | 'features' | 'content' | 'deadline' | 'done';
+
+export type PointStatus = 'Confirmed' | 'Unclear' | 'Missing';
+
+export type ScopeTag = 'Included' | 'Excluded' | 'Deferred';
+
+export type CardReadiness = 'Settled' | 'Stated, not ready' | 'Excluded' | 'Empty';
+
+export type QuestionPriority = 'High' | 'Medium' | 'Low';
+
+export type SentenceStatus =
+  | 'Confirmed'
+  | 'Excluded'
+  | 'Deferred'
+  | 'Unclear'
+  | 'No requirement found'
+  | 'Unmapped: Review';
+
+export type Provenance = 'client' | 'reply' | 'builder';
+
+export interface QuoteSpan {
+  start: number;
+  end: number;
+  sourceMessageId: string;
+}
+
+export interface BriefItem {
+  id: string;
+  cardId: CardId;
+  text: string;
+  status: PointStatus;
+  scopeTag?: ScopeTag;
+  provenance: Provenance;
+  quote?: string;
+  span?: QuoteSpan;
+  ambiguousMatches?: QuoteSpan[];
+  reason?: string;
+  key?: string;
+  sourceMessageId: string;
+}
+
+export interface ScopeCard {
+  id: CardId;
+  title: string;
+  readiness: CardReadiness;
+  blockedBy: CardId[];
+  blockerReasons: string[];
+  items: BriefItem[];
+  builderGuess?: string;
+}
+
+export interface SentenceCoverage {
+  id: string;
+  text: string;
+  start: number;
+  end: number;
+  isBullet: boolean;
+  status: SentenceStatus;
+  linkedItemIds: string[];
+  note?: string;
+}
+
+export interface ChecklistItem {
+  id: string;
+  cardId: CardId;
+  text: string;
+  checked: boolean;
+  status: 'Confirmed' | 'To be confirmed';
+  scopeTag?: ScopeTag;
+  provenance: Provenance;
+  quote?: string;
+  sourceMessageId?: string;
+}
+
+export interface ClientQuestion {
+  id: string;
+  cardId: CardId;
+  prompt: string;
+  priority: QuestionPriority;
+  unlocksCards: CardId[];
+  options?: string[];
+  source: 'gap' | 'unclear' | 'builder_guess' | 'ambiguous_quote';
+  relatedItemId?: string;
+}
+
+export interface ClientMessage {
+  id: string;
+  label: string;
+  text: string;
+}
+
+export interface ScopeConflict {
+  id: string;
+  key: string;
+  cardId: CardId;
+  summary: string;
+  originalItemId: string;
+  originalQuote: string;
+  originalMessageId: string;
+  replyQuote: string;
+  replyMessageId: string;
+  resolvedAction?: 'kept_original' | 'adopted_reply' | 'marked_unclear';
+}
+
+export interface ReplyUpdateOutcome {
+  replyMessage: ClientMessage;
+  ignoredAsVague: boolean;
+  ignoreReason?: string;
+  resolvedItemIds: string[];
+  addedConflicts: ScopeConflict[];
+  unmatchedSegments: string[];
+}
+
+export interface BriefAnalysis {
+  messages: ClientMessage[];
+  cards: Record<CardId, ScopeCard>;
+  items: BriefItem[];
+  coverage: SentenceCoverage[];
+  checklist: ChecklistItem[];
+  questions: ClientQuestion[];
+  conflicts: ScopeConflict[];
+  lastReplyOutcome?: ReplyUpdateOutcome;
+}
