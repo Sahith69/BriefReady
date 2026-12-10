@@ -1,0 +1,126 @@
+import { describe, expect, it } from 'vitest';
+import {
+  analyzeBriefRequest,
+  applyClientReply,
+  editChecklistItem,
+  resolveScopeConflict,
+  setCardBuilderGuess,
+  updateBriefItem,
+} from './index.ts';
+
+describe('Deep edge-case & workflow perfection suite (TDD)', () => {
+  it('excludes alternatives after "instead of" and "except" without blocking the main goal', () => {
+    const insteadOf = analyzeBriefRequest('We want a website instead of an online store.');
+    expect(insteadOf.items.find((i) => i.key === 'site_website')?.status).toBe('Confirmed');
+    expect(insteadOf.items.find((i) => i.key === 'site_website')?.scopeTag).toBe('Included');
+    expect(insteadOf.items.find((i) => i.key === 'site_ecommerce')?.scopeTag).toBe('Excluded');
+
+    const exceptPricing = analyzeBriefRequest('Build Home, About, and Services pages except the pricing page.');
+    expect(exceptPricing.items.find((i) => i.key === 'page:pricing')?.scopeTag).toBe('Excluded');
+    expect(exceptPricing.items.find((i) => i.key === 'page:home')?.scopeTag).toBe('Included');
+
+    const negativeExcept = analyzeBriefRequest('No extra features except a contact form.');
+    expect(negativeExcept.items.find((i) => i.key === 'contact_form')?.scopeTag).toBe('Included');
+  });
+
+  it('keeps "don\'t know if", "haven\'t decided", and tentative questions Unclear rather than Excluded or Confirmed', () => {
+    const unknown = analyzeBriefRequest("We don't know if we need a blog yet. Payments haven't been decided.");
+    expect(unknown.items.find((i) => i.key === 'blog')?.status).toBe('Unclear');
+    expect(unknown.items.find((i) => i.key === 'payments')?.status).toBe('Unclear');
+
+    const q = analyzeBriefRequest('Should we include a blog? Do we need online payments? Is SEO necessary?');
+    expect(q.items.find((i) => i.key === 'blog')?.status).toBe('Unclear');
+    expect(q.items.find((i) => i.key === 'payments')?.status).toBe('Unclear');
+    expect(q.items.find((i) => i.key === 'seo')?.status).toBe('Unclear');
+  });
+
+  it('captures "4 or 5 pages" ranges as Unclear and avoids negated vague words', () => {
+    const rangeRes = analyzeBriefRequest('Need 4 or 5 pages, budget is around $500.');
+    const pages = rangeRes.items.find((i) => i.key === 'page_count');
+    expect(pages?.status).toBe('Unclear');
+    expect(pages?.quote).toBe('4 or 5 pages');
+    expect(rangeRes.items.find((i) => i.key === 'budget')?.status).toBe('Unclear');
+
+    const notUrgent = analyzeBriefRequest("Build a 3-page website. Launch isn't urgent.");
+    expect(notUrgent.items.find((i) => i.key === 'vague:urgent')).toBeUndefined();
+  });
+
+  it('propagates trailing uncertainty across "and" subjects ("Our logo and photos might change later")', () => {
+    const res = analyzeBriefRequest('Our logo and photos might change later.');
+    expect(res.items.find((i) => i.key === 'logo')?.status).toBe('Unclear');
+    expect(res.items.find((i) => i.key === 'unclear_asset')?.status).toBe('Unclear');
+    expect(res.cards.features.readiness).not.toBe('Settled');
+  });
+
+  it('excludes affirmative "forget the blog" while keeping "don\'t forget the blog" Included', () => {
+    const excl = analyzeBriefRequest('Build a website. Forget the blog for this project.');
+    expect(excl.items.find((i) => i.key === 'blog')?.scopeTag).toBe('Excluded');
+
+    const incl = analyzeBriefRequest("Build a website. Don't forget the blog.");
+    expect(incl.items.find((i) => i.key === 'blog')?.scopeTag).toBe('Included');
+  });
+
+  it('reconciles self-contradictory statements inside the initial message as Unclear instead of Settled', () => {
+    const selfContra = analyzeBriefRequest('We want a blog. Actually forget the blog.');
+    expect(selfContra.cards.features.readiness).toBe('Stated, not ready');
+    expect(selfContra.items.some((i) => i.key === 'blog' && i.status === 'Unclear')).toBe(true);
+
+    const dateContra = analyzeBriefRequest(
+      'Build a website. We will send text and photos. Launch on May 10. Wait, launch on June 20.',
+    );
+    expect(dateContra.cards.deadline.readiness).toBe('Stated, not ready');
+    expect(dateContra.items.some((i) => i.key === 'deadline_date' && i.status === 'Unclear')).toBe(true);
+  });
+
+  it('clears stale builderGuess when client reply confirms the card, formats conflict labels cleanly, and syncs adopted conflicts into checklist and missing gaps', () => {
+    const guessed = setCardBuilderGuess(
+      analyzeBriefRequest('Build a website. We don\'t need a blog.'),
+      'pages',
+      '5 pages',
+    );
+    const repliedPages = applyClientReply(guessed, 'We need 4 pages.');
+    expect(repliedPages.cards.pages.readiness).toBe('Settled');
+    expect(repliedPages.cards.pages.builderGuess).toBeUndefined();
+    expect(
+      repliedPages.questions.some((q) => q.cardId === 'pages' && q.source === 'builder_guess'),
+    ).toBe(false);
+
+    // Reply #1 adds blog conflict, Reply #2 or resolveScopeConflict cleans up missing gap & stale edited exclusion row.
+    const orig = analyzeBriefRequest('Build a website. We don\'t need a blog.');
+    const blogChk = orig.checklist.find((c) => c.text.includes('Blog'))!;
+    const edited = editChecklistItem(orig, blogChk.id, 'Verify no blog module exists');
+    const conflicted = applyClientReply(edited, 'Actually add a blog.');
+    expect(conflicted.conflicts).toHaveLength(1);
+    expect(conflicted.conflicts[0].summary).toContain('Original Request');
+
+    const adopted = resolveScopeConflict(conflicted, conflicted.conflicts[0].id, 'adopted_reply');
+    expect(adopted.items.find((i) => i.key === 'blog')?.scopeTag).toBe('Included');
+    expect(adopted.items.some((i) => i.id === 'missing-features')).toBe(false);
+    expect(
+      adopted.checklist.some((c) => c.text === 'Blog' && c.scopeTag === 'Included'),
+    ).toBe(true);
+    expect(
+      adopted.checklist.some((c) => c.text === 'Verify no blog module exists'),
+    ).toBe(false);
+
+    // Direct manual confirmation on a Missing item converts its status and removes the TBC gap.
+    const manualPage = updateBriefItem(
+      orig,
+      orig.items.find((i) => i.id === 'missing-pages')!.id,
+      { status: 'Confirmed', text: '6 custom pages' },
+    );
+    expect(manualPage.items.some((i) => i.status === 'Missing' && i.cardId === 'pages')).toBe(
+      false,
+    );
+    expect(manualPage.cards.pages.readiness).toBe('Settled');
+
+    // Confirming an Unclear page-count item removes the separate `missing-pages` gap item automatically.
+    const unclearPages = analyzeBriefRequest('Need 4 or 5 pages.');
+    const resolvedPages = updateBriefItem(
+      unclearPages,
+      unclearPages.items.find((i) => i.key === 'page_count')!.id,
+      { status: 'Confirmed', text: '5 pages' },
+    );
+    expect(resolvedPages.items.some((i) => i.id === 'missing-pages')).toBe(false);
+  });
+});
