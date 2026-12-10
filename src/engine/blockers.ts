@@ -7,6 +7,7 @@ import type {
   ClientQuestion,
   QuestionPriority,
   ScopeCard,
+  ScopeTag,
   SentenceCoverage,
   SentenceStatus,
 } from './types.ts';
@@ -492,17 +493,161 @@ export function recomputeCoverage(
 }
 
 /**
- * Recomputes all derived state (6 cards, blockers, checklist, prioritized questions,
- * and sentence coverage) from the canonical items, messages, and user guesses.
+ * Checks whether two Confirmed requirements sharing the same semantic key contradict
+ * each other (including same-date inclusions vs exclusions, while allowing "Not June 20"
+ * alongside "June 10").
+ */
+export function areConflictingRequirements(
+  existing: { key?: string; text: string; scopeTag?: ScopeTag },
+  incoming: { key?: string; text: string; scopeTag?: ScopeTag },
+): boolean {
+  const existingTag = existing.scopeTag ?? 'Included';
+  const incomingTag = incoming.scopeTag ?? 'Included';
+
+  if (existing.key === 'deadline_date') {
+    const sameDateText =
+      existing.text.toLowerCase() === incoming.text.toLowerCase();
+    if (existingTag !== incomingTag) {
+      return sameDateText;
+    }
+    if (existingTag === 'Excluded') {
+      return false;
+    }
+    return !sameDateText;
+  }
+
+  if (existingTag !== incomingTag) {
+    return true;
+  }
+
+  if (existing.key === 'page_count' || existing.key === 'content_owner') {
+    return existing.text.toLowerCase() !== incoming.text.toLowerCase();
+  }
+
+  return false;
+}
+
+/**
+ * Keeps canonical `missing-*` gap items synchronized with current Confirmed/Unclear
+ * requirements across initial analysis, client replies, conflict adoption, and manual edits.
+ */
+export function syncMissingDecisions(items: BriefItem[]): BriefItem[] {
+  const existingMissingById = new Map<string, BriefItem>();
+  const activeItems: BriefItem[] = [];
+
+  for (const item of items) {
+    if (item.status === 'Missing' && item.id.startsWith('missing-')) {
+      existingMissingById.set(item.id, item);
+    } else {
+      activeItems.push(item);
+    }
+  }
+
+  const hasUnclear = (cardId: CardId): boolean =>
+    activeItems.some((i) => i.cardId === cardId && i.status === 'Unclear');
+
+  const hasConfirmedIncluded = (cardId: CardId): boolean =>
+    activeItems.some(
+      (i) =>
+        i.cardId === cardId &&
+        i.status === 'Confirmed' &&
+        i.scopeTag !== 'Excluded' &&
+        i.scopeTag !== 'Deferred',
+    );
+
+  const hasActiveOrUnclearDeadline = activeItems.some(
+    (i) =>
+      i.cardId === 'deadline' &&
+      (i.status === 'Unclear' ||
+        (i.status === 'Confirmed' && i.scopeTag !== 'Excluded')),
+  );
+
+  const missingDefs: Array<{
+    needed: boolean;
+    id: string;
+    cardId: CardId;
+    text: string;
+    key: string;
+  }> = [
+    {
+      needed: !hasConfirmedIncluded('goal') && !hasUnclear('goal'),
+      id: 'missing-goal',
+      cardId: 'goal',
+      text: 'Website goal & target audience',
+      key: 'goal',
+    },
+    {
+      needed: !hasConfirmedIncluded('pages'),
+      id: 'missing-pages',
+      cardId: 'pages',
+      text: 'Pages & page count',
+      key: 'pages',
+    },
+    {
+      needed: !hasConfirmedIncluded('features'),
+      id: 'missing-features',
+      cardId: 'features',
+      text: 'Core features (what the site must do)',
+      key: 'features',
+    },
+    {
+      needed: !hasConfirmedIncluded('content'),
+      id: 'missing-content',
+      cardId: 'content',
+      text: 'Content & asset owner (who provides text & photos)',
+      key: 'content_owner',
+    },
+    {
+      needed: !hasActiveOrUnclearDeadline,
+      id: 'missing-deadline',
+      cardId: 'deadline',
+      text: 'Target launch date / timeline',
+      key: 'deadline',
+    },
+    {
+      needed: !hasConfirmedIncluded('done'),
+      id: 'missing-done',
+      cardId: 'done',
+      text: 'What "finished" means (live URL, handoff, revisions)',
+      key: 'done',
+    },
+  ];
+
+  const missingItems: BriefItem[] = [];
+  for (const def of missingDefs) {
+    if (!def.needed) {
+      continue;
+    }
+    missingItems.push(
+      existingMissingById.get(def.id) ?? {
+        id: def.id,
+        cardId: def.cardId,
+        text: def.text,
+        status: 'Missing',
+        provenance: 'client',
+        key: def.key,
+        sourceMessageId: 'original',
+      },
+    );
+  }
+
+  return [...activeItems, ...missingItems];
+}
+
+/**
+ * Recomputes all derived state (missing placeholders, 6 cards, blockers, checklist,
+ * prioritized questions, and sentence coverage) from canonical items and guesses.
  */
 export function recomputeAnalysis(analysis: BriefAnalysis): BriefAnalysis {
-  const cards = buildScopeCards(analysis.items, analysis.cards);
-  const checklist = buildChecklist(analysis.items, analysis.checklist);
-  const questions = buildQuestions(analysis.items, cards);
-  const coverage = recomputeCoverage(analysis.coverage, analysis.items);
+  const items = syncMissingDecisions(analysis.items);
+  const cards = buildScopeCards(items, analysis.cards);
+  const checklist = buildChecklist(items, analysis.checklist);
+  const questions = buildQuestions(items, cards);
+  const coverage = recomputeCoverage(analysis.coverage, items);
 
   return {
     ...analysis,
+    items,
     cards,
     checklist,
     questions,

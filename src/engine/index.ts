@@ -1,11 +1,13 @@
 export {
   CARD_ORDER,
   CARD_TITLES,
+  areConflictingRequirements,
   buildChecklist,
   buildQuestions,
   buildScopeCards,
   recomputeAnalysis,
   recomputeCoverage,
+  syncMissingDecisions,
 } from './blockers.ts';
 export {
   formatBriefForCopy,

@@ -185,6 +185,12 @@ function extractLocalClause(
 
   let m: RegExpExecArray | null;
   while ((m = separators.exec(segmentText)) !== null) {
+    if (
+      /^and\b/i.test(m[0]) &&
+      !CLAUSE_VERB_RE.test(segmentText.slice(clauseStart, m.index))
+    ) {
+      continue;
+    }
     const sepEnd = m.index + m[0].length;
     if (sepEnd <= matchIndex) {
       clauseStart = sepEnd;
@@ -200,6 +206,15 @@ function extractLocalClause(
   };
 }
 
+const CLAUSE_VERB_RE =
+  /\b(?:need|want|have|has|had|add|include|build|create|make|skip|exclude|omit|drop|save|leave|is|are|was|were|will|won't|don't|doesn't|can|should|must|get|set)\b/i;
+
+const INDEPENDENT_AND_RIGHT_RE =
+  /^\s*(?:no|not|never|don't|do\s+not|won't|will\s+not|without|skip|exclude|omit|drop|forget|we|i|you|they|also|maybe|perhaps|possibly|probably|might|please|want|need|include|add|keep|make|leave|save)\b/i;
+
+const RIGHT_SIDE_PREDICATE_HINT_RE =
+  /\b(?:phase\s*(?:2|two)|v2|version\s*2|for\s+later|after\s+launch|in\s+(?:the\s+)?future|not\s+(?:needed|required|included|ready)|excluded|out\s+of\s+scope|maybe|perhaps|if\s+(?:possible|needed|budget\s+allows))\b/i;
+
 function extractNarrowAndClause(clause: string, localMatchOffset: number): string {
   const andRe = /\band\b/gi;
   let start = 0;
@@ -208,9 +223,25 @@ function extractNarrowAndClause(clause: string, localMatchOffset: number): strin
   while ((m = andRe.exec(clause)) !== null) {
     const sepEnd = m.index + m[0].length;
     if (sepEnd <= localMatchOffset) {
-      start = sepEnd;
+      const rightSide = clause.slice(sepEnd);
+      if (
+        INDEPENDENT_AND_RIGHT_RE.test(rightSide) ||
+        CLAUSE_VERB_RE.test(rightSide)
+      ) {
+        start = sepEnd;
+      }
     } else if (m.index > localMatchOffset) {
-      end = m.index;
+      const leftPrefix = clause.slice(start, m.index);
+      const rightSide = clause.slice(sepEnd);
+      // Only break before "and" when the left side already carries its own clause predicate
+      // AND the right side introduces a distinct clause/polarity, preserving shared subject predicates
+      // such as "Our logo and photos might change later".
+      if (
+        CLAUSE_VERB_RE.test(leftPrefix) &&
+        (INDEPENDENT_AND_RIGHT_RE.test(rightSide) || RIGHT_SIDE_PREDICATE_HINT_RE.test(rightSide))
+      ) {
+        end = m.index;
+      }
       break;
     }
   }
@@ -234,9 +265,12 @@ const WITHOUT_WITH_ACTIVE_VERB =
   /\bwithout\b[^.!?;,\n]{0,40}\b(?:(?:we|i|you|they|please)\s+(?:need|want|require|should|must|will|include|add)|(?:include|add)\s+(?:a|an|the)\b)/i;
 
 const UNCERTAINTY_PATTERN = new RegExp(
-  `\\b(?:maybe|perhaps|possibly|probably|might|unsure|not\\s+sure|tbd|if\\s+possible|if\\s+budget\\s+allows|thinking\\s+about|optionally|roughly|approx(?:imately)?)\\b|\\bcould\\b(?!\\s+(?:you|we)\\b)|\\baround\\s+(?:(?:\\$|₹|€|£)\\s*)?(?:\\d+|one|two|three|four|five|six|seven|eight|nine|ten|${WEEKDAY_PATTERN}|${MONTH_PATTERN}|next|this)\\b|\\beither\\b(?=[^.!?;,\\n]{1,50}\\bor\\b)|\\b\\d+\\s*(?:-|to)\\s*\\d+\\s+pages?\\b`,
+  `\\b(?:maybe|perhaps|possibly|probably|might|unsure|not\\s+sure|don't\\s+know|do\\s+not\\s+know|(?:aren't|are\\s+not|not)\\s+(?:sure|certain|decided|finalized|confirmed)|(?:haven't|have\\s+not)\\s+(?:decided|been\\s+decided|chosen|finalized|confirmed)(?:\\s+yet)?|undecided|tentative|pending|depends\\s+on|up\\s+in\\s+the\\s+air|still\\s+deciding|whether\\s+(?:to|we)|unless|tbd|if\\s+possible|if\\s+budget\\s+allows|thinking\\s+about|optionally|roughly|approx(?:imately)?)\\b|\\bcould\\b(?!\\s+(?:you|we)\\b)|\\baround\\s+(?:(?:\\$|₹|€|£)\\s*)?(?:\\d+|one|two|three|four|five|six|seven|eight|nine|ten|${WEEKDAY_PATTERN}|${MONTH_PATTERN}|next|this)\\b|\\beither\\b(?=[^.!?;,\\n]{1,50}\\bor\\b)|\\b\\d+\\s*(?:-|to|or)\\s*\\d+\\s+pages?\\b`,
   'i',
 );
+
+const ADVISORY_QUESTION_PATTERN =
+  /\b(?:should\s+we|do\s+we\s+need|would\s+we\s+need|shall\s+we|is\s+(?:a|an|the)?\s*[a-z\s]{1,25}\s+(?:needed|necessary|worth))\b/i;
 
 const DEFERRAL_PATTERN =
   /\b(?:phase\s*(?:2|two)|v2|version\s*2|later\s+(?:stage|phase|on)|at\s+a\s+later(?:\s+(?:date|stage|time))?|save\s+[^.!?;,\n]{1,60}?\s+for\s+later|leave\s+[^.!?;,\n]{1,60}?\s+for\s+later|for\s+later|next\s+phase|in\s+(?:the\s+)?future|after\s+launch)\b/i;
@@ -244,7 +278,7 @@ const DEFERRAL_PATTERN =
 const SEGMENT_LEADING_DEFERRAL = /^(?:phase\s*(?:2|two)|v2|version\s*2)\s*:/i;
 
 const NEGATION_PATTERN =
-  /\b(?:don't|do\s+not|doesn't|does\s+not|didn't|won't|will\s+not|can't|cannot|never|no\s+thanks\s+to|no\s+need(?:\s+for)?|not\s+need(?:ing)?|not\s+require[sd]?|not\s+include[sd]?|not\s+(?:a|an|the|any|for)|without|skip(?:ping)?|exclude(?:d|ing)?|drop(?:ping)?|omit(?:ted|ting)?)\b|\bnot\s*$/i;
+  /\b(?:don't|do\s+not|doesn't|does\s+not|didn't|won't|will\s+not|can't|cannot|never|no\s+thanks\s+to|no\s+need(?:\s+for)?|not\s+need(?:ing)?|not\s+require[sd]?|not\s+include[sd]?|not\s+(?:a|an|the|any|for)|instead\s+of|rather\s+than|forget\s+(?:about\s+)?(?:the|a|an|this|that)\b|never\s+mind(?:\s+about)?|without|skip(?:ping)?|exclude(?:d|ing)?|drop(?:ping)?|omit(?:ted|ting)?)\b|\bnot\s*$/i;
 
 const CONTEXTUAL_NO_NEGATION =
   /(?:^|\b(?:with|have|want|need|and|or)\s+)\bno\s+(?:[a-z]+\s+){0,2}(?:(?:or|and)\s+(?:a|an|the)?\s*(?:[a-z]+\s+){0,2})?$|\bno\s+(?:extra\s+)?(?:a|an|the)?\s*$/i;
@@ -262,7 +296,10 @@ export function classifyPolarity(segmentText: string, matchStart: number): Polar
   const beforeMatch = clause.slice(0, localMatchOffset);
   const afterMatch = clause.slice(localMatchOffset);
 
-  if (UNCERTAINTY_PATTERN.test(andSubClause)) {
+  if (
+    UNCERTAINTY_PATTERN.test(andSubClause) ||
+    (segmentText.trim().endsWith('?') && ADVISORY_QUESTION_PATTERN.test(andSubClause))
+  ) {
     return {
       status: 'Unclear',
       reason: 'Tentative wording ("maybe" / "might" / "if possible")',
@@ -298,6 +335,26 @@ export function classifyPolarity(segmentText: string, matchStart: number): Polar
 
   if (WITHOUT_WITH_ACTIVE_VERB.test(beforeClean)) {
     beforeClean = beforeClean.replace(WITHOUT_WITH_ACTIVE_VERB, '');
+  }
+
+  const exceptMatch = /\bexcept(?:\s+for)?\b/i.exec(beforeClean);
+  if (exceptMatch) {
+    const beforeExcept = beforeClean.slice(0, exceptMatch.index);
+    const hasPreNegation =
+      /\b(?:no|none|nothing|neither|never|not|without|don't|do\s+not|won't|will\s+not|skip|exclude)\b/i.test(
+        beforeExcept,
+      );
+    return hasPreNegation
+      ? {
+          status: 'Confirmed',
+          scopeTag: 'Included',
+          reason: 'Included exception ("no ... except")',
+        }
+      : {
+          status: 'Confirmed',
+          scopeTag: 'Excluded',
+          reason: 'Explicitly excluded ("except ...")',
+        };
   }
 
   if (
@@ -553,7 +610,7 @@ export function extractNamedPages(segmentText: string): ExtractedPageMatch[] {
 }
 
 export const PAGE_COUNT_PATTERN =
-  /\b((?:\d+(?:\s*(?:-|to)\s*\d+)?)|one|two|three|four|five|six|seven|eight|nine|ten|single)(?:\s*-\s*|\s+)pages?\b|\b((?:\d+(?:\s*(?:-|to)\s*\d+)?))\s*-?\s*page\s+(?:site|website|app)\b|\b(?:single|one)[\s-]page\b/i;
+  /\b((?:\d+(?:\s*(?:-|to|or)\s*\d+)?)|one|two|three|four|five|six|seven|eight|nine|ten|single)(?:\s*-\s*|\s+)pages?\b|\b((?:\d+(?:\s*(?:-|to|or)\s*\d+)?))\s*-?\s*page\s+(?:site|website|app)\b|\b(?:single|one)[\s-]page\b/i;
 
 export const VAGUE_TERMS: VagueTermDef[] = [
   {
@@ -649,7 +706,7 @@ export const VAGUE_TERMS: VagueTermDef[] = [
 ];
 
 export const EXPLICIT_DATE_PATTERN = new RegExp(
-  `\\b(?:${MONTH_PATTERN}\\s+\\d{1,2}(?:st|nd|rd|th)?(?:,?\\s+\\d{4})?|\\d{1,2}(?:st|nd|rd|th)?\\s+${MONTH_PATTERN}(?:,?\\s+\\d{4})?|\\d{4}-\\d{2}-\\d{2}|(?:0?[1-9]|[12]\\d|3[01])/(?:0?[1-9]|1[0-2])/\\d{2,4}|(?:0?[1-9]|1[0-2])/(?:0?[1-9]|[12]\\d|3[01])/\\d{2,4})\\b`,
+  `\\b(?:${MONTH_PATTERN}\\s+\\d{1,2}(?:st|nd|rd|th)?(?:,?\\s+\\d{4})?|\\d{1,2}(?:st|nd|rd|th)?(?:\\s+of)?\\s+${MONTH_PATTERN}(?:,?\\s+\\d{4})?|\\d{4}-\\d{2}-\\d{2}|(?:0?[1-9]|[12]\\d|3[01])/(?:0?[1-9]|1[0-2])/\\d{2,4}|(?:0?[1-9]|1[0-2])/(?:0?[1-9]|[12]\\d|3[01])/\\d{2,4})\\b`,
   'i',
 );
 
@@ -674,7 +731,7 @@ export const BUILDER_CONTENT_OWNER_PATTERN = new RegExp(
 );
 
 export const UNCLEAR_ASSET_PATTERN =
-  /\b(?:logo|branding|brand\s+assets?|photos?|images?|copy|text|content)\b/i;
+  /\b(?:branding|brand\s+assets?|photos?|images?|copy|text|content)\b/i;
 
 export const PASSIVE_MISSING_OWNER_PATTERN =
   /\b(?:photos?|images?|assets?|text|copy|content|logo|branding)\s+(?:will\s+be|need\s+to\s+be|needs\s+to\s+be|are\s+to\s+be|should\s+be)\s+(?:uploaded|added|provided|sent|written|updated|created|shared)\b|\b(?:photos?|images?|assets?|text|copy|content|logo|branding)\s+(?:is|are)\s+not\s+ready\b/i;

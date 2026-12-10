@@ -180,6 +180,12 @@ export function resolveScopeConflict(
     return recomputeAnalysis({ ...analysis, conflicts });
   }
 
+  const origMsgLabel =
+    analysis.messages.find((m) => m.id === conflict.originalMessageId)?.label ??
+    conflict.originalMessageId;
+  const replyMsg = analysis.messages.find((m) => m.id === conflict.replyMessageId);
+  const replyMsgLabel = replyMsg?.label ?? conflict.replyMessageId;
+
   if (action === 'marked_unclear') {
     const items: BriefItem[] = analysis.items.map((item) =>
       item.id === conflict.originalItemId
@@ -187,14 +193,18 @@ export function resolveScopeConflict(
             ...item,
             status: 'Unclear',
             scopeTag: undefined,
-            reason: `Conflicting client statements (${conflict.originalMessageId} vs. ${conflict.replyMessageId}) — clarify with client`,
+            reason: `Conflicting client statements (${origMsgLabel} vs. ${replyMsgLabel}) — clarify with client`,
           }
         : item,
     );
-    return recomputeAnalysis({ ...analysis, items, conflicts });
+    const checklist = analysis.checklist.filter(
+      (c) =>
+        c.editedFromItemId !== `chk-${conflict.originalItemId}` &&
+        c.editedFromItemId !== conflict.originalItemId,
+    );
+    return recomputeAnalysis({ ...analysis, items, checklist, conflicts });
   }
 
-  const replyMsg = analysis.messages.find((m) => m.id === conflict.replyMessageId);
   const replyRes = replyMsg
     ? resolveQuoteSpan(
         createSourceIndex(replyMsg.text, replyMsg.id),
@@ -211,9 +221,33 @@ export function resolveScopeConflict(
     mode: 'reply',
     hasConfirmedExplicitDate: true,
   });
-  const adoptedClaim =
+  let adoptedClaim =
     extracted.find((c) => c.key === conflict.key) ??
     extracted.find((c) => c.cardId === conflict.cardId);
+
+  if (!adoptedClaim && conflict.key === 'content_owner') {
+    if (/(?:^|\s)(?:\(a\)|option\s*a|1\s*a)\b/i.test(conflict.replyQuote)) {
+      adoptedClaim = {
+        cardId: 'content',
+        key: 'content_owner',
+        text: 'Client provides copy/content or assets',
+        status: 'Confirmed',
+        scopeTag: 'Included',
+        quote: exactReplyQuote,
+        resolvesKeys: ['content_owner'],
+      };
+    } else if (/(?:^|\s)(?:\(b\)|option\s*b|1\s*b)\b/i.test(conflict.replyQuote)) {
+      adoptedClaim = {
+        cardId: 'content',
+        key: 'content_owner',
+        text: 'Builder writes or sources content',
+        status: 'Confirmed',
+        scopeTag: 'Included',
+        quote: exactReplyQuote,
+        resolvesKeys: ['content_owner'],
+      };
+    }
+  }
 
   const items: BriefItem[] = analysis.items.map((item) => {
     if (item.id !== conflict.originalItemId) {
@@ -229,11 +263,17 @@ export function resolveScopeConflict(
       span: replyRes?.matched ? replyRes.span : undefined,
       ambiguousMatches: replyRes?.matched ? replyRes.ambiguousMatches : undefined,
       sourceMessageId: conflict.replyMessageId,
-      reason: `Adopted from ${replyMsg?.label ?? conflict.replyMessageId}`,
+      reason: `Adopted from ${replyMsgLabel}`,
     };
   });
 
-  return recomputeAnalysis({ ...analysis, items, conflicts });
+  const checklist = analysis.checklist.filter(
+    (c) =>
+      c.editedFromItemId !== `chk-${conflict.originalItemId}` &&
+      c.editedFromItemId !== conflict.originalItemId,
+  );
+
+  return recomputeAnalysis({ ...analysis, items, checklist, conflicts });
 }
 
 export function toggleChecklistItem(

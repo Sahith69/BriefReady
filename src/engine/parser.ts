@@ -1,5 +1,6 @@
 import {
   CARD_TITLES,
+  areConflictingRequirements,
   recomputeAnalysis,
 } from './blockers.ts';
 import { extractClaimsFromSegment } from './extract.ts';
@@ -192,8 +193,8 @@ export function analyzeBriefRequest(rawText: string): BriefAnalysis {
   // occurrences stay Unclear with ambiguousMatches until the user picks one.
   const dedupedItems = mergeRepeatedQuotes(verifiedItems, sourceIndex, coverage);
 
-  // Add explicit Missing entries for critical unresolved decisions.
-  const withMissing = appendMissingDecisions(dedupedItems);
+  // Flag self-contradictory statements inside the initial message as Unclear instead of Settled.
+  const reconciledItems = reconcileInitialContradictions(dedupedItems);
 
   const emptyCards = {} as Record<CardId, ScopeCard>;
   for (const cardId of Object.keys(CARD_TITLES) as CardId[]) {
@@ -210,7 +211,7 @@ export function analyzeBriefRequest(rawText: string): BriefAnalysis {
   return recomputeAnalysis({
     messages,
     cards: emptyCards,
-    items: withMissing,
+    items: reconciledItems,
     coverage,
     checklist: [],
     questions: [],
@@ -307,98 +308,50 @@ function mergeRepeatedQuotes(
     .map((i) => replacements.get(i.id) ?? i);
 }
 
-function appendMissingDecisions(items: BriefItem[]): BriefItem[] {
-  const next = [...items];
-
-  const hasUnclear = (cardId: CardId): boolean =>
-    next.some((i) => i.cardId === cardId && i.status === 'Unclear');
-
-  const hasConfirmedIncluded = (cardId: CardId): boolean =>
-    next.some(
-      (i) =>
-        i.cardId === cardId &&
-        i.status === 'Confirmed' &&
-        i.scopeTag !== 'Excluded' &&
-        i.scopeTag !== 'Deferred',
-    );
-
-  if (!hasConfirmedIncluded('goal') && !hasUnclear('goal')) {
-    next.push({
-      id: 'missing-goal',
-      cardId: 'goal',
-      text: 'Website goal & target audience',
-      status: 'Missing',
-      provenance: 'client',
-      key: 'goal',
-      sourceMessageId: 'original',
-    });
+function reconcileInitialContradictions(items: BriefItem[]): BriefItem[] {
+  const confirmedByKey = new Map<string, BriefItem[]>();
+  for (const item of items) {
+    if (item.status !== 'Confirmed' || !item.key) {
+      continue;
+    }
+    const list = confirmedByKey.get(item.key) ?? [];
+    list.push(item);
+    confirmedByKey.set(item.key, list);
   }
 
-  if (!hasConfirmedIncluded('pages')) {
-    next.push({
-      id: 'missing-pages',
-      cardId: 'pages',
-      text: 'Pages & page count',
-      status: 'Missing',
-      provenance: 'client',
-      key: 'pages',
-      sourceMessageId: 'original',
-    });
+  const conflictingIds = new Set<string>();
+  for (const group of confirmedByKey.values()) {
+    if (group.length <= 1) {
+      continue;
+    }
+    let hasConflict = false;
+    for (let i = 0; i < group.length && !hasConflict; i += 1) {
+      for (let j = i + 1; j < group.length; j += 1) {
+        if (areConflictingRequirements(group[i], group[j])) {
+          hasConflict = true;
+          break;
+        }
+      }
+    }
+    if (hasConflict) {
+      for (const item of group) {
+        conflictingIds.add(item.id);
+      }
+    }
   }
 
-  if (!hasConfirmedIncluded('features')) {
-    next.push({
-      id: 'missing-features',
-      cardId: 'features',
-      text: 'Core features (what the site must do)',
-      status: 'Missing',
-      provenance: 'client',
-      key: 'features',
-      sourceMessageId: 'original',
-    });
+  if (conflictingIds.size === 0) {
+    return items;
   }
 
-  if (!hasConfirmedIncluded('content')) {
-    next.push({
-      id: 'missing-content',
-      cardId: 'content',
-      text: 'Content & asset owner (who provides text & photos)',
-      status: 'Missing',
-      provenance: 'client',
-      key: 'content_owner',
-      sourceMessageId: 'original',
-    });
-  }
-
-  const hasActiveOrUnclearDeadline = next.some(
-    (i) =>
-      i.cardId === 'deadline' &&
-      (i.status === 'Unclear' ||
-        (i.status === 'Confirmed' && i.scopeTag !== 'Excluded')),
+  return items.map((item) =>
+    conflictingIds.has(item.id)
+      ? {
+          ...item,
+          status: 'Unclear',
+          scopeTag: undefined,
+          reason: `Conflicting statements in initial request ("${item.quote ?? item.text}") — confirm which applies`,
+        }
+      : item,
   );
-  if (!hasActiveOrUnclearDeadline) {
-    next.push({
-      id: 'missing-deadline',
-      cardId: 'deadline',
-      text: 'Target launch date / timeline',
-      status: 'Missing',
-      provenance: 'client',
-      key: 'deadline',
-      sourceMessageId: 'original',
-    });
-  }
-
-  if (!hasConfirmedIncluded('done')) {
-    next.push({
-      id: 'missing-done',
-      cardId: 'done',
-      text: 'What "finished" means (live URL, handoff, revisions)',
-      status: 'Missing',
-      provenance: 'client',
-      key: 'done',
-      sourceMessageId: 'original',
-    });
-  }
-
-  return next;
 }

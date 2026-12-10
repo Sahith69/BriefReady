@@ -176,7 +176,7 @@ export function extractClaimsFromSegment(
   }
 
   const assetMatch = UNCLEAR_ASSET_PATTERN.exec(segText);
-  if (assetMatch && !/\blogos?\b/i.test(assetMatch[0])) {
+  if (assetMatch) {
     const polarity = classifyPolarity(segText, assetMatch.index);
     if (polarity.status === 'Unclear') {
       claims.push({
@@ -309,10 +309,18 @@ export function extractClaimsFromSegment(
     });
   }
 
-  // 8. Vague Terms
+  // 8. Vague Terms (skip explicitly negated uses such as "isn't urgent" or "not fancy")
   for (const vague of VAGUE_TERMS) {
     const m = vague.pattern.exec(segText);
     if (!m) {
+      continue;
+    }
+    const beforeVague = segText.slice(Math.max(0, m.index - 32), m.index);
+    if (
+      /\b(?:not|no|never|isn't|aren't|is\s+not|are\s+not|doesn't\s+need\s+to\s+be|don't\s+need(?:\s+(?:it|anything))?\s+to\s+be|nothing)\s*$/i.test(
+        beforeVague,
+      )
+    ) {
       continue;
     }
     claims.push({

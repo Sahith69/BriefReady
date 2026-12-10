@@ -1,4 +1,4 @@
-import { recomputeAnalysis } from './blockers.ts';
+import { areConflictingRequirements, recomputeAnalysis } from './blockers.ts';
 import { extractClaimsFromSegment } from './extract.ts';
 import type { ExtractedClaim } from './extract.ts';
 import { createSourceIndex, resolveQuoteSpan } from './quotes.ts';
@@ -272,6 +272,7 @@ export function applyClientReply(
   const resolvedItemIds: string[] = [];
   const addedConflicts: ScopeConflict[] = [];
   const coverageRemap = new Map<string, string>();
+  const settledCards = new Set<CardId>();
 
   for (let i = 0; i < claims.length; i += 1) {
     const claim = claims[i];
@@ -301,18 +302,22 @@ export function applyClientReply(
         (existing) =>
           existing.status === 'Confirmed' &&
           existing.key === claim.key &&
-          isConflictingClaim(existing, {
+          areConflictingRequirements(existing, {
+            key: claim.key,
             text: claim.text,
             scopeTag: effectiveScopeTag,
           }),
       );
 
       if (conflictingExisting) {
+        const origLabel =
+          analysis.messages.find((m) => m.id === conflictingExisting.sourceMessageId)
+            ?.label ?? conflictingExisting.sourceMessageId;
         const conflict: ScopeConflict = {
           id: `conflict-${replyMessage.id}-${i + 1}`,
           key: claim.key,
           cardId: claim.cardId,
-          summary: `${claim.text}: ${conflictingExisting.scopeTag ?? 'Confirmed'} in ${conflictingExisting.sourceMessageId} vs. ${effectiveScopeTag} in ${replyMessage.label}`,
+          summary: `${claim.text}: ${conflictingExisting.scopeTag ?? 'Confirmed'} in ${origLabel} vs. ${effectiveScopeTag} in ${replyMessage.label}`,
           originalItemId: conflictingExisting.id,
           originalQuote: conflictingExisting.quote ?? conflictingExisting.text,
           originalMessageId: conflictingExisting.sourceMessageId,
@@ -409,6 +414,25 @@ export function applyClientReply(
     nextItems.push(newItem);
     if (effectiveStatus === 'Confirmed') {
       resolvedItemIds.push(...replacedIds, newItemId);
+      if (effectiveScopeTag === 'Included') {
+        settledCards.add(claim.cardId);
+      }
+    }
+  }
+
+  let updatedCards = analysis.cards;
+  if (settledCards.size > 0) {
+    updatedCards = { ...analysis.cards };
+    for (const cardId of settledCards) {
+      if (
+        !addedConflicts.some((c) => c.cardId === cardId) &&
+        updatedCards[cardId]?.builderGuess
+      ) {
+        updatedCards[cardId] = {
+          ...updatedCards[cardId],
+          builderGuess: undefined,
+        };
+      }
     }
   }
 
@@ -433,40 +457,10 @@ export function applyClientReply(
   return recomputeAnalysis({
     ...analysis,
     messages: [...analysis.messages, replyMessage],
+    cards: updatedCards,
     items: nextItems,
     coverage: updatedCoverage,
     conflicts: [...analysis.conflicts, ...addedConflicts],
     lastReplyOutcome: outcome,
   });
-}
-
-function isConflictingClaim(
-  existing: BriefItem,
-  incoming: { text: string; scopeTag: ScopeTag },
-): boolean {
-  const existingTag = existing.scopeTag ?? 'Included';
-
-  // "June 10" (Included) vs "Not June 20" (Excluded) do not conflict; only the same date conflicts.
-  if (existing.key === 'deadline_date') {
-    const sameDateText =
-      existing.text.toLowerCase() === incoming.text.toLowerCase();
-    if (existingTag !== incoming.scopeTag) {
-      return sameDateText;
-    }
-    if (existingTag === 'Excluded') {
-      return false;
-    }
-    return !sameDateText;
-  }
-
-  if (existingTag !== incoming.scopeTag) {
-    return true;
-  }
-
-  // Distinct confirmed page counts or content owners are conflicting changes.
-  if (existing.key === 'page_count' || existing.key === 'content_owner') {
-    return existing.text.toLowerCase() !== incoming.text.toLowerCase();
-  }
-
-  return false;
 }
