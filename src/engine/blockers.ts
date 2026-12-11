@@ -417,7 +417,7 @@ export function buildQuestions(
     pushQuestion({
       id: `q-guess-${cardId}`,
       cardId,
-      prompt: `Confirming my working note for ${CARD_TITLES[cardId]}: I assumed "${guess}" — is that right, or should we change it?`,
+      prompt: `Confirming my "Builder guess, not confirmed" note for ${CARD_TITLES[cardId]}: I wrote "${guess}" — is that right, or should we change it?`,
       priority: cardId === 'done' ? 'Medium' : 'High',
       unlocksCards,
       options: ['(A) Yes, that works', '(B) No — let me adjust it'],
@@ -485,7 +485,7 @@ export function recomputeCoverage(
     } else if (hasUnclear && !hasIncluded) {
       status = 'Unclear';
     } else if (hasIncluded && hasUnclear) {
-      status = 'Confirmed';
+      status = 'Confirmed + Unclear wording';
     }
 
     return { ...seg, status };

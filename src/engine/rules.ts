@@ -248,6 +248,19 @@ function extractNarrowAndClause(clause: string, localMatchOffset: number): strin
   return clause.slice(start, end);
 }
 
+/**
+ * Returns the narrow punctuation/conjunction-bounded clause around a character
+ * index in a segment, trimmed of surrounding whitespace and punctuation.
+ */
+export function extractContextualClause(
+  segmentText: string,
+  matchStart: number,
+): string {
+  const { clause, clauseStart } = extractLocalClause(segmentText, matchStart);
+  const localOffset = Math.max(0, matchStart - clauseStart);
+  return trimPunctuation(extractNarrowAndClause(clause, localOffset));
+}
+
 const MONTH_PATTERN =
   '(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)';
 const WEEKDAY_PATTERN =

@@ -19,6 +19,7 @@ describe('Independent Spec Audit Suite (locked expectations)', () => {
 
       expect(res.items.find((i) => i.key === 'vague:modern')?.status).toBe('Unclear');
       expect(res.items.find((i) => i.key === 'vague:quickly')?.status).toBe('Unclear');
+      expect(res.coverage[0].status).toBe('Confirmed + Unclear wording');
 
       const blog = res.items.find((i) => i.key === 'blog');
       expect(blog?.status).toBe('Confirmed');
@@ -215,10 +216,11 @@ describe('Independent Spec Audit Suite (locked expectations)', () => {
       expect(date?.sourceMessageId).toBe('reply-1');
     });
 
-    it('logs a conflict and does not overwrite on "Actually add a blog" after "We don\'t need a blog."', () => {
+    it('logs a conflict with a full phrase quote and does not overwrite on "Actually add a blog" after "We don\'t need a blog."', () => {
       const base = analyzeBriefRequest("Build a website. We don't need a blog.");
       const after = applyClientReply(base, 'Actually add a blog.');
       expect(after.conflicts).toHaveLength(1);
+      expect(after.conflicts[0].replyQuote).toBe('Actually add a blog');
       expect(after.items.find((i) => i.key === 'blog')?.scopeTag).toBe('Excluded');
     });
 

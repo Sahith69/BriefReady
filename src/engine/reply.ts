@@ -3,6 +3,7 @@ import { extractClaimsFromSegment } from './extract.ts';
 import type { ExtractedClaim } from './extract.ts';
 import { createSourceIndex, resolveQuoteSpan } from './quotes.ts';
 import {
+  extractContextualClause,
   isGreetingOrFiller,
   segmentMessage,
   trimPunctuation,
@@ -73,6 +74,43 @@ function isSegmentsVagueOnly(segments: TextSegment[]): boolean {
   return segments.every(
     (seg) => isGreetingOrFiller(seg.text) || isVagueOnlySegment(seg.text),
   );
+}
+
+function resolveConflictReplyQuote(
+  rawReplyText: string,
+  replyIndex: ReturnType<typeof createSourceIndex>,
+  claim: ExtractedReplyClaim,
+  fallbackQuote: string,
+): string {
+  if (claim.isExplicitDate || fallbackQuote.trim().split(/\s+/).length > 2) {
+    return fallbackQuote;
+  }
+
+  const seg = claim.segmentText;
+  const idx = seg.toLowerCase().indexOf(claim.quote.toLowerCase());
+  if (idx === -1) {
+    return fallbackQuote;
+  }
+
+  const expandedClause = extractContextualClause(seg, idx);
+  if (
+    !expandedClause ||
+    expandedClause.length <= fallbackQuote.length
+  ) {
+    return fallbackQuote;
+  }
+
+  const expandedRes = resolveQuoteSpan(
+    replyIndex,
+    expandedClause,
+    replyIndex.sourceMessageId,
+    claim.segmentText,
+    claim.segmentRawSpan,
+  );
+  if (expandedRes.matched && expandedRes.span) {
+    return rawReplyText.slice(expandedRes.span.start, expandedRes.span.end);
+  }
+  return fallbackQuote;
 }
 
 /**
@@ -313,6 +351,12 @@ export function applyClientReply(
         const origLabel =
           analysis.messages.find((m) => m.id === conflictingExisting.sourceMessageId)
             ?.label ?? conflictingExisting.sourceMessageId;
+        const contextualReplyQuote = resolveConflictReplyQuote(
+          rawReplyText,
+          replyIndex,
+          claim,
+          exactQuote,
+        );
         const conflict: ScopeConflict = {
           id: `conflict-${replyMessage.id}-${i + 1}`,
           key: claim.key,
@@ -321,7 +365,7 @@ export function applyClientReply(
           originalItemId: conflictingExisting.id,
           originalQuote: conflictingExisting.quote ?? conflictingExisting.text,
           originalMessageId: conflictingExisting.sourceMessageId,
-          replyQuote: exactQuote,
+          replyQuote: contextualReplyQuote,
           replyMessageId: replyMessage.id,
         };
         addedConflicts.push(conflict);

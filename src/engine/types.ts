@@ -10,6 +10,7 @@ export type QuestionPriority = 'High' | 'Medium' | 'Low';
 
 export type SentenceStatus =
   | 'Confirmed'
+  | 'Confirmed + Unclear wording'
   | 'Excluded'
   | 'Deferred'
   | 'Unclear'
