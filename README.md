@@ -1,7 +1,7 @@
 # BriefReady
 
-**Live App:** `[Add your deployed Vercel URL here before submitting]`  
-**Repo:** `https://github.com/Sahith69/BriefReady`
+**Live App:** https://briefready-sand.vercel.app/  
+**Repo:** https://github.com/Sahith69/BriefReady
 
 **Quote-checked client scope review in your browser — no AI APIs, no accounts, no server storage.**
 
