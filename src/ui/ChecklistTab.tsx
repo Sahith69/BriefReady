@@ -390,7 +390,7 @@ export function ChecklistTab({
                   setNewTaskText(e.target.value);
                   setNewTaskError(null);
                 }}
-                placeholder="e.g., Verify responsive layout on mobile Safari"
+                placeholder="Enter a deliverable or verification task..."
               />
               {newTaskError && (
                 <p id="kn-add-task-err" role="alert" className="kn-field-error">

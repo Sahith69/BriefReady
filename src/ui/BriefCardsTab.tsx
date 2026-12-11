@@ -154,7 +154,7 @@ export function BriefCardsTab({
       {!hasInput ? (
         <div className="linear-card kn-card-pad kn-stack-sm">
           <p className="kn-muted">
-            Paste a client request on Review &amp; Quotes (or try an example) to populate the 6 scope cards.
+            Paste a client request on Review &amp; Quotes to populate the 6 scope cards.
           </p>
           <div>
             <button

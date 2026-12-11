@@ -27,12 +27,13 @@ function createMemoryStorage() {
 }
 
 describe('BriefReady production UI rendering, persistence, and XSS safety', () => {
-  it('renders clean blank initial state with zeros and no premature Next Step question', () => {
+  it('renders clean blank initial state with zeros and no examples or premature Next Step question', () => {
     const html = renderToStaticMarkup(<AppShell />);
     expect(html).toContain('BriefReady');
     expect(html).toContain('Client Request');
     expect(html).toContain('Quote Highlights');
-    expect(html).toContain('Try an example request');
+    expect(html).not.toContain('Try an example request');
+    expect(html).not.toContain('Examples');
     expect(html).not.toContain('Next Step');
     expect(html).not.toContain('Who writes the text');
     expect(html).not.toContain('Vague + Exclusion + Friday Cap');
@@ -48,7 +49,6 @@ describe('BriefReady production UI rendering, persistence, and XSS safety', () =
         hasInput
         analysis={analysis}
         onChangeRawText={() => {}}
-        onSelectSample={() => {}}
         onPickAmbiguousMatch={() => {}}
         onSwitchTab={() => {}}
       />,
@@ -178,7 +178,6 @@ describe('BriefReady production UI rendering, persistence, and XSS safety', () =
         hasInput
         analysis={analysis}
         onChangeRawText={() => {}}
-        onSelectSample={() => {}}
         onPickAmbiguousMatch={() => {}}
         onSwitchTab={() => {}}
       />,

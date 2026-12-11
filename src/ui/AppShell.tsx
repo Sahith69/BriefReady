@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   CARD_ORDER,
-  SAMPLE_REQUESTS,
   addChecklistItem,
   analyzeBriefRequest,
   applyClientReply,
@@ -165,18 +164,6 @@ export function AppShell() {
       rawText: nextText,
       analysis: analyzeBriefRequest(nextText),
     });
-  };
-
-  const handleSelectSample = (sampleId: string) => {
-    const sample = SAMPLE_REQUESTS.find((s) => s.id === sampleId);
-    if (!sample) {
-      return;
-    }
-    setWorkspace({
-      rawText: sample.requestText,
-      analysis: analyzeBriefRequest(sample.requestText),
-    });
-    setLiveAnnouncement('Loaded sample client request.');
   };
 
   const handleNewBrief = () => {
@@ -473,7 +460,6 @@ export function AppShell() {
                 hasInput={hasActiveWorkspace}
                 analysis={analysis}
                 onChangeRawText={handleChangeRawText}
-                onSelectSample={handleSelectSample}
                 onPickAmbiguousMatch={(itemId, matchIndex) => {
                   updateAnalysis((prev) =>
                     resolveAmbiguousMatch(prev, itemId, matchIndex),

@@ -1,23 +1,15 @@
 import { useRef, useState } from 'react';
-import { SAMPLE_REQUESTS } from '../engine/index.ts';
 import type { BriefAnalysis } from '../engine/index.ts';
 import { HighlightedText } from './HighlightedText.tsx';
 import { StatusBadge } from './StatusBadge.tsx';
 import { getSentenceVisual } from './statusMeta.ts';
 import type { KnockTabId } from './types.ts';
 
-const EXAMPLE_TITLES: Record<string, string> = {
-  'worked-example': 'Marketing Website Request',
-  'messy-bullet-email': 'Bakery Online Store Email',
-  'repeated-traps': 'Agency Blog & Gallery Brief',
-};
-
 interface RequestReviewTabProps {
   rawText: string;
   hasInput: boolean;
   analysis: BriefAnalysis;
   onChangeRawText: (nextText: string) => void;
-  onSelectSample: (sampleId: string) => void;
   onPickAmbiguousMatch: (itemId: string, matchIndex: number) => void;
   onSwitchTab: (tab: KnockTabId) => void;
 }
@@ -27,7 +19,6 @@ export function RequestReviewTab({
   hasInput,
   analysis,
   onChangeRawText,
-  onSelectSample,
   onPickAmbiguousMatch,
   onSwitchTab,
 }: RequestReviewTabProps) {
@@ -61,39 +52,18 @@ export function RequestReviewTab({
               <h2 className="kn-eyebrow">
                 <label htmlFor="br-request-input">Client Request</label>
               </h2>
-              <div className="kn-row-wrap">
-                <select
-                  aria-label="Load an example client request"
-                  className="kn-select btn-sm"
-                  style={{ width: 'auto', minHeight: '32px', padding: '4px 8px' }}
-                  value=""
-                  onChange={(e) => {
-                    if (e.target.value) {
-                      onSelectSample(e.target.value);
-                      setHighlightState({ messageId: 'original', origText: '' });
-                    }
-                  }}
-                >
-                  <option value="">Examples…</option>
-                  {SAMPLE_REQUESTS.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {EXAMPLE_TITLES[s.id] ?? s.label}
-                    </option>
-                  ))}
-                </select>
-                <button
-                  type="button"
-                  className="btn-secondary btn-sm"
-                  onClick={() => {
-                    onChangeRawText('');
-                    setHighlightState({ messageId: 'original', origText: '' });
-                    requestInputRef.current?.focus();
-                  }}
-                  disabled={!rawText}
-                >
-                  Clear
-                </button>
-              </div>
+              <button
+                type="button"
+                className="btn-secondary btn-sm"
+                onClick={() => {
+                  onChangeRawText('');
+                  setHighlightState({ messageId: 'original', origText: '' });
+                  requestInputRef.current?.focus();
+                }}
+                disabled={!rawText}
+              >
+                Clear
+              </button>
             </div>
 
             <textarea
@@ -102,7 +72,7 @@ export function RequestReviewTab({
               className="kn-textarea"
               value={rawText}
               onChange={(e) => onChangeRawText(e.target.value)}
-              placeholder="Paste a client email, Slack/WhatsApp message, or project notes here..."
+              placeholder="Paste a client project request, email, or chat message here..."
               rows={9}
             />
 
@@ -212,23 +182,10 @@ export function RequestReviewTab({
               <span className="kn-caption">Every sentence accounted for</span>
             </div>
             {analysis.coverage.length === 0 ? (
-              <div className="kn-well kn-stack-sm">
+              <div className="kn-well">
                 <p className="kn-muted">
                   Paste a project request on the left to extract confirmed scope, flag vague wording, and generate client questions.
                 </p>
-                <div>
-                  <button
-                    type="button"
-                    className="btn-secondary btn-sm"
-                    onClick={() => {
-                      onSelectSample(SAMPLE_REQUESTS[0].id);
-                      setHighlightState({ messageId: 'original', origText: '' });
-                      queueMicrotask(() => reviewHeadingRef.current?.focus());
-                    }}
-                  >
-                    Try an example request
-                  </button>
-                </div>
               </div>
             ) : (
               <div className="kn-stack-sm">
