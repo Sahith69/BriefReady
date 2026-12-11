@@ -1,8 +1,10 @@
 import { areConflictingRequirements, recomputeAnalysis } from './blockers.ts';
 import { extractClaimsFromSegment } from './extract.ts';
 import type { ExtractedClaim } from './extract.ts';
+import { mergeRepeatedQuotes } from './parser.ts';
 import { createSourceIndex, resolveQuoteSpan } from './quotes.ts';
 import {
+  classifyPolarity,
   extractContextualClause,
   isGreetingOrFiller,
   segmentMessage,
@@ -31,6 +33,12 @@ const OPTION_A_CLIENT_CONTENT =
 
 const OPTION_B_BUILDER_CONTENT =
   /(?:^|[\s,;])(\(b\)|option\s*b|1\s*b(?=$|[\s,.;:!?])|b\s*[-–:]\s*(?:you|builder))(?=$|[\s,.;:!?])/i;
+
+const OPTION_C_UNDECIDED_CONTENT =
+  /(?:^|[\s,;])(\(c\)|option\s*c|1\s*c(?=$|[\s,.;:!?])|c\s*[-–:]\s*not\s+decided(?:\s+yet)?|not\s+decided(?:\s+yet)?)(?=$|[\s,.;:!?])/i;
+
+const STANDALONE_OPTION_CODE = /^(?:\(?[abc]\)|option\s*[abc]|1\s*[abc])$/i;
+const MAX_REPLY_CHARS = 100_000;
 
 interface ExtractedReplyClaim {
   cardId: CardId;
@@ -121,9 +129,13 @@ function resolveConflictReplyQuote(
  */
 export function applyClientReply(
   analysis: BriefAnalysis,
-  rawReplyText: string,
+  rawReplyInput: string,
   options?: ApplyReplyOptions,
 ): BriefAnalysis {
+  const rawReplyText =
+    rawReplyInput.length > MAX_REPLY_CHARS
+      ? rawReplyInput.slice(0, MAX_REPLY_CHARS)
+      : rawReplyInput;
   const trimmed = rawReplyText.trim();
   if (!trimmed) {
     return analysis;
@@ -135,6 +147,7 @@ export function applyClientReply(
     label: `Reply #${replyNumber}`,
     text: rawReplyText,
   };
+  const allMessages = [...analysis.messages, replyMessage];
 
   const replyIndex = createSourceIndex(rawReplyText, replyMessage.id);
   const segments = segmentMessage(replyIndex.normalized);
@@ -160,13 +173,16 @@ export function applyClientReply(
     (i) =>
       i.key === 'content_owner' &&
       i.status === 'Confirmed' &&
+      i.provenance !== 'builder' &&
       i.scopeTag !== 'Excluded' &&
       i.scopeTag !== 'Deferred',
   );
-  const targetIsContent = options?.targetItemId
-    ? analysis.items.find((i) => i.id === options.targetItemId)?.cardId === 'content'
-    : false;
-  const allowContentOptionShortcut = !contentOwnerConfirmed || targetIsContent;
+  const targetItem = options?.targetItemId
+    ? analysis.items.find((i) => i.id === options.targetItemId)
+    : undefined;
+  const targetIsContent = targetItem?.cardId === 'content';
+  const allowContentOptionShortcut =
+    !contentOwnerConfirmed && (!targetItem || targetIsContent);
 
   const extractedSegments: Array<{
     seg: TextSegment;
@@ -202,32 +218,57 @@ export function applyClientReply(
       allowContentOptionShortcut &&
       !baseClaims.some((c) => c.key === 'content_owner')
     ) {
-      const matchA = OPTION_A_CLIENT_CONTENT.exec(effectiveSeg);
-      const matchB = OPTION_B_BUILDER_CONTENT.exec(effectiveSeg);
-      if (matchA) {
-        optionClaim = {
-          cardId: 'content',
-          key: 'content_owner',
-          text: 'Client provides copy/content or assets',
-          status: 'Confirmed',
-          scopeTag: 'Included',
-          quote: trimPunctuation(matchA[1]),
-          segmentText: seg.text,
-          segmentRawSpan: rawSegSpan,
-          resolvesKeys: ['content_owner'],
-        };
-      } else if (matchB) {
-        optionClaim = {
-          cardId: 'content',
-          key: 'content_owner',
-          text: 'Builder writes or sources content',
-          status: 'Confirmed',
-          scopeTag: 'Included',
-          quote: trimPunctuation(matchB[1]),
-          segmentText: seg.text,
-          segmentRawSpan: rawSegSpan,
-          resolvesKeys: ['content_owner'],
-        };
+      const cleanedSeg = trimPunctuation(effectiveSeg);
+      const isOptionEligible =
+        targetIsContent ||
+        STANDALONE_OPTION_CODE.test(cleanedSeg) ||
+        /\b(?:option\s*[abc]|1\s*[abc])\b/i.test(cleanedSeg) ||
+        (/\b(?:content|copy|text|photos?|images?|branding)\b/i.test(cleanedSeg) &&
+          !/\bpages?:/i.test(cleanedSeg));
+      const hasMultiListPattern =
+        /\(a\)/i.test(cleanedSeg) && /\(b\)/i.test(cleanedSeg);
+
+      if ((isOptionEligible || targetIsContent) && !hasMultiListPattern) {
+        const matchA = OPTION_A_CLIENT_CONTENT.exec(effectiveSeg);
+        const matchB = OPTION_B_BUILDER_CONTENT.exec(effectiveSeg);
+        const matchC = OPTION_C_UNDECIDED_CONTENT.exec(effectiveSeg);
+        if (matchA) {
+          optionClaim = {
+            cardId: 'content',
+            key: 'content_owner',
+            text: 'Client provides copy/content or assets',
+            status: 'Confirmed',
+            scopeTag: 'Included',
+            quote: trimPunctuation(matchA[1]),
+            segmentText: seg.text,
+            segmentRawSpan: rawSegSpan,
+            resolvesKeys: ['content_owner'],
+          };
+        } else if (matchB) {
+          optionClaim = {
+            cardId: 'content',
+            key: 'content_owner',
+            text: 'Builder writes or sources content',
+            status: 'Confirmed',
+            scopeTag: 'Included',
+            quote: trimPunctuation(matchB[1]),
+            segmentText: seg.text,
+            segmentRawSpan: rawSegSpan,
+            resolvesKeys: ['content_owner'],
+          };
+        } else if (matchC) {
+          optionClaim = {
+            cardId: 'content',
+            key: 'content_owner',
+            text: 'Content ownership not decided yet',
+            status: 'Unclear',
+            quote: trimPunctuation(matchC[1]),
+            reason: 'Client marked content ownership undecided',
+            segmentText: seg.text,
+            segmentRawSpan: rawSegSpan,
+            resolvesKeys: [],
+          };
+        }
       }
     }
 
@@ -245,6 +286,14 @@ export function applyClientReply(
     });
   }
 
+  const existingHasConfirmedExplicitDate = analysis.items.some(
+    (i) =>
+      i.key === 'deadline_date' &&
+      i.status === 'Confirmed' &&
+      i.provenance !== 'builder' &&
+      i.scopeTag !== 'Excluded' &&
+      i.scopeTag !== 'Deferred',
+  );
   const replyHasConfirmedExplicitDate = extractedSegments.some(({ claims }) =>
     claims.some(
       (c) =>
@@ -258,12 +307,13 @@ export function applyClientReply(
 
   const claims: ExtractedReplyClaim[] = [];
   for (const entry of extractedSegments) {
-    const finalBaseClaims = replyHasConfirmedExplicitDate
-      ? extractClaimsFromSegment(entry.effectiveSeg, {
-          mode: 'reply',
-          hasConfirmedExplicitDate: true,
-        })
-      : entry.claims;
+    const finalBaseClaims =
+      replyHasConfirmedExplicitDate || existingHasConfirmedExplicitDate
+        ? extractClaimsFromSegment(entry.effectiveSeg, {
+            mode: 'reply',
+            hasConfirmedExplicitDate: true,
+          })
+        : entry.claims;
 
     for (const c of finalBaseClaims) {
       claims.push({
@@ -291,13 +341,18 @@ export function applyClientReply(
     if (targetItem && targetItem.status !== 'Confirmed') {
       const firstUnmatched = unmatchedSegments.shift()!;
       const candidateQuote = trimPunctuation(firstUnmatched.text);
+      const polarity = classifyPolarity(candidateQuote, 0);
+      const baseLabel = targetItem.key?.startsWith('vague:')
+        ? 'Clarification'
+        : targetItem.text.split(':')[0];
       claims.push({
         cardId: targetItem.cardId,
         key: targetItem.key ?? targetItem.id,
-        text: `${targetItem.text.split(':')[0]}: ${candidateQuote}`,
-        status: 'Confirmed',
-        scopeTag: 'Included',
+        text: `${baseLabel}: ${candidateQuote}`,
+        status: polarity.status,
+        scopeTag: polarity.scopeTag,
         quote: candidateQuote,
+        reason: polarity.reason,
         segmentText: firstUnmatched.text,
         segmentRawSpan: firstUnmatched.rawSpan,
         resolvesKeys: targetItem.key ? [targetItem.key] : [],
@@ -311,6 +366,7 @@ export function applyClientReply(
   const addedConflicts: ScopeConflict[] = [];
   const coverageRemap = new Map<string, string>();
   const settledCards = new Set<CardId>();
+  const replyNewItems: BriefItem[] = [];
 
   for (let i = 0; i < claims.length; i += 1) {
     const claim = claims[i];
@@ -335,10 +391,11 @@ export function applyClientReply(
       : claim.quote;
 
     if (effectiveStatus === 'Confirmed' && effectiveScopeTag) {
-      // Check for contradiction against an existing Confirmed item sharing the same key.
-      const conflictingExisting = nextItems.find(
+      // Only client-quoted or reply-confirmed items can raise scope conflicts; builder overrides are superseded.
+      const conflictingExisting = [...nextItems, ...replyNewItems].find(
         (existing) =>
           existing.status === 'Confirmed' &&
+          existing.provenance !== 'builder' &&
           existing.key === claim.key &&
           areConflictingRequirements(existing, {
             key: claim.key,
@@ -349,7 +406,7 @@ export function applyClientReply(
 
       if (conflictingExisting) {
         const origLabel =
-          analysis.messages.find((m) => m.id === conflictingExisting.sourceMessageId)
+          allMessages.find((m) => m.id === conflictingExisting.sourceMessageId)
             ?.label ?? conflictingExisting.sourceMessageId;
         const contextualReplyQuote = resolveConflictReplyQuote(
           rawReplyText,
@@ -367,31 +424,22 @@ export function applyClientReply(
           originalMessageId: conflictingExisting.sourceMessageId,
           replyQuote: contextualReplyQuote,
           replyMessageId: replyMessage.id,
+          originalItemSnapshot: { ...conflictingExisting },
         };
         addedConflicts.push(conflict);
         continue;
       }
 
-      // Skip identical restated Confirmed claims in multi-turn replies instead of duplicating rows.
+      // Skip identical restated claims from earlier messages instead of duplicating rows.
       const alreadyConfirmedSame = nextItems.some(
         (existing) =>
           existing.status === 'Confirmed' &&
+          existing.provenance !== 'builder' &&
           existing.key === claim.key &&
           (existing.scopeTag ?? 'Included') === effectiveScopeTag &&
           existing.text.toLowerCase() === claim.text.toLowerCase(),
       );
       if (alreadyConfirmedSame) {
-        continue;
-      }
-    } else if (effectiveStatus === 'Unclear' && !isAmbiguous) {
-      const alreadyUnclearSame = nextItems.some(
-        (existing) =>
-          existing.status === 'Unclear' &&
-          existing.key === claim.key &&
-          existing.text.toLowerCase() === claim.text.toLowerCase() &&
-          (existing.quote ?? '').toLowerCase() === exactQuote.toLowerCase(),
-      );
-      if (alreadyUnclearSame) {
         continue;
       }
     }
@@ -400,27 +448,48 @@ export function applyClientReply(
     const replacedIds: string[] = [];
 
     if (effectiveStatus === 'Confirmed') {
+      const isIncluded = (effectiveScopeTag ?? 'Included') === 'Included';
       nextItems = nextItems.filter((existing) => {
-        if (existing.status === 'Confirmed') {
+        const isBuilderOverride =
+          existing.provenance === 'builder' &&
+          (existing.key === claim.key ||
+            (isIncluded &&
+              existing.key !== undefined &&
+              claim.resolvesKeys.includes(existing.key)) ||
+            (options?.targetItemId === existing.id &&
+              existing.cardId === claim.cardId));
+        if (existing.status === 'Confirmed' && !isBuilderOverride) {
           return true;
         }
-        const matchesKey =
-          existing.key !== undefined && claim.resolvesKeys.includes(existing.key);
+        const matchesSameKeyUnclear =
+          existing.status === 'Unclear' &&
+          existing.key !== undefined &&
+          existing.key === claim.key &&
+          (isIncluded || claim.key !== 'deadline_date');
+        const matchesIncludedResolvesKey =
+          isIncluded &&
+          existing.key !== undefined &&
+          claim.resolvesKeys.includes(existing.key);
         const matchesFallbackTarget =
           Boolean(claim.fromTargetFallback) &&
           options?.targetItemId === existing.id;
         const matchesDirectTarget =
           options?.targetItemId === existing.id &&
           existing.cardId === claim.cardId &&
-          (matchesKey || claim.resolvesKeys.includes(existing.cardId));
+          (matchesSameKeyUnclear ||
+            matchesIncludedResolvesKey ||
+            (isIncluded && claim.resolvesKeys.includes(existing.cardId)));
         const matchesVagueOnSameCard =
+          isIncluded &&
           existing.cardId === claim.cardId &&
           Boolean(existing.key?.startsWith('vague:')) &&
           ((claim.cardId === 'deadline' && claim.key === 'deadline_date') ||
             (claim.cardId === 'pages' && claim.key === 'page_count'));
 
         if (
-          matchesKey ||
+          isBuilderOverride ||
+          matchesSameKeyUnclear ||
+          matchesIncludedResolvesKey ||
           matchesFallbackTarget ||
           matchesDirectTarget ||
           matchesVagueOnSameCard
@@ -430,6 +499,11 @@ export function applyClientReply(
         }
         return true;
       });
+    } else if (
+      effectiveStatus === 'Unclear' &&
+      claim.key === 'content_owner'
+    ) {
+      nextItems = nextItems.filter((existing) => existing.id !== 'missing-content');
     }
 
     for (const oldId of replacedIds) {
@@ -455,7 +529,7 @@ export function applyClientReply(
       sourceMessageId: replyMessage.id,
     };
 
-    nextItems.push(newItem);
+    replyNewItems.push(newItem);
     if (effectiveStatus === 'Confirmed') {
       resolvedItemIds.push(...replacedIds, newItemId);
       if (effectiveScopeTag === 'Included') {
@@ -463,6 +537,9 @@ export function applyClientReply(
       }
     }
   }
+
+  const mergedReplyItems = mergeRepeatedQuotes(replyNewItems, replyIndex);
+  nextItems = [...nextItems, ...mergedReplyItems];
 
   let updatedCards = analysis.cards;
   if (settledCards.size > 0) {
@@ -500,7 +577,7 @@ export function applyClientReply(
 
   return recomputeAnalysis({
     ...analysis,
-    messages: [...analysis.messages, replyMessage],
+    messages: allMessages,
     cards: updatedCards,
     items: nextItems,
     coverage: updatedCoverage,

@@ -39,11 +39,17 @@ interface CandidatePoint {
   segmentIndex: number;
 }
 
+const MAX_INPUT_CHARS = 100_000;
+
 /**
  * Extracts and verifies all requirements, ambiguities, exclusions, and missing
  * decisions from one raw client project request without inventing assumptions.
  */
-export function analyzeBriefRequest(rawText: string): BriefAnalysis {
+export function analyzeBriefRequest(rawInput: string): BriefAnalysis {
+  const rawText =
+    rawInput.length > MAX_INPUT_CHARS
+      ? rawInput.slice(0, MAX_INPUT_CHARS)
+      : rawInput;
   const sourceMessageId = 'original';
   const messages: ClientMessage[] = [
     {
@@ -219,17 +225,23 @@ export function analyzeBriefRequest(rawText: string): BriefAnalysis {
   });
 }
 
-function mergeRepeatedQuotes(
+export function mergeRepeatedQuotes(
   items: BriefItem[],
   sourceIndex: SourceIndex,
-  coverage: SentenceCoverage[],
+  coverage?: SentenceCoverage[],
 ): BriefItem[] {
   const deduped: BriefItem[] = [];
   const seen = new Map<string, string>();
   const idRemap = new Map<string, string>();
 
   for (const item of items) {
-    const spanKey = item.span ? `${item.span.start}-${item.span.end}` : 'amb';
+    const isPageDedup =
+      Boolean(item.key?.startsWith('page:')) && item.status === 'Confirmed';
+    const spanKey = isPageDedup
+      ? 'page'
+      : item.span
+        ? `${item.span.start}-${item.span.end}`
+        : 'amb';
     const sig = `${item.cardId}|${item.key ?? item.text}|${spanKey}|${item.status}|${item.scopeTag ?? ''}`;
     const existingId = seen.get(sig);
     if (existingId) {
@@ -285,7 +297,7 @@ function mergeRepeatedQuotes(
     }
   }
 
-  if (idRemap.size > 0) {
+  if (idRemap.size > 0 && coverage) {
     const resolveRemap = (id: string): string => {
       let current = id;
       const visited = new Set<string>();

@@ -12,6 +12,7 @@ import {
   VAGUE_TERMS,
   WEEKDAY_ONLY_PATTERN,
   classifyPolarity,
+  extractContextualClause,
   extractNamedPages,
   matchEcommerceGoal,
   trimPunctuation,
@@ -78,7 +79,9 @@ export function extractClaimsFromSegment(
 
     claimedGoalSpans.push({ start: mStart, end: mEnd });
     const quote =
-      polarity.scopeTag === 'Excluded' ? trimPunctuation(segText) : trimPunctuation(m[0]);
+      polarity.scopeTag === 'Excluded'
+        ? extractContextualClause(segText, mStart)
+        : trimPunctuation(m[0]);
     claims.push({
       cardId: def.cardId,
       key: def.key,
@@ -108,8 +111,13 @@ export function extractClaimsFromSegment(
     });
   }
 
-  // 3. Named Pages
+  // 3. Named Pages (deduplicated per segment)
+  const seenPageKeys = new Set<string>();
   for (const np of extractNamedPages(segText)) {
+    if (seenPageKeys.has(np.key)) {
+      continue;
+    }
+    seenPageKeys.add(np.key);
     const polarity = classifyPolarity(segText, np.index);
     claims.push({
       cardId: 'pages',
@@ -117,7 +125,10 @@ export function extractClaimsFromSegment(
       text: np.label,
       status: polarity.status,
       scopeTag: polarity.scopeTag,
-      quote: polarity.scopeTag === 'Excluded' ? trimPunctuation(segText) : np.quote,
+      quote:
+        polarity.scopeTag === 'Excluded'
+          ? extractContextualClause(segText, np.index)
+          : np.quote,
       reason: polarity.reason,
       resolvesKeys: ['pages'],
     });
@@ -132,7 +143,7 @@ export function extractClaimsFromSegment(
     const polarity = classifyPolarity(segText, m.index);
     const quote =
       polarity.scopeTag === 'Excluded' || polarity.scopeTag === 'Deferred'
-        ? trimPunctuation(segText)
+        ? extractContextualClause(segText, m.index)
         : trimPunctuation(m[0]);
     claims.push({
       cardId: def.cardId,
@@ -191,27 +202,30 @@ export function extractClaimsFromSegment(
     }
   }
 
-  // 6. Dates & Deadlines (all branches check polarity)
-  const explicitDateMatch = EXPLICIT_DATE_PATTERN.exec(segText);
+  // 6. Dates & Deadlines (all explicit date mentions + relative fallback)
+  const explicitDateMatches = Array.from(
+    segText.matchAll(new RegExp(EXPLICIT_DATE_PATTERN.source, 'gi')),
+  );
   const relativeDateMatch = RELATIVE_DEADLINE_PATTERN.exec(segText);
   const weekdayMatch = WEEKDAY_ONLY_PATTERN.exec(segText);
 
-  if (explicitDateMatch) {
-    const polarity = classifyPolarity(segText, explicitDateMatch.index);
-    const quote = trimPunctuation(
+  let hasActiveExplicitDate = false;
+  for (const explicitDateMatch of explicitDateMatches) {
+    const matchIndex = explicitDateMatch.index ?? 0;
+    const polarity = classifyPolarity(segText, matchIndex);
+    if (polarity.scopeTag !== 'Excluded' && polarity.scopeTag !== 'Deferred') {
+      hasActiveExplicitDate = true;
+    }
+    const quote =
       polarity.scopeTag === 'Excluded'
-        ? segText
-        : relativeDateMatch
-          ? segText
-          : explicitDateMatch[0],
-    );
+        ? extractContextualClause(segText, matchIndex)
+        : relativeDateMatch && explicitDateMatches.length === 1
+          ? extractContextualClause(segText, matchIndex)
+          : trimPunctuation(explicitDateMatch[0]);
     claims.push({
       cardId: 'deadline',
       key: 'deadline_date',
-      text:
-        options.mode === 'reply'
-          ? `Target launch date: ${explicitDateMatch[0]}`
-          : `Target date: ${explicitDateMatch[0]}`,
+      text: `Target date: ${explicitDateMatch[0]}`,
       status: polarity.status,
       scopeTag: polarity.scopeTag,
       quote,
@@ -219,17 +233,16 @@ export function extractClaimsFromSegment(
       resolvesKeys: ['deadline_date', 'deadline'],
       isExplicitDate: true,
     });
-  } else if (relativeDateMatch) {
+  }
+
+  if (!hasActiveExplicitDate && relativeDateMatch) {
     const polarity = classifyPolarity(segText, relativeDateMatch.index);
     const relPhrase = trimPunctuation(relativeDateMatch[0]);
     if (polarity.status === 'Confirmed' && polarity.scopeTag === 'Included') {
       claims.push({
         cardId: 'deadline',
         key: 'deadline_cap',
-        text:
-          options.mode === 'reply'
-            ? `Deadline update: ${relPhrase}`
-            : `Deadline limit: ${relPhrase}`,
+        text: `Deadline limit: ${relPhrase}`,
         status: 'Confirmed',
         scopeTag: 'Included',
         quote: relPhrase,
@@ -237,7 +250,7 @@ export function extractClaimsFromSegment(
         resolvesKeys: ['deadline'],
       });
 
-      if (options.mode === 'initial' && !options.hasConfirmedExplicitDate) {
+      if (!options.hasConfirmedExplicitDate) {
         const dateTargetQuote = weekdayMatch ? weekdayMatch[0] : relPhrase;
         claims.push({
           cardId: 'deadline',
@@ -261,7 +274,7 @@ export function extractClaimsFromSegment(
         resolvesKeys: ['deadline'],
       });
     }
-  } else if (weekdayMatch) {
+  } else if (explicitDateMatches.length === 0 && weekdayMatch) {
     const polarity = classifyPolarity(segText, weekdayMatch.index);
     claims.push({
       cardId: 'deadline',
@@ -272,7 +285,10 @@ export function extractClaimsFromSegment(
           : `Mentioned day: ${weekdayMatch[0]} (exact date unclear)`,
       status: polarity.scopeTag === 'Excluded' ? 'Confirmed' : 'Unclear',
       scopeTag: polarity.scopeTag === 'Excluded' ? 'Excluded' : undefined,
-      quote: polarity.scopeTag === 'Excluded' ? trimPunctuation(segText) : weekdayMatch[0],
+      quote:
+        polarity.scopeTag === 'Excluded'
+          ? extractContextualClause(segText, weekdayMatch.index)
+          : weekdayMatch[0],
       reason: polarity.reason ?? 'Weekday mentioned without exact date',
       resolvesKeys: ['deadline_date'],
     });
@@ -282,13 +298,14 @@ export function extractClaimsFromSegment(
   const doneMatch = DONE_CRITERIA_PATTERN.exec(segText);
   if (doneMatch) {
     const polarity = classifyPolarity(segText, doneMatch.index);
+    const doneClause = extractContextualClause(segText, doneMatch.index);
     claims.push({
       cardId: 'done',
       key: 'done',
-      text: `Handoff / done condition: ${trimPunctuation(segText)}`,
+      text: `Handoff / done condition: ${doneClause}`,
       status: polarity.status,
       scopeTag: polarity.scopeTag,
-      quote: trimPunctuation(segText),
+      quote: doneClause,
       reason: polarity.reason,
       resolvesKeys: ['done'],
     });

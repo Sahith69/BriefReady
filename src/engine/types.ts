@@ -102,6 +102,7 @@ export interface ScopeConflict {
   replyQuote: string;
   replyMessageId: string;
   resolvedAction?: 'kept_original' | 'adopted_reply' | 'marked_unclear';
+  originalItemSnapshot?: BriefItem;
 }
 
 export interface ReplyUpdateOutcome {
@@ -122,4 +123,5 @@ export interface BriefAnalysis {
   questions: ClientQuestion[];
   conflicts: ScopeConflict[];
   lastReplyOutcome?: ReplyUpdateOutcome;
+  dismissedChecklistSourceIds?: string[];
 }

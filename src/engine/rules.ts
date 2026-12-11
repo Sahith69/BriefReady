@@ -36,10 +36,29 @@ export interface ExtractedPageMatch {
 }
 
 export function trimPunctuation(text: string): string {
-  return text.replace(/^[\s.,;:!?-]+|[\s.,;:!?-]+$/g, '');
+  const isTrimChar = (ch: string): boolean =>
+    /\s/.test(ch) ||
+    ch === '.' ||
+    ch === ',' ||
+    ch === ';' ||
+    ch === ':' ||
+    ch === '!' ||
+    ch === '?' ||
+    ch === '-';
+
+  let start = 0;
+  let end = text.length;
+  while (start < end && isTrimChar(text[start])) {
+    start += 1;
+  }
+  while (end > start && isTrimChar(text[end - 1])) {
+    end -= 1;
+  }
+  return text.slice(start, end);
 }
 
-const ALWAYS_ABBREV_BEFORE_DOT = /\b(?:e\.g|i\.e|no|mr|mrs|ms|dr)$/i;
+const ALWAYS_ABBREV_BEFORE_DOT = /\b(?:e\.g|i\.e|mr|mrs|ms|dr)$/i;
+const NUMBER_LABEL_BEFORE_DOT = /\bno$/i;
 const SOFT_ABBREV_BEFORE_DOT = /\b(?:etc|vs|st|inc|ltd|fig)$/i;
 const CLOSING_PUNCT = new Set([')', '"', "'", '\u201D', '\u2019', ']']);
 
@@ -92,6 +111,12 @@ export function segmentMessage(rawText: string): TextSegment[] {
           }
           const prefix = body.slice(segStart, i);
           if (ALWAYS_ABBREV_BEFORE_DOT.test(prefix)) {
+            continue;
+          }
+          if (
+            NUMBER_LABEL_BEFORE_DOT.test(prefix) &&
+            /^\s*\d/.test(body.slice(endIdx + 1))
+          ) {
             continue;
           }
           if (SOFT_ABBREV_BEFORE_DOT.test(prefix)) {
@@ -182,18 +207,29 @@ function extractLocalClause(
     /[,;]|\b(?:but|however|although|whereas)\b|\band\s+(?=(?:we|i|you|they|it|there|also|please|want|need|include|add|keep|make|skip|exclude|omit|drop|save|leave|have|has|are|is|will|won't|don't|do\s+not|doesn't|[a-z]+\s+(?:are|is|will|won't|don't|should|must|can|might|may))\b)/gi;
   let clauseStart = 0;
   let clauseEnd = segmentText.length;
+  let chunkHasVerb = false;
+  let scannedUpTo = 0;
 
   let m: RegExpExecArray | null;
   while ((m = separators.exec(segmentText)) !== null) {
-    if (
-      /^and\b/i.test(m[0]) &&
-      !CLAUSE_VERB_RE.test(segmentText.slice(clauseStart, m.index))
-    ) {
-      continue;
+    if (/^and\b/i.test(m[0])) {
+      if (scannedUpTo < clauseStart) {
+        chunkHasVerb = false;
+        scannedUpTo = clauseStart;
+      }
+      if (!chunkHasVerb) {
+        chunkHasVerb = CLAUSE_VERB_RE.test(segmentText.slice(scannedUpTo, m.index));
+      }
+      scannedUpTo = m.index;
+      if (!chunkHasVerb) {
+        continue;
+      }
     }
     const sepEnd = m.index + m[0].length;
     if (sepEnd <= matchIndex) {
       clauseStart = sepEnd;
+      chunkHasVerb = false;
+      scannedUpTo = sepEnd;
     } else if (m.index > matchIndex) {
       clauseEnd = m.index;
       break;
@@ -209,13 +245,19 @@ function extractLocalClause(
 const CLAUSE_VERB_RE =
   /\b(?:need|want|have|has|had|add|include|build|create|make|skip|exclude|omit|drop|save|leave|is|are|was|were|will|won't|don't|doesn't|can|should|must|get|set)\b/i;
 
+const CLAUSE_LEAD_MARKER_RE =
+  /\b(?:no|without|never|forget|skip|exclude|omit|drop|not)\b/i;
+
 const INDEPENDENT_AND_RIGHT_RE =
   /^\s*(?:no|not|never|don't|do\s+not|won't|will\s+not|without|skip|exclude|omit|drop|forget|we|i|you|they|also|maybe|perhaps|possibly|probably|might|please|want|need|include|add|keep|make|leave|save)\b/i;
 
 const RIGHT_SIDE_PREDICATE_HINT_RE =
   /\b(?:phase\s*(?:2|two)|v2|version\s*2|for\s+later|after\s+launch|in\s+(?:the\s+)?future|not\s+(?:needed|required|included|ready)|excluded|out\s+of\s+scope|maybe|perhaps|if\s+(?:possible|needed|budget\s+allows))\b/i;
 
-function extractNarrowAndClause(clause: string, localMatchOffset: number): string {
+function extractNarrowAndClause(
+  clause: string,
+  localMatchOffset: number,
+): { subClause: string; subClauseStart: number } {
   const andRe = /\band\b/gi;
   let start = 0;
   let end = clause.length;
@@ -233,11 +275,8 @@ function extractNarrowAndClause(clause: string, localMatchOffset: number): strin
     } else if (m.index > localMatchOffset) {
       const leftPrefix = clause.slice(start, m.index);
       const rightSide = clause.slice(sepEnd);
-      // Only break before "and" when the left side already carries its own clause predicate
-      // AND the right side introduces a distinct clause/polarity, preserving shared subject predicates
-      // such as "Our logo and photos might change later".
       if (
-        CLAUSE_VERB_RE.test(leftPrefix) &&
+        (CLAUSE_VERB_RE.test(leftPrefix) || CLAUSE_LEAD_MARKER_RE.test(leftPrefix)) &&
         (INDEPENDENT_AND_RIGHT_RE.test(rightSide) || RIGHT_SIDE_PREDICATE_HINT_RE.test(rightSide))
       ) {
         end = m.index;
@@ -245,7 +284,10 @@ function extractNarrowAndClause(clause: string, localMatchOffset: number): strin
       break;
     }
   }
-  return clause.slice(start, end);
+  return {
+    subClause: clause.slice(start, end),
+    subClauseStart: start,
+  };
 }
 
 /**
@@ -258,7 +300,8 @@ export function extractContextualClause(
 ): string {
   const { clause, clauseStart } = extractLocalClause(segmentText, matchStart);
   const localOffset = Math.max(0, matchStart - clauseStart);
-  return trimPunctuation(extractNarrowAndClause(clause, localOffset));
+  const { subClause } = extractNarrowAndClause(clause, localOffset);
+  return trimPunctuation(subClause);
 }
 
 const MONTH_PATTERN =
@@ -283,7 +326,7 @@ const UNCERTAINTY_PATTERN = new RegExp(
 );
 
 const ADVISORY_QUESTION_PATTERN =
-  /\b(?:should\s+we|do\s+we\s+need|would\s+we\s+need|shall\s+we|is\s+(?:a|an|the)?\s*[a-z\s]{1,25}\s+(?:needed|necessary|worth))\b/i;
+  /\b(?:should\s+we|do\s+we\s+need|would\s+we\s+need|shall\s+we|is\s+(?:(?:a|an|the)\s+)?[a-z]+(?:\s+[a-z]+){0,3}\s+(?:needed|necessary|worth))\b/i;
 
 const DEFERRAL_PATTERN =
   /\b(?:phase\s*(?:2|two)|v2|version\s*2|later\s+(?:stage|phase|on)|at\s+a\s+later(?:\s+(?:date|stage|time))?|save\s+[^.!?;,\n]{1,60}?\s+for\s+later|leave\s+[^.!?;,\n]{1,60}?\s+for\s+later|for\s+later|next\s+phase|in\s+(?:the\s+)?future|after\s+launch)\b/i;
@@ -305,32 +348,18 @@ const POST_NEGATION_PATTERN =
 export function classifyPolarity(segmentText: string, matchStart: number): PolarityResult {
   const { clause, clauseStart } = extractLocalClause(segmentText, matchStart);
   const localMatchOffset = Math.max(0, matchStart - clauseStart);
-  const andSubClause = extractNarrowAndClause(clause, localMatchOffset);
-  const beforeMatch = clause.slice(0, localMatchOffset);
-  const afterMatch = clause.slice(localMatchOffset);
+  const { subClause, subClauseStart } = extractNarrowAndClause(clause, localMatchOffset);
+  const subOffset = Math.max(0, localMatchOffset - subClauseStart);
+  const beforeMatch = subClause.slice(0, subOffset);
+  const afterMatch = subClause.slice(subOffset);
 
   if (
-    UNCERTAINTY_PATTERN.test(andSubClause) ||
-    (segmentText.trim().endsWith('?') && ADVISORY_QUESTION_PATTERN.test(andSubClause))
+    UNCERTAINTY_PATTERN.test(subClause) ||
+    (segmentText.trim().endsWith('?') && ADVISORY_QUESTION_PATTERN.test(subClause))
   ) {
     return {
       status: 'Unclear',
       reason: 'Tentative wording ("maybe" / "might" / "if possible")',
-    };
-  }
-
-  const subClauseWithoutLimit = andSubClause
-    .replace(FIRM_LIMIT_EXCEPTION, '')
-    .replace(POSITIVE_REMINDER_OR_IDIOM, '');
-
-  if (
-    DEFERRAL_PATTERN.test(subClauseWithoutLimit) ||
-    (SEGMENT_LEADING_DEFERRAL.test(segmentText) && !/\bphase\s*1\b|\bnow\b/i.test(andSubClause))
-  ) {
-    return {
-      status: 'Confirmed',
-      scopeTag: 'Deferred',
-      reason: 'Deferred to a later phase',
     };
   }
 
@@ -379,6 +408,21 @@ export function classifyPolarity(segmentText: string, matchStart: number): Polar
       status: 'Confirmed',
       scopeTag: 'Excluded',
       reason: 'Explicitly excluded by client',
+    };
+  }
+
+  const subClauseWithoutLimit = subClause
+    .replace(FIRM_LIMIT_EXCEPTION, '')
+    .replace(POSITIVE_REMINDER_OR_IDIOM, '');
+
+  if (
+    DEFERRAL_PATTERN.test(subClauseWithoutLimit) ||
+    (SEGMENT_LEADING_DEFERRAL.test(segmentText) && !/\bphase\s*1\b|\bnow\b/i.test(subClause))
+  ) {
+    return {
+      status: 'Confirmed',
+      scopeTag: 'Deferred',
+      reason: 'Deferred to a later phase',
     };
   }
 
@@ -610,7 +654,9 @@ export function extractNamedPages(segmentText: string): ExtractedPageMatch[] {
     if (/^home$/i.test(cleanName)) {
       cleanName = 'home';
     }
-    const label = `${cleanName[0].toUpperCase()}${cleanName.slice(1).toLowerCase()} page`;
+    const label = /^faq$/i.test(cleanName)
+      ? 'FAQ page'
+      : `${cleanName[0].toUpperCase()}${cleanName.slice(1).toLowerCase()} page`;
     results.push({
       label,
       quote: hit.raw,
@@ -753,4 +799,4 @@ export const DONE_CRITERIA_PATTERN =
   /\b(?:live\s+on\s+(?:(?:our|your|the|client'?s?)\s+)?(?:domain|server|host|hosting|vercel|netlify|github)|deployed(?:\s+(?:to|on))?|launch(?:ed)?\s+on\s+(?:(?:our|your|the|client'?s?)\s+)?(?:domain|server|host|hosting|vercel|netlify)|hand(?:off|over)|source\s+code|zip\s+file|figma\s+file|revision\s+rounds?|revisions?\s+included|acceptance\s+(?:criteria|testing)|final\s+sign[\s-]?off|definition\s+of\s+done|vercel|netlify|github\s+pages|our\s+domain)\b/i;
 
 export const BUDGET_PATTERN =
-  /\bbudget(?:\s+(?:is|around|of))?(?:\s+(?:max|under))?\s+(?:\$|₹|€|£)?\d[\d,]*(?:\.\d+)?(?:\s*[kKmM])?|(?:\$|₹|€|£)\s*\d[\d,]*(?:\.\d+)?(?:\s*[kKmM])?|\b\d[\d,]*(?:\.\d+)?\s*(?:usd|inr|eur|gbp|rs|rupees|dollars)\b/i;
+  /\bbudget(?:\s+(?:is|around|of))?(?:\s+(?:max|under))?\s+(?:\$|₹|€|£)?(?<![\d,])\d+(?:,\d+)*(?:\.\d+)?(?:\s*[kKmM])?|(?:\$|₹|€|£)\s*(?<![\d,])\d+(?:,\d+)*(?:\.\d+)?(?:\s*[kKmM])?|(?<![\d,])\b\d+(?:,\d+)*(?:\.\d+)?\s*(?:usd|inr|eur|gbp|rs|rupees|dollars)\b/i;

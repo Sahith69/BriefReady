@@ -1,7 +1,12 @@
 import { recomputeAnalysis } from './blockers.ts';
 import { extractClaimsFromSegment } from './extract.ts';
 import { createSourceIndex, resolveQuoteSpan } from './quotes.ts';
-import { classifyPolarity } from './rules.ts';
+import {
+  EXPLICIT_DATE_PATTERN,
+  VAGUE_TERMS,
+  classifyPolarity,
+  segmentMessage,
+} from './rules.ts';
 import type {
   BriefAnalysis,
   BriefItem,
@@ -17,11 +22,18 @@ export interface ItemPatch {
   scopeTag?: ScopeTag;
 }
 
-let userChecklistCounter = 0;
-
-function nextUserChecklistId(): string {
-  userChecklistCounter += 1;
-  return `chk-user-${userChecklistCounter}`;
+function nextUserChecklistId(checklist: ChecklistItem[]): string {
+  let maxId = 0;
+  for (const row of checklist) {
+    const m = /^chk-user-(\d+)$/.exec(row.id);
+    if (m) {
+      const n = Number.parseInt(m[1], 10);
+      if (n > maxId) {
+        maxId = n;
+      }
+    }
+  }
+  return `chk-user-${maxId + 1}`;
 }
 
 /**
@@ -34,6 +46,7 @@ export function updateBriefItem(
   itemId: string,
   patch: ItemPatch,
 ): BriefAnalysis {
+  const idRemap = new Map<string, string>();
   const items: BriefItem[] = analysis.items.map((item) => {
     if (item.id !== itemId) {
       return item;
@@ -53,21 +66,37 @@ export function updateBriefItem(
     const nextScopeTag =
       nextStatus === 'Confirmed'
         ? (patch.scopeTag ?? item.scopeTag ?? 'Included')
-        : (patch.scopeTag !== undefined ? patch.scopeTag : item.scopeTag);
+        : undefined;
+    const nextId =
+      item.id.startsWith('missing-') && nextStatus !== 'Missing'
+        ? `edited-${item.id}`
+        : item.id;
+    if (nextId !== item.id) {
+      idRemap.set(item.id, nextId);
+    }
 
     return {
       ...item,
+      id: nextId,
       text: patch.text ?? item.text,
       status: nextStatus,
       scopeTag: nextScopeTag,
       provenance: 'builder',
       quote: undefined,
       span: undefined,
-      ambiguousMatches: nextStatus === 'Confirmed' ? undefined : item.ambiguousMatches,
+      ambiguousMatches: undefined,
     };
   });
 
-  return recomputeAnalysis({ ...analysis, items });
+  const coverage =
+    idRemap.size > 0
+      ? analysis.coverage.map((seg) => ({
+          ...seg,
+          linkedItemIds: seg.linkedItemIds.map((id) => idRemap.get(id) ?? id),
+        }))
+      : analysis.coverage;
+
+  return recomputeAnalysis({ ...analysis, items, coverage });
 }
 
 /**
@@ -88,49 +117,69 @@ export function resolveAmbiguousMatch(
       return item;
     }
 
+    const msgText = analysis.messages.find(
+      (m) => m.id === item.sourceMessageId,
+    )?.text;
+    const chosenQuote = msgText
+      ? msgText.slice(chosen.start, chosen.end)
+      : item.quote;
+
     const quoteUnclear =
-      item.quote !== undefined &&
-      classifyPolarity(item.quote, item.quote.length).status === 'Unclear';
+      chosenQuote !== undefined &&
+      classifyPolarity(chosenQuote, 0).status === 'Unclear';
 
     let chosenPolarityStatus: PointStatus = 'Confirmed';
     let chosenScopeTag: ScopeTag = item.scopeTag ?? 'Included';
     let chosenReason = 'User selected intended occurrence';
 
-    const msgText = analysis.messages.find(
-      (m) => m.id === item.sourceMessageId,
-    )?.text;
     if (msgText) {
-      const beforeChosen = msgText.slice(0, chosen.start);
-      const afterChosen = msgText.slice(chosen.start);
-      const sentStartMatch = /[^.!?\n]*$/.exec(beforeChosen);
-      const sentEndMatch = /^[^.!?\n]*/.exec(afterChosen);
-      const localSentence = `${sentStartMatch?.[0] ?? ''}${sentEndMatch?.[0] ?? ''}`;
-      const localOffset = (sentStartMatch?.[0] ?? '').length;
-      const polarity = classifyPolarity(localSentence, localOffset);
-      chosenPolarityStatus = polarity.status;
-      if (polarity.scopeTag) {
-        chosenScopeTag = polarity.scopeTag;
-      }
-      if (polarity.status === 'Unclear' && polarity.reason) {
-        chosenReason = polarity.reason;
+      const segs = segmentMessage(msgText);
+      const enclosingSeg = segs.find(
+        (s) => chosen.start >= s.start && chosen.end <= s.end,
+      );
+      if (enclosingSeg) {
+        const localOffset = Math.max(0, chosen.start - enclosingSeg.start);
+        const polarity = classifyPolarity(enclosingSeg.text, localOffset);
+        chosenPolarityStatus = polarity.status;
+        if (polarity.scopeTag) {
+          chosenScopeTag = polarity.scopeTag;
+        }
+        if (polarity.status === 'Unclear' && polarity.reason) {
+          chosenReason = polarity.reason;
+        }
       }
     }
 
+    const isVagueKey = Boolean(item.key?.startsWith('vague:'));
+    const explicitCalendarDate =
+      chosenQuote !== undefined && EXPLICIT_DATE_PATTERN.test(chosenQuote);
     const staysUnclear =
-      Boolean(item.key?.startsWith('vague:')) ||
-      item.key === 'deadline_date' ||
+      isVagueKey ||
+      (item.key === 'deadline_date' && !explicitCalendarDate) ||
       Boolean(item.reason?.startsWith('Tentative')) ||
       quoteUnclear ||
       chosenPolarityStatus === 'Unclear';
 
+    const vagueDef = isVagueKey
+      ? VAGUE_TERMS.find(
+          (t) => `vague:${t.term.toLowerCase()}` === item.key?.toLowerCase(),
+        )
+      : undefined;
+
     return {
       ...item,
+      quote: chosenQuote,
       span: chosen,
       ambiguousMatches: undefined,
       status: staysUnclear ? 'Unclear' : 'Confirmed',
       scopeTag: staysUnclear ? undefined : chosenScopeTag,
       reason: staysUnclear
-        ? (chosenPolarityStatus === 'Unclear' ? chosenReason : item.reason)
+        ? (vagueDef?.questionPrompt ??
+            (chosenPolarityStatus === 'Unclear'
+              ? chosenReason
+              : item.reason?.startsWith('Repeated phrase')
+                ? undefined
+                : item.reason))
         : 'User selected intended occurrence',
     };
   });
@@ -147,12 +196,12 @@ export function setCardBuilderGuess(
   cardId: CardId,
   guessText: string,
 ): BriefAnalysis {
-  const trimmed = guessText.trim();
+  const hasContent = guessText.trim().length > 0;
   const cards = {
     ...analysis.cards,
     [cardId]: {
       ...analysis.cards[cardId],
-      builderGuess: trimmed || undefined,
+      builderGuess: hasContent ? guessText : undefined,
     },
   };
 
@@ -176,8 +225,25 @@ export function resolveScopeConflict(
     c.id === conflictId ? { ...c, resolvedAction: action } : c,
   );
 
+  const checklistWithoutEditedOrigin = analysis.checklist.filter(
+    (c) =>
+      c.editedFromItemId !== `chk-${conflict.originalItemId}` &&
+      c.editedFromItemId !== conflict.originalItemId,
+  );
+
   if (action === 'kept_original') {
-    return recomputeAnalysis({ ...analysis, conflicts });
+    const snapshot = conflict.originalItemSnapshot;
+    const items = snapshot
+      ? analysis.items.map((item) =>
+          item.id === conflict.originalItemId ? { ...snapshot } : item,
+        )
+      : analysis.items;
+    return recomputeAnalysis({
+      ...analysis,
+      items,
+      checklist: checklistWithoutEditedOrigin,
+      conflicts,
+    });
   }
 
   const origMsgLabel =
@@ -187,22 +253,28 @@ export function resolveScopeConflict(
   const replyMsgLabel = replyMsg?.label ?? conflict.replyMessageId;
 
   if (action === 'marked_unclear') {
+    const snapshot = conflict.originalItemSnapshot;
     const items: BriefItem[] = analysis.items.map((item) =>
       item.id === conflict.originalItemId
         ? {
             ...item,
+            text: snapshot?.text ?? item.text,
+            provenance: snapshot?.provenance ?? item.provenance,
+            quote: snapshot?.quote ?? item.quote,
+            span: snapshot?.span ?? item.span,
+            sourceMessageId: conflict.originalMessageId,
             status: 'Unclear',
             scopeTag: undefined,
             reason: `Conflicting client statements (${origMsgLabel} vs. ${replyMsgLabel}) — clarify with client`,
           }
         : item,
     );
-    const checklist = analysis.checklist.filter(
-      (c) =>
-        c.editedFromItemId !== `chk-${conflict.originalItemId}` &&
-        c.editedFromItemId !== conflict.originalItemId,
-    );
-    return recomputeAnalysis({ ...analysis, items, checklist, conflicts });
+    return recomputeAnalysis({
+      ...analysis,
+      items,
+      checklist: checklistWithoutEditedOrigin,
+      conflicts,
+    });
   }
 
   const replyRes = replyMsg
@@ -210,12 +282,14 @@ export function resolveScopeConflict(
         createSourceIndex(replyMsg.text, replyMsg.id),
         conflict.replyQuote,
         replyMsg.id,
+        conflict.replyQuote,
       )
     : undefined;
   const exactReplyQuote =
     replyMsg && replyRes?.matched && replyRes.span
       ? replyMsg.text.slice(replyRes.span.start, replyRes.span.end)
       : conflict.replyQuote;
+  const isAmbiguousReply = (replyRes?.ambiguousMatches?.length ?? 0) > 1;
 
   const extracted = extractClaimsFromSegment(conflict.replyQuote, {
     mode: 'reply',
@@ -256,24 +330,27 @@ export function resolveScopeConflict(
     return {
       ...item,
       text: adoptedClaim?.text ?? item.text,
-      status: 'Confirmed',
-      scopeTag: adoptedClaim?.scopeTag ?? item.scopeTag ?? 'Included',
+      status: isAmbiguousReply ? 'Unclear' : 'Confirmed',
+      scopeTag: isAmbiguousReply
+        ? undefined
+        : (adoptedClaim?.scopeTag ?? conflict.originalItemSnapshot?.scopeTag ?? item.scopeTag ?? 'Included'),
       provenance: 'reply',
       quote: exactReplyQuote,
       span: replyRes?.matched ? replyRes.span : undefined,
       ambiguousMatches: replyRes?.matched ? replyRes.ambiguousMatches : undefined,
       sourceMessageId: conflict.replyMessageId,
-      reason: `Adopted from ${replyMsgLabel}`,
+      reason: isAmbiguousReply
+        ? `Repeated phrase "${exactReplyQuote}" in ${replyMsgLabel} — pick which one`
+        : `Adopted from ${replyMsgLabel}`,
     };
   });
 
-  const checklist = analysis.checklist.filter(
-    (c) =>
-      c.editedFromItemId !== `chk-${conflict.originalItemId}` &&
-      c.editedFromItemId !== conflict.originalItemId,
-  );
-
-  return recomputeAnalysis({ ...analysis, items, checklist, conflicts });
+  return recomputeAnalysis({
+    ...analysis,
+    items,
+    checklist: checklistWithoutEditedOrigin,
+    conflicts,
+  });
 }
 
 export function toggleChecklistItem(
@@ -304,7 +381,9 @@ export function editChecklistItem(
       item.id === checklistId
         ? {
             ...item,
-            id: item.id.startsWith('chk-user-') ? item.id : nextUserChecklistId(),
+            id: item.id.startsWith('chk-user-')
+              ? item.id
+              : nextUserChecklistId(analysis.checklist),
             text: trimmed,
             provenance: 'builder',
             quote: undefined,
@@ -326,7 +405,7 @@ export function addChecklistItem(
   }
 
   const newItem: ChecklistItem = {
-    id: nextUserChecklistId(),
+    id: nextUserChecklistId(analysis.checklist),
     cardId,
     text: trimmed,
     checked: false,
@@ -344,8 +423,16 @@ export function removeChecklistItem(
   analysis: BriefAnalysis,
   checklistId: string,
 ): BriefAnalysis {
+  const target = analysis.checklist.find((item) => item.id === checklistId);
+  const dismissedChecklistSourceIds =
+    target?.editedFromItemId &&
+    !analysis.dismissedChecklistSourceIds?.includes(target.editedFromItemId)
+      ? [...(analysis.dismissedChecklistSourceIds ?? []), target.editedFromItemId]
+      : analysis.dismissedChecklistSourceIds;
+
   return {
     ...analysis,
     checklist: analysis.checklist.filter((item) => item.id !== checklistId),
+    ...(dismissedChecklistSourceIds ? { dismissedChecklistSourceIds } : {}),
   };
 }

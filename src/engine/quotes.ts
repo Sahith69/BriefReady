@@ -27,7 +27,7 @@ const CHAR_REPLACEMENTS: Record<string, string> = {
 };
 
 function isHorizontalWhitespace(ch: string): boolean {
-  return ch === ' ' || ch === '\t' || ch === '\u00A0';
+  return ch !== '\n' && ch !== '\r' && /\s/.test(ch);
 }
 
 function isAnyWhitespace(ch: string): boolean {

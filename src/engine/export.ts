@@ -1,6 +1,20 @@
 import { CARD_ORDER, CARD_TITLES } from './blockers.ts';
 import type { BriefAnalysis, BriefItem } from './types.ts';
 
+function sanitizeExportField(value: string): string {
+  const chars: string[] = [];
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    const isUnsafeControl =
+      code <= 0x1f ||
+      code === 0x7f ||
+      (code >= 0x202a && code <= 0x202e) ||
+      (code >= 0x2066 && code <= 0x2069);
+    chars.push(isUnsafeControl ? ' ' : value[i]);
+  }
+  return chars.join('').replace(/\s+/g, ' ').trim();
+}
+
 function messageLabelFor(analysis: BriefAnalysis, sourceMessageId: string): string {
   return (
     analysis.messages.find((m) => m.id === sourceMessageId)?.label ?? sourceMessageId
@@ -11,8 +25,8 @@ function formatQuotedProof(analysis: BriefAnalysis, item: BriefItem): string {
   if (!item.quote) {
     return '';
   }
-  const sourceLabel = messageLabelFor(analysis, item.sourceMessageId);
-  return ` — Quote [${sourceLabel}]: "${item.quote}"`;
+  const sourceLabel = sanitizeExportField(messageLabelFor(analysis, item.sourceMessageId));
+  return ` — Quote [${sourceLabel}]: "${sanitizeExportField(item.quote)}"`;
 }
 
 /**
@@ -44,7 +58,7 @@ export function formatBriefForCopy(analysis: BriefAnalysis): string {
     for (const item of confirmedClient) {
       const tag = item.scopeTag ? `[${item.scopeTag}] ` : '';
       lines.push(
-        `- ${CARD_TITLES[item.cardId]}: ${tag}${item.text}${formatQuotedProof(analysis, item)}`,
+        `- ${CARD_TITLES[item.cardId]}: ${tag}${sanitizeExportField(item.text)}${formatQuotedProof(analysis, item)}`,
       );
     }
   }
@@ -56,7 +70,7 @@ export function formatBriefForCopy(analysis: BriefAnalysis): string {
   } else {
     for (const item of unclearItems) {
       lines.push(
-        `- ${CARD_TITLES[item.cardId]}: ${item.text}${formatQuotedProof(analysis, item)}`,
+        `- ${CARD_TITLES[item.cardId]}: ${sanitizeExportField(item.text)}${formatQuotedProof(analysis, item)}`,
       );
     }
   }
@@ -67,7 +81,7 @@ export function formatBriefForCopy(analysis: BriefAnalysis): string {
     lines.push('- None');
   } else {
     for (const item of missingItems) {
-      lines.push(`- ${CARD_TITLES[item.cardId]}: ${item.text} — To be confirmed`);
+      lines.push(`- ${CARD_TITLES[item.cardId]}: ${sanitizeExportField(item.text)} — To be confirmed`);
     }
   }
 
@@ -76,11 +90,11 @@ export function formatBriefForCopy(analysis: BriefAnalysis): string {
     lines.push('4. BUILDER GUESSES / EDITS (NOT CONFIRMED BY CLIENT)');
     for (const cardId of builderGuesses) {
       lines.push(
-        `- ${CARD_TITLES[cardId]} [Builder guess, not confirmed]: ${analysis.cards[cardId].builderGuess}`,
+        `- ${CARD_TITLES[cardId]} [Builder guess, not confirmed]: ${sanitizeExportField(analysis.cards[cardId].builderGuess ?? '')}`,
       );
     }
     for (const edit of builderEdits) {
-      lines.push(`- ${CARD_TITLES[edit.cardId]} [Builder edit]: ${edit.text}`);
+      lines.push(`- ${CARD_TITLES[edit.cardId]} [Builder edit]: ${sanitizeExportField(edit.text)}`);
     }
   }
 
@@ -88,10 +102,10 @@ export function formatBriefForCopy(analysis: BriefAnalysis): string {
     lines.push('');
     lines.push('5. UNRESOLVED CONFLICTS');
     for (const conflict of unresolvedConflicts) {
-      const origLabel = messageLabelFor(analysis, conflict.originalMessageId);
-      const replyLabel = messageLabelFor(analysis, conflict.replyMessageId);
+      const origLabel = sanitizeExportField(messageLabelFor(analysis, conflict.originalMessageId));
+      const replyLabel = sanitizeExportField(messageLabelFor(analysis, conflict.replyMessageId));
       lines.push(
-        `- ${conflict.summary} | ${origLabel}: "${conflict.originalQuote}" vs. ${replyLabel}: "${conflict.replyQuote}"`,
+        `- ${sanitizeExportField(conflict.summary)} | ${origLabel}: "${sanitizeExportField(conflict.originalQuote)}" vs. ${replyLabel}: "${sanitizeExportField(conflict.replyQuote)}"`,
       );
     }
   }
@@ -131,7 +145,7 @@ export function formatChecklistForCopy(analysis: BriefAnalysis): string {
   } else {
     for (const item of confirmedIncluded) {
       const box = item.checked ? '[x]' : '[ ]';
-      lines.push(`- ${box} ${item.text}`);
+      lines.push(`- ${box} ${sanitizeExportField(item.text)}`);
     }
   }
 
@@ -139,7 +153,7 @@ export function formatChecklistForCopy(analysis: BriefAnalysis): string {
     lines.push('');
     lines.push('EXCLUDED / DEFERRED (OUT OF CURRENT SCOPE)');
     for (const item of excludedOrDeferred) {
-      lines.push(`- ${item.text}`);
+      lines.push(`- ${sanitizeExportField(item.text)}`);
     }
   }
 
@@ -148,7 +162,7 @@ export function formatChecklistForCopy(analysis: BriefAnalysis): string {
     lines.push('TO BE CONFIRMED BEFORE STARTING');
     for (const item of openItems) {
       const box = item.checked ? '[x]' : '[ ]';
-      lines.push(`- ${box} ${item.text}`);
+      lines.push(`- ${box} ${sanitizeExportField(item.text)}`);
     }
   }
 
@@ -157,7 +171,7 @@ export function formatChecklistForCopy(analysis: BriefAnalysis): string {
     lines.push('BUILDER-ADDED TASKS (NOT CONFIRMED BY CLIENT)');
     for (const item of builderAdded) {
       const box = item.checked ? '[x]' : '[ ]';
-      lines.push(`- ${box} ${item.text}`);
+      lines.push(`- ${box} ${sanitizeExportField(item.text)}`);
     }
   }
 
@@ -182,9 +196,9 @@ export function formatQuestionsForCopy(analysis: BriefAnalysis): string {
       q.unlocksCards.length > 1
         ? ` (unlocks ${q.unlocksCards.length} scope areas)`
         : '';
-    lines.push(`${idx + 1}. [${q.priority}] ${q.prompt}${unlocksNote}`);
+    lines.push(`${idx + 1}. [${q.priority}] ${sanitizeExportField(q.prompt)}${unlocksNote}`);
     if (q.options?.length) {
-      lines.push(`   ${q.options.join('  ')}`);
+      lines.push(`   ${q.options.map(sanitizeExportField).join('  ')}`);
     }
   });
 

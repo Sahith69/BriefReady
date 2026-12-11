@@ -1,12 +1,15 @@
+import { EXPLICIT_DATE_PATTERN } from './rules.ts';
 import type {
   BriefAnalysis,
   BriefItem,
   CardId,
   CardReadiness,
   ChecklistItem,
+  ClientMessage,
   ClientQuestion,
   QuestionPriority,
   ScopeCard,
+  ScopeConflict,
   ScopeTag,
   SentenceCoverage,
   SentenceStatus,
@@ -64,21 +67,21 @@ export function buildScopeCards(
   items: BriefItem[],
   existingCards?: Record<CardId, ScopeCard>,
 ): Record<CardId, ScopeCard> {
-  const byCard: Record<CardId, BriefItem[]> = {
-    goal: [],
-    pages: [],
-    features: [],
-    content: [],
-    deadline: [],
-    done: [],
-  };
+  const byCard = new Map<CardId, BriefItem[]>(
+    CARD_ORDER.map((id) => [id, []]),
+  );
 
   for (const item of items) {
-    byCard[item.cardId].push(item);
+    const bucket = byCard.get(item.cardId);
+    if (bucket) {
+      bucket.push(item);
+    }
   }
 
+  const cardItemsFor = (id: CardId): BriefItem[] => byCard.get(id) ?? [];
+
   const hasConfirmedIncluded = (id: CardId): boolean =>
-    byCard[id].some(
+    cardItemsFor(id).some(
       (i) =>
         i.status === 'Confirmed' &&
         i.scopeTag !== 'Excluded' &&
@@ -86,7 +89,7 @@ export function buildScopeCards(
     );
 
   const hasOnlyExcludedOrDeferred = (id: CardId): boolean => {
-    const stated = byCard[id].filter((i) => i.status === 'Confirmed');
+    const stated = cardItemsFor(id).filter((i) => i.status === 'Confirmed');
     return (
       stated.length > 0 &&
       stated.every((i) => i.scopeTag === 'Excluded' || i.scopeTag === 'Deferred')
@@ -94,11 +97,21 @@ export function buildScopeCards(
   };
 
   const hasUnclear = (id: CardId): boolean =>
-    byCard[id].some((i) => i.status === 'Unclear');
+    cardItemsFor(id).some((i) => i.status === 'Unclear');
 
-  const hasExactDatePending = byCard.deadline.some(
-    (i) => i.key === 'deadline_date' && i.status !== 'Confirmed',
+  const deadlineItems = cardItemsFor('deadline');
+  const hasIncludedExplicitDate = deadlineItems.some(
+    (i) =>
+      i.key === 'deadline_date' &&
+      i.status === 'Confirmed' &&
+      i.scopeTag !== 'Excluded' &&
+      i.scopeTag !== 'Deferred',
   );
+  const hasExactDatePending =
+    deadlineItems.some(
+      (i) => i.key === 'deadline_date' && i.status !== 'Confirmed',
+    ) ||
+    (hasConfirmedIncluded('deadline') && !hasIncludedExplicitDate);
 
   const pagesConfirmed = hasConfirmedIncluded('pages');
   const featuresConfirmed = hasConfirmedIncluded('features');
@@ -107,7 +120,7 @@ export function buildScopeCards(
   const result = {} as Record<CardId, ScopeCard>;
 
   for (const id of CARD_ORDER) {
-    const cardItems = byCard[id];
+    const cardItems = cardItemsFor(id);
     const blockedBy: CardId[] = [];
     const blockerReasons: string[] = [];
     let readiness: CardReadiness = 'Empty';
@@ -186,7 +199,9 @@ export function buildScopeCards(
 export function buildChecklist(
   items: BriefItem[],
   previousChecklist?: ChecklistItem[],
+  dismissedSourceIds?: string[],
 ): ChecklistItem[] {
+  const dismissed = new Set(dismissedSourceIds ?? []);
   const prevByText = new Map<string, ChecklistItem>();
   const editedByOrigin = new Map<string, ChecklistItem>();
 
@@ -204,6 +219,9 @@ export function buildChecklist(
   for (const item of items) {
     if (item.status === 'Confirmed') {
       const generatedId = `chk-${item.id}`;
+      if (dismissed.has(generatedId) || dismissed.has(item.id)) {
+        continue;
+      }
       const editedPrev =
         editedByOrigin.get(generatedId) ?? editedByOrigin.get(item.id);
       if (editedPrev) {
@@ -240,6 +258,9 @@ export function buildChecklist(
       });
     } else if (item.status === 'Missing') {
       const generatedId = `chk-tbc-${item.id}`;
+      if (dismissed.has(generatedId) || dismissed.has(item.id)) {
+        continue;
+      }
       const editedPrev =
         editedByOrigin.get(generatedId) ?? editedByOrigin.get(item.id);
       if (editedPrev) {
@@ -268,9 +289,13 @@ export function buildChecklist(
     }
   }
 
-  // Preserve custom manually-added or previously edited checklist rows.
+  // Preserve standalone manual custom tasks while dropping stale edited rows whose source item vanished.
   for (const prev of previousChecklist ?? []) {
-    if (prev.provenance === 'builder' && !next.some((c) => c.id === prev.id)) {
+    if (
+      prev.provenance === 'builder' &&
+      !prev.editedFromItemId &&
+      !next.some((c) => c.id === prev.id)
+    ) {
       next.push(prev);
     }
   }
@@ -389,7 +414,11 @@ export function buildQuestions(
       }
 
       if (item.key === 'deadline_date') {
-        prompt = `Which exact calendar date do you mean for "${item.quote ?? 'that day'}"?`;
+        const quoted = item.quote ?? '';
+        prompt =
+          quoted && EXPLICIT_DATE_PATTERN.test(quoted)
+            ? `Confirm whether "${quoted}" is your firm launch date.`
+            : `Which exact calendar date do you mean for "${quoted || 'your target deadline'}"?`;
         priority = 'High';
       } else if (item.key?.startsWith('vague:')) {
         prompt = item.reason ?? prompt;
@@ -441,10 +470,19 @@ export function buildQuestions(
 export function recomputeCoverage(
   coverage: SentenceCoverage[],
   items: BriefItem[],
+  conflicts?: ScopeConflict[],
+  messages?: ClientMessage[],
 ): SentenceCoverage[] {
   const itemById = new Map<string, BriefItem>();
   for (const item of items) {
     itemById.set(item.id, item);
+  }
+
+  const adoptedByItemId = new Map<string, ScopeConflict>();
+  for (const conflict of conflicts ?? []) {
+    if (conflict.resolvedAction === 'adopted_reply') {
+      adoptedByItemId.set(conflict.originalItemId, conflict);
+    }
   }
 
   return coverage.map((seg) => {
@@ -452,8 +490,19 @@ export function recomputeCoverage(
       return seg;
     }
 
+    let supersededNote: string | undefined;
     const linked = seg.linkedItemIds
-      .map((id) => itemById.get(id))
+      .map((id) => {
+        const adopted = adoptedByItemId.get(id);
+        if (adopted?.originalItemSnapshot) {
+          const replyLabel =
+            messages?.find((m) => m.id === adopted.replyMessageId)?.label ??
+            adopted.replyMessageId;
+          supersededNote = `Updated in ${replyLabel}`;
+          return adopted.originalItemSnapshot;
+        }
+        return itemById.get(id);
+      })
       .filter((x): x is BriefItem => x !== undefined);
 
     const actionable = linked.filter((i) => i.status !== 'Missing');
@@ -488,8 +537,23 @@ export function recomputeCoverage(
       status = 'Confirmed + Unclear wording';
     }
 
-    return { ...seg, status };
+    const preservedBaseNote =
+      seg.note && !seg.note.startsWith('Updated in ') ? seg.note : undefined;
+    const note = supersededNote ?? preservedBaseNote;
+
+    return {
+      ...seg,
+      status,
+      ...(note ? { note } : { note: undefined }),
+    };
   });
+}
+
+function normalizeDateTextForCompare(text: string): string {
+  return text
+    .replace(/^target\s+(?:launch\s+)?date:\s*/i, '')
+    .trim()
+    .toLowerCase();
 }
 
 /**
@@ -506,7 +570,8 @@ export function areConflictingRequirements(
 
   if (existing.key === 'deadline_date') {
     const sameDateText =
-      existing.text.toLowerCase() === incoming.text.toLowerCase();
+      normalizeDateTextForCompare(existing.text) ===
+      normalizeDateTextForCompare(incoming.text);
     if (existingTag !== incomingTag) {
       return sameDateText;
     }
@@ -615,7 +680,7 @@ export function syncMissingDecisions(items: BriefItem[]): BriefItem[] {
 
   const missingItems: BriefItem[] = [];
   for (const def of missingDefs) {
-    if (!def.needed) {
+    if (!def.needed || activeItems.some((i) => i.id === def.id)) {
       continue;
     }
     missingItems.push(
@@ -641,9 +706,18 @@ export function syncMissingDecisions(items: BriefItem[]): BriefItem[] {
 export function recomputeAnalysis(analysis: BriefAnalysis): BriefAnalysis {
   const items = syncMissingDecisions(analysis.items);
   const cards = buildScopeCards(items, analysis.cards);
-  const checklist = buildChecklist(items, analysis.checklist);
+  const checklist = buildChecklist(
+    items,
+    analysis.checklist,
+    analysis.dismissedChecklistSourceIds,
+  );
   const questions = buildQuestions(items, cards);
-  const coverage = recomputeCoverage(analysis.coverage, items);
+  const coverage = recomputeCoverage(
+    analysis.coverage,
+    items,
+    analysis.conflicts,
+    analysis.messages,
+  );
 
   return {
     ...analysis,
