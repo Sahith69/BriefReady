@@ -23,9 +23,58 @@ const VARIANT_PRIORITY: Record<Exclude<HighlightSlice['variant'], 'plain'>, numb
   confirmed: 1,
 };
 
+interface RawRange {
+  start: number;
+  end: number;
+  variant: Exclude<HighlightSlice['variant'], 'plain'>;
+  label: string;
+}
+
+function subtractOccupiedIntervals(
+  cand: RawRange,
+  occupied: RawRange[],
+): RawRange[] {
+  let fragments: Array<{ start: number; end: number }> = [
+    { start: cand.start, end: cand.end },
+  ];
+
+  for (const occ of occupied) {
+    if (occ.end <= cand.start || occ.start >= cand.end) {
+      continue;
+    }
+    const nextFragments: Array<{ start: number; end: number }> = [];
+    for (const frag of fragments) {
+      if (occ.end <= frag.start || occ.start >= frag.end) {
+        nextFragments.push(frag);
+        continue;
+      }
+      if (frag.start < occ.start) {
+        nextFragments.push({ start: frag.start, end: occ.start });
+      }
+      if (occ.end < frag.end) {
+        nextFragments.push({ start: occ.end, end: frag.end });
+      }
+    }
+    fragments = nextFragments;
+    if (fragments.length === 0) {
+      break;
+    }
+  }
+
+  return fragments
+    .filter((f) => f.end > f.start)
+    .map((f) => ({
+      start: f.start,
+      end: f.end,
+      variant: cand.variant,
+      label: cand.label,
+    }));
+}
+
 /**
  * Splits `sourceText` into safe non-overlapping slices matching verified
- * quote spans and ambiguous phrase occurrences for JSX rendering.
+ * quote spans and ambiguous phrase occurrences, preserving nested/sibling spans
+ * by splitting lower-priority ranges around higher-priority spans.
  */
 export function buildHighlightSlices(
   sourceText: string,
@@ -36,12 +85,7 @@ export function buildHighlightSlices(
     return [];
   }
 
-  const rawRanges: Array<{
-    start: number;
-    end: number;
-    variant: Exclude<HighlightSlice['variant'], 'plain'>;
-    label: string;
-  }> = [];
+  const rawRanges: RawRange[] = [];
 
   for (const item of items) {
     if (item.sourceMessageId !== messageId) {
@@ -71,24 +115,34 @@ export function buildHighlightSlices(
     return [{ start: 0, end: sourceText.length, text: sourceText, variant: 'plain' }];
   }
 
+  // Place highest-priority and tighter phrase spans first, then split outer spans around them.
   valid.sort((a, b) => {
-    if (a.start !== b.start) {
-      return a.start - b.start;
+    const prioDiff = VARIANT_PRIORITY[b.variant] - VARIANT_PRIORITY[a.variant];
+    if (prioDiff !== 0) {
+      return prioDiff;
     }
-    return VARIANT_PRIORITY[b.variant] - VARIANT_PRIORITY[a.variant];
+    const lenDiff = a.end - a.start - (b.end - b.start);
+    if (lenDiff !== 0) {
+      return lenDiff;
+    }
+    return a.start - b.start;
   });
 
-  const nonOverlapping: typeof valid = [];
+  const accepted: RawRange[] = [];
   for (const cand of valid) {
-    const prev = nonOverlapping[nonOverlapping.length - 1];
-    if (!prev || cand.start >= prev.end) {
-      nonOverlapping.push(cand);
+    const pieces = subtractOccupiedIntervals(cand, accepted);
+    for (const piece of pieces) {
+      if (sourceText.slice(piece.start, piece.end).trim().length > 0) {
+        accepted.push(piece);
+      }
     }
   }
 
+  accepted.sort((a, b) => a.start - b.start);
+
   const slices: HighlightSlice[] = [];
   let cursor = 0;
-  for (const span of nonOverlapping) {
+  for (const span of accepted) {
     if (span.start > cursor) {
       slices.push({
         start: cursor,

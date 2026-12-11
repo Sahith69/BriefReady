@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { CARD_ORDER, formatBriefForCopy } from '../engine/index.ts';
 import type {
   BriefAnalysis,
@@ -28,6 +28,7 @@ interface EditingItemState {
   text: string;
   status: PointStatus;
   scopeTag: ScopeTag;
+  error: string | null;
 }
 
 export function BriefCardsTab({
@@ -42,7 +43,21 @@ export function BriefCardsTab({
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [editing, setEditing] = useState<EditingItemState | null>(null);
 
+  const editInputRef = useRef<HTMLInputElement | null>(null);
+  const editBtnRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
+  const restoreFocusIdRef = useRef<string | null>(null);
+
   const briefText = formatBriefForCopy(analysis);
+
+  useEffect(() => {
+    if (editing?.itemId) {
+      editInputRef.current?.focus();
+    } else if (restoreFocusIdRef.current) {
+      const targetId = restoreFocusIdRef.current;
+      restoreFocusIdRef.current = null;
+      editBtnRefs.current.get(targetId)?.focus();
+    }
+  }, [editing?.itemId]);
 
   const startEdit = (item: BriefItem) => {
     setEditing({
@@ -50,13 +65,31 @@ export function BriefCardsTab({
       text: item.text,
       status: item.status,
       scopeTag: item.scopeTag ?? 'Included',
+      error: null,
     });
   };
 
+  const cancelEdit = () => {
+    if (editing) {
+      restoreFocusIdRef.current = editing.itemId;
+      setEditing(null);
+    }
+  };
+
   const commitEdit = () => {
-    if (!editing || !editing.text.trim()) {
+    if (!editing) {
       return;
     }
+    if (!editing.text.trim()) {
+      setEditing({ ...editing, error: 'Requirement description cannot be empty.' });
+      editInputRef.current?.focus();
+      return;
+    }
+    const targetId =
+      editing.itemId.startsWith('missing-') && editing.status !== 'Missing'
+        ? `edited-${editing.itemId}`
+        : editing.itemId;
+    restoreFocusIdRef.current = targetId;
     onUpdateItem(editing.itemId, {
       text: editing.text.trim(),
       status: editing.status,
@@ -70,7 +103,7 @@ export function BriefCardsTab({
       <div className="linear-card kn-card-pad">
         <div className="kn-row-between">
           <div>
-            <div className="kn-eyebrow">Project Brief Breakdown</div>
+            <h2 className="kn-eyebrow">Project Brief Breakdown</h2>
             <p className="kn-muted" style={{ marginTop: '4px' }}>
               Review each scope area, adjust points, or add a "Builder guess, not confirmed" note separately from client quotes.
             </p>
@@ -79,6 +112,7 @@ export function BriefCardsTab({
             <div className="kn-seg-bar" role="group" aria-label="Brief view mode">
               <button
                 type="button"
+                aria-pressed={viewMode === 'cards'}
                 className={`kn-seg-btn${viewMode === 'cards' ? ' is-active' : ''}`}
                 disabled={!hasInput}
                 onClick={() => setViewMode('cards')}
@@ -87,6 +121,7 @@ export function BriefCardsTab({
               </button>
               <button
                 type="button"
+                aria-pressed={viewMode === 'export'}
                 className={`kn-seg-btn${viewMode === 'export' ? ' is-active' : ''}`}
                 disabled={!hasInput}
                 onClick={() => setViewMode('export')}
@@ -134,7 +169,7 @@ export function BriefCardsTab({
       ) : viewMode === 'export' ? (
         <div className="linear-card kn-card-pad kn-stack-sm">
           <div className="kn-row-between">
-            <span className="kn-eyebrow">Plain-Text Brief Export</span>
+            <h2 className="kn-eyebrow">Plain-Text Brief Export</h2>
             <div className="kn-row-wrap">
               <button
                 type="button"
@@ -154,7 +189,12 @@ export function BriefCardsTab({
               </button>
             </div>
           </div>
-          <pre className="kn-pre-export" tabIndex={0}>
+          <pre
+            className="kn-pre-export"
+            tabIndex={0}
+            role="region"
+            aria-label="Plain-text brief export"
+          >
             {briefText}
           </pre>
         </div>
@@ -163,28 +203,34 @@ export function BriefCardsTab({
           {CARD_ORDER.map((cardId) => {
             const card = analysis.cards[cardId];
             const isCollapsed = collapsed[cardId] ?? false;
-            const confirmedInCard = card.items.filter((i) => i.status === 'Confirmed').length;
-            const openInCard = card.items.filter((i) => i.status !== 'Confirmed').length;
+            const confirmedInCard = card.items.filter(
+              (i) => i.status === 'Confirmed' && i.provenance !== 'builder',
+            ).length;
+            const openInCard = card.items.filter(
+              (i) => i.status !== 'Confirmed' || i.provenance === 'builder',
+            ).length;
 
             return (
               <section key={cardId} className="linear-card" style={{ overflow: 'hidden' }} aria-label={card.title}>
-                <button
-                  type="button"
-                  className="kn-collapse-head"
-                  aria-expanded={!isCollapsed}
-                  onClick={() =>
-                    setCollapsed((prev) => ({ ...prev, [cardId]: !isCollapsed }))
-                  }
-                >
-                  <span className="kn-row-wrap">
-                    <ChevronIcon expanded={!isCollapsed} />
-                    <span className="kn-title-sm">{card.title}</span>
-                    <StatusBadge visual={getCardReadinessVisual(card.readiness)} />
-                  </span>
-                  <span className="kn-caption font-mono">
-                    {confirmedInCard} confirmed · {openInCard} open
-                  </span>
-                </button>
+                <h3 style={{ margin: 0 }}>
+                  <button
+                    type="button"
+                    className="kn-collapse-head"
+                    aria-expanded={!isCollapsed}
+                    onClick={() =>
+                      setCollapsed((prev) => ({ ...prev, [cardId]: !isCollapsed }))
+                    }
+                  >
+                    <span className="kn-row-wrap">
+                      <ChevronIcon expanded={!isCollapsed} />
+                      <span className="kn-title-sm">{card.title}</span>
+                      <StatusBadge visual={getCardReadinessVisual(card.readiness)} />
+                    </span>
+                    <span className="kn-caption font-mono">
+                      {confirmedInCard} confirmed · {openInCard} open
+                    </span>
+                  </button>
+                </h3>
 
                 {!isCollapsed && (
                   <div className="kn-collapse-body kn-stack-sm">
@@ -199,6 +245,7 @@ export function BriefCardsTab({
                       const msgLabel =
                         analysis.messages.find((m) => m.id === item.sourceMessageId)?.label ??
                         item.sourceMessageId;
+                      const errId = `edit-err-${item.id}`;
 
                       return (
                         <div key={item.id} className="kn-well">
@@ -206,8 +253,16 @@ export function BriefCardsTab({
                             <StatusBadge visual={getItemVisual(item)} />
                             {!isEditing && (
                               <button
+                                ref={(el) => {
+                                  if (el) {
+                                    editBtnRefs.current.set(item.id, el);
+                                  } else {
+                                    editBtnRefs.current.delete(item.id);
+                                  }
+                                }}
                                 type="button"
                                 className="btn-secondary btn-sm"
+                                aria-label={`Edit: ${item.text}`}
                                 onClick={() => startEdit(item)}
                               >
                                 Edit
@@ -232,62 +287,90 @@ export function BriefCardsTab({
                           )}
 
                           {isEditing && editing && (
-                            <div className="kn-inline-editor">
+                            <div
+                              className="kn-inline-editor"
+                              onKeyDown={(e) => {
+                                if (e.key === 'Escape') {
+                                  e.stopPropagation();
+                                  cancelEdit();
+                                }
+                              }}
+                            >
                               <label htmlFor={`edit-item-${item.id}`} className="kn-caption">
                                 Edit requirement (marked as your edit until confirmed by the client)
                               </label>
                               <input
+                                ref={editInputRef}
                                 id={`edit-item-${item.id}`}
                                 type="text"
                                 className="kn-input"
                                 value={editing.text}
+                                aria-invalid={editing.error ? true : undefined}
+                                aria-describedby={editing.error ? errId : undefined}
                                 onChange={(e) =>
-                                  setEditing({ ...editing, text: e.target.value })
+                                  setEditing({
+                                    ...editing,
+                                    text: e.target.value,
+                                    error: null,
+                                  })
                                 }
                                 onKeyDown={(e) => {
                                   if (e.key === 'Enter') {
                                     e.preventDefault();
                                     commitEdit();
-                                  } else if (e.key === 'Escape') {
-                                    setEditing(null);
                                   }
                                 }}
                               />
-                              <div className="kn-row-wrap">
-                                <select
-                                  aria-label="Requirement status"
-                                  className="kn-select"
-                                  style={{ width: 'auto' }}
-                                  value={editing.status}
-                                  onChange={(e) =>
-                                    setEditing({
-                                      ...editing,
-                                      status: e.target.value as PointStatus,
-                                    })
-                                  }
-                                >
-                                  <option value="Confirmed">Confirmed</option>
-                                  <option value="Unclear">Unclear</option>
-                                  <option value="Missing">Missing</option>
-                                </select>
-
-                                {editing.status === 'Confirmed' && (
+                              {editing.error && (
+                                <p id={errId} role="alert" className="kn-field-error">
+                                  {editing.error}
+                                </p>
+                              )}
+                              <div className="kn-row-wrap" style={{ alignItems: 'flex-end' }}>
+                                <div>
+                                  <label htmlFor={`edit-status-${item.id}`} className="kn-caption" style={{ display: 'block', marginBottom: '4px' }}>
+                                    Status
+                                  </label>
                                   <select
-                                    aria-label="Scope boundary tag"
+                                    id={`edit-status-${item.id}`}
                                     className="kn-select"
                                     style={{ width: 'auto' }}
-                                    value={editing.scopeTag}
+                                    value={editing.status}
                                     onChange={(e) =>
                                       setEditing({
                                         ...editing,
-                                        scopeTag: e.target.value as ScopeTag,
+                                        status: e.target.value as PointStatus,
                                       })
                                     }
                                   >
-                                    <option value="Included">Included</option>
-                                    <option value="Excluded">Excluded</option>
-                                    <option value="Deferred">Deferred (Phase 2)</option>
+                                    <option value="Confirmed">Confirmed</option>
+                                    <option value="Unclear">Unclear</option>
+                                    <option value="Missing">Missing</option>
                                   </select>
+                                </div>
+
+                                {editing.status === 'Confirmed' && (
+                                  <div>
+                                    <label htmlFor={`edit-scope-${item.id}`} className="kn-caption" style={{ display: 'block', marginBottom: '4px' }}>
+                                      Scope tag
+                                    </label>
+                                    <select
+                                      id={`edit-scope-${item.id}`}
+                                      className="kn-select"
+                                      style={{ width: 'auto' }}
+                                      value={editing.scopeTag}
+                                      onChange={(e) =>
+                                        setEditing({
+                                          ...editing,
+                                          scopeTag: e.target.value as ScopeTag,
+                                        })
+                                      }
+                                    >
+                                      <option value="Included">Included</option>
+                                      <option value="Excluded">Excluded</option>
+                                      <option value="Deferred">Deferred (Phase 2)</option>
+                                    </select>
+                                  </div>
                                 )}
 
                                 <button
@@ -300,7 +383,7 @@ export function BriefCardsTab({
                                 <button
                                   type="button"
                                   className="btn-secondary btn-sm"
-                                  onClick={() => setEditing(null)}
+                                  onClick={cancelEdit}
                                 >
                                   Cancel
                                 </button>

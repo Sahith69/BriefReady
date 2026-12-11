@@ -1,37 +1,236 @@
-import type { BriefAnalysis } from '../engine/index.ts';
+import { CARD_ORDER } from '../engine/index.ts';
+import type {
+  BriefAnalysis,
+  CardId,
+  CardReadiness,
+  PointStatus,
+  Provenance,
+  ScopeTag,
+  SentenceStatus,
+} from '../engine/index.ts';
 
 const STORAGE_KEY = 'briefready.workspace.v1';
+const MAX_STORAGE_BYTES = 500_000;
+const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+const VALID_CARD_IDS = new Set<string>(CARD_ORDER);
+const VALID_POINT_STATUS = new Set<PointStatus>(['Confirmed', 'Unclear', 'Missing']);
+const VALID_SCOPE_TAGS = new Set<ScopeTag>(['Included', 'Excluded', 'Deferred']);
+const VALID_PROVENANCE = new Set<Provenance>(['client', 'reply', 'builder']);
+const VALID_READINESS = new Set<CardReadiness>([
+  'Settled',
+  'Stated, not ready',
+  'Excluded',
+  'Empty',
+]);
+const VALID_SENTENCE_STATUS = new Set<SentenceStatus>([
+  'Confirmed',
+  'Confirmed + Unclear wording',
+  'Excluded',
+  'Deferred',
+  'Unclear',
+  'No requirement found',
+  'Unmapped: Review',
+]);
 
 export interface SavedWorkspace {
   rawText: string;
   analysis: BriefAnalysis;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null;
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return false;
+  }
+  const proto = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
 }
 
-function isValidAnalysis(value: unknown): value is BriefAnalysis {
-  if (!isRecord(value)) {
+function isValidQuoteSpan(span: unknown): boolean {
+  if (!isPlainRecord(span)) {
     return false;
   }
   return (
-    Array.isArray(value.messages) &&
-    Array.isArray(value.items) &&
-    Array.isArray(value.coverage) &&
-    Array.isArray(value.checklist) &&
-    Array.isArray(value.questions) &&
-    Array.isArray(value.conflicts) &&
-    isRecord(value.cards)
+    typeof span.start === 'number' &&
+    typeof span.end === 'number' &&
+    span.start >= 0 &&
+    span.end >= span.start &&
+    typeof span.sourceMessageId === 'string'
+  );
+}
+
+function isValidBriefItem(item: unknown): boolean {
+  if (!isPlainRecord(item)) {
+    return false;
+  }
+  if (
+    typeof item.id !== 'string' ||
+    typeof item.cardId !== 'string' ||
+    !VALID_CARD_IDS.has(item.cardId) ||
+    typeof item.text !== 'string' ||
+    typeof item.status !== 'string' ||
+    !VALID_POINT_STATUS.has(item.status as PointStatus) ||
+    typeof item.provenance !== 'string' ||
+    !VALID_PROVENANCE.has(item.provenance as Provenance) ||
+    typeof item.sourceMessageId !== 'string'
+  ) {
+    return false;
+  }
+  if (item.scopeTag !== undefined && !VALID_SCOPE_TAGS.has(item.scopeTag as ScopeTag)) {
+    return false;
+  }
+  if (item.span !== undefined && !isValidQuoteSpan(item.span)) {
+    return false;
+  }
+  if (
+    item.ambiguousMatches !== undefined &&
+    (!Array.isArray(item.ambiguousMatches) ||
+      !item.ambiguousMatches.every(isValidQuoteSpan))
+  ) {
+    return false;
+  }
+  return true;
+}
+
+function isValidMessage(msg: unknown): boolean {
+  return (
+    isPlainRecord(msg) &&
+    typeof msg.id === 'string' &&
+    typeof msg.label === 'string' &&
+    typeof msg.text === 'string'
+  );
+}
+
+function isValidCard(card: unknown, expectedId: CardId): boolean {
+  if (!isPlainRecord(card)) {
+    return false;
+  }
+  return (
+    card.id === expectedId &&
+    typeof card.title === 'string' &&
+    typeof card.readiness === 'string' &&
+    VALID_READINESS.has(card.readiness as CardReadiness) &&
+    Array.isArray(card.blockedBy) &&
+    card.blockedBy.every((id) => typeof id === 'string' && VALID_CARD_IDS.has(id)) &&
+    Array.isArray(card.blockerReasons) &&
+    card.blockerReasons.every((r) => typeof r === 'string') &&
+    Array.isArray(card.items) &&
+    card.items.every(isValidBriefItem) &&
+    (card.builderGuess === undefined || typeof card.builderGuess === 'string')
+  );
+}
+
+function isValidCoverage(seg: unknown): boolean {
+  if (!isPlainRecord(seg)) {
+    return false;
+  }
+  return (
+    typeof seg.id === 'string' &&
+    typeof seg.text === 'string' &&
+    typeof seg.start === 'number' &&
+    typeof seg.end === 'number' &&
+    typeof seg.isBullet === 'boolean' &&
+    typeof seg.status === 'string' &&
+    VALID_SENTENCE_STATUS.has(seg.status as SentenceStatus) &&
+    Array.isArray(seg.linkedItemIds) &&
+    seg.linkedItemIds.every((id) => typeof id === 'string')
+  );
+}
+
+function isValidChecklistRow(row: unknown): boolean {
+  if (!isPlainRecord(row)) {
+    return false;
+  }
+  return (
+    typeof row.id === 'string' &&
+    typeof row.cardId === 'string' &&
+    VALID_CARD_IDS.has(row.cardId) &&
+    typeof row.text === 'string' &&
+    typeof row.checked === 'boolean' &&
+    (row.status === 'Confirmed' || row.status === 'To be confirmed') &&
+    typeof row.provenance === 'string' &&
+    VALID_PROVENANCE.has(row.provenance as Provenance)
+  );
+}
+
+function isValidQuestion(q: unknown): boolean {
+  if (!isPlainRecord(q)) {
+    return false;
+  }
+  return (
+    typeof q.id === 'string' &&
+    typeof q.cardId === 'string' &&
+    VALID_CARD_IDS.has(q.cardId) &&
+    typeof q.prompt === 'string' &&
+    (q.priority === 'High' || q.priority === 'Medium' || q.priority === 'Low') &&
+    Array.isArray(q.unlocksCards)
+  );
+}
+
+function isValidConflict(conflict: unknown): boolean {
+  if (!isPlainRecord(conflict)) {
+    return false;
+  }
+  return (
+    typeof conflict.id === 'string' &&
+    typeof conflict.key === 'string' &&
+    typeof conflict.cardId === 'string' &&
+    VALID_CARD_IDS.has(conflict.cardId) &&
+    typeof conflict.summary === 'string' &&
+    typeof conflict.originalItemId === 'string' &&
+    typeof conflict.originalQuote === 'string' &&
+    typeof conflict.originalMessageId === 'string' &&
+    typeof conflict.replyQuote === 'string' &&
+    typeof conflict.replyMessageId === 'string'
+  );
+}
+
+function isValidAnalysis(value: unknown): value is BriefAnalysis {
+  if (!isPlainRecord(value)) {
+    return false;
+  }
+  if (
+    !Array.isArray(value.messages) ||
+    value.messages.length === 0 ||
+    !value.messages.every(isValidMessage) ||
+    !Array.isArray(value.items) ||
+    !value.items.every(isValidBriefItem) ||
+    !Array.isArray(value.coverage) ||
+    !value.coverage.every(isValidCoverage) ||
+    !Array.isArray(value.checklist) ||
+    !value.checklist.every(isValidChecklistRow) ||
+    !Array.isArray(value.questions) ||
+    !value.questions.every(isValidQuestion) ||
+    !Array.isArray(value.conflicts) ||
+    !value.conflicts.every(isValidConflict) ||
+    !isPlainRecord(value.cards)
+  ) {
+    return false;
+  }
+
+  for (const id of CARD_ORDER) {
+    if (!Object.hasOwn(value.cards, id) || !isValidCard(value.cards[id], id)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function safeJsonParse(raw: string): unknown {
+  if (raw.length > MAX_STORAGE_BYTES) {
+    return null;
+  }
+  return JSON.parse(raw, (key, val: unknown) =>
+    FORBIDDEN_KEYS.has(key) ? undefined : val,
   );
 }
 
 /**
- * Loads the persisted browser-local workspace draft if valid, returning null on
- * SSR, missing storage, or malformed data.
+ * Loads the persisted browser-local workspace draft after strict plain-object
+ * and enum validation, self-healing corrupted entries cleanly.
  */
 export function loadSavedWorkspace(
-  storage: Pick<Storage, 'getItem'> | undefined =
+  storage: (Pick<Storage, 'getItem'> & Partial<Pick<Storage, 'removeItem'>>) | undefined =
     typeof window !== 'undefined' ? window.localStorage : undefined,
 ): SavedWorkspace | null {
   if (!storage) {
@@ -42,12 +241,13 @@ export function loadSavedWorkspace(
     if (!raw) {
       return null;
     }
-    const parsed: unknown = JSON.parse(raw);
+    const parsed = safeJsonParse(raw);
     if (
-      !isRecord(parsed) ||
+      !isPlainRecord(parsed) ||
       typeof parsed.rawText !== 'string' ||
       !isValidAnalysis(parsed.analysis)
     ) {
+      storage.removeItem?.(STORAGE_KEY);
       return null;
     }
     return {
@@ -55,6 +255,11 @@ export function loadSavedWorkspace(
       analysis: parsed.analysis,
     };
   } catch {
+    try {
+      storage.removeItem?.(STORAGE_KEY);
+    } catch {
+      // Ignore storage removal errors gracefully.
+    }
     return null;
   }
 }

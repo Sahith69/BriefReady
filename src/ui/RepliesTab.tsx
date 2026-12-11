@@ -36,7 +36,7 @@ export function RepliesTab({
     analysis.messages.find((m) => m.id === id)?.label ?? id;
 
   const submitReply = () => {
-    if (!replyText.trim()) {
+    if (!replyText.trim() || !hasInput) {
       return;
     }
     onApplyReply(replyText, targetItemId || undefined);
@@ -54,9 +54,9 @@ export function RepliesTab({
       <div className="kn-split-grid">
         <div className="linear-card kn-card-pad kn-stack-sm">
           <div className="kn-row-between">
-            <span className="kn-eyebrow">
+            <h2 className="kn-eyebrow">
               Client Questions ({hasInput ? analysis.questions.length : 0})
-            </span>
+            </h2>
             <div className="kn-row-wrap">
               <button
                 type="button"
@@ -140,7 +140,7 @@ export function RepliesTab({
 
         <form className="linear-card kn-card-pad kn-stack-sm" onSubmit={handleSubmit}>
           <div className="kn-row-between">
-            <span className="kn-eyebrow">Client Reply</span>
+            <h2 className="kn-eyebrow">Client Reply</h2>
             <span className="kn-caption">Ctrl/Cmd+Enter to apply</span>
           </div>
 
@@ -201,38 +201,50 @@ export function RepliesTab({
             </button>
           </div>
 
-          {outcome && (
-            <div className="kn-well" role="status">
-              {outcome.ignoredAsVague ? (
+          <div
+            className={outcome ? 'kn-well kn-stack-sm' : 'sr-only'}
+            role="status"
+            aria-live="polite"
+            aria-atomic="true"
+          >
+            {outcome && (
+              outcome.ignoredAsVague ? (
                 <>
-                  <span className="badge-pill badge-pill-warning">
-                    ! Vague Reply Not Applied
-                  </span>
-                  <p className="kn-muted" style={{ marginTop: '6px' }}>
-                    {outcome.ignoreReason}
-                  </p>
+                  <div>
+                    <span className="badge-pill badge-pill-warning">
+                      ! Vague Reply Not Applied
+                    </span>
+                  </div>
+                  <p className="kn-muted">{outcome.ignoreReason}</p>
                 </>
               ) : (
                 <>
-                  <span className="badge-pill badge-pill-verified">
-                    ✓ {outcome.replyMessage.label} Processed
-                  </span>
-                  <p className="kn-caption" style={{ marginTop: '6px' }}>
+                  <div>
+                    <span className="badge-pill badge-pill-verified">
+                      ✓ {outcome.replyMessage.label} Processed
+                    </span>
+                  </div>
+                  <p className="kn-caption">
                     Updated {outcome.resolvedItemIds.length} item(s) ·{' '}
                     {outcome.addedConflicts.length} new conflict(s) ·{' '}
                     {outcome.unmatchedSegments.length} unmapped line(s)
                   </p>
+                  {outcome.unmatchedSegments.length > 0 && (
+                    <div className="kn-quote-cite">
+                      Unmapped: {outcome.unmatchedSegments.map((s) => `"${s}"`).join(', ')}
+                    </div>
+                  )}
                 </>
-              )}
-            </div>
-          )}
+              )
+            )}
+          </div>
         </form>
       </div>
 
       {analysis.conflicts.length > 0 && (
         <section className="linear-card kn-card-pad kn-stack-sm" aria-label="Contradictory client updates">
           <div className="kn-row-between">
-            <span className="kn-eyebrow">Contradictory Client Updates ({analysis.conflicts.length})</span>
+            <h2 className="kn-eyebrow">Contradictory Client Updates ({analysis.conflicts.length})</h2>
             <span className="badge-pill badge-pill-danger">Review side by side</span>
           </div>
 

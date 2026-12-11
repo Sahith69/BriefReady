@@ -16,10 +16,19 @@ export async function copyPlainText(text: string): Promise<boolean> {
     return false;
   }
 
+  const previouslyFocused =
+    document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null;
+
   const textarea = document.createElement('textarea');
   textarea.value = text;
   textarea.setAttribute('readonly', '');
+  textarea.setAttribute('aria-hidden', 'true');
+  textarea.tabIndex = -1;
   textarea.style.position = 'fixed';
+  textarea.style.top = '0';
+  textarea.style.left = '0';
   textarea.style.opacity = '0';
   document.body.appendChild(textarea);
   textarea.select();
@@ -31,24 +40,40 @@ export async function copyPlainText(text: string): Promise<boolean> {
     copied = false;
   } finally {
     document.body.removeChild(textarea);
+    previouslyFocused?.focus();
   }
   return copied;
 }
 
 /**
- * Triggers a browser-local plain-text file download.
+ * Triggers a browser-local plain-text file download with deferred ObjectURL cleanup.
  */
 export function downloadTextFile(filename: string, content: string): void {
-  if (typeof document === 'undefined' || typeof URL === 'undefined') {
+  if (
+    typeof document === 'undefined' ||
+    typeof Blob === 'undefined' ||
+    typeof URL === 'undefined' ||
+    typeof URL.createObjectURL !== 'function'
+  ) {
     return;
   }
+  const safeBase = filename.replace(/[^a-zA-Z0-9._-]/g, '_');
+  const safeName = safeBase.endsWith('.txt') ? safeBase : `${safeBase}.txt`;
   const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = filename;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  URL.revokeObjectURL(url);
+  link.download = safeName;
+
+  try {
+    document.body.appendChild(link);
+    link.click();
+  } finally {
+    if (link.parentNode) {
+      link.parentNode.removeChild(link);
+    }
+    setTimeout(() => {
+      URL.revokeObjectURL(url);
+    }, 1000);
+  }
 }

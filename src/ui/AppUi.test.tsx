@@ -131,5 +131,73 @@ describe('BriefReady production UI rendering, persistence, and XSS safety', () =
 
     store.setItem('briefready.workspace.v1', JSON.stringify({ rawText: 123 }));
     expect(loadSavedWorkspace(store)).toBeNull();
+
+    // Array cards, missing card keys, invalid enums, and __proto__ must be rejected cleanly
+    store.setItem(
+      'briefready.workspace.v1',
+      JSON.stringify({
+        rawText: 'hi',
+        analysis: {
+          messages: [{ id: 'original', label: 'Original Request', text: 'hi' }],
+          cards: [],
+          items: [],
+          coverage: [],
+          checklist: [],
+          questions: [],
+          conflicts: [],
+        },
+      }),
+    );
+    expect(loadSavedWorkspace(store)).toBeNull();
+
+    store.setItem(
+      'briefready.workspace.v1',
+      '{"rawText":"hi","analysis":{"messages":[{"id":"original","label":"Original Request","text":"hi"}],"cards":{"__proto__":{"polluted":true},"goal":{"id":"goal","title":"Goal","readiness":"Empty","blockedBy":[],"blockerReasons":[],"items":[]}},"items":[{"id":"x","cardId":"constructor","text":"t","status":"Confirmed","provenance":"client","sourceMessageId":"original"}],"coverage":[],"checklist":[],"questions":[],"conflicts":[]}}',
+    );
+    expect(loadSavedWorkspace(store)).toBeNull();
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+  });
+
+  it('renders semantic heading hierarchy, skip link, landmark separation, and accessible controls', () => {
+    const html = renderToStaticMarkup(<AppShell />);
+    expect(html).toContain('<h1');
+    expect(html).toContain('Skip to main content');
+    expect(html).toContain('tabindex="-1"');
+    expect(html).toContain('aria-current="page"');
+
+    const sample = 'Launch by June 10 with modern site.';
+    const analysis = analyzeBriefRequest(sample);
+    const hlHtml = renderToStaticMarkup(
+      <HighlightedText text={sample} items={analysis.items} messageId="original" />,
+    );
+    expect(hlHtml).toContain('class="sr-only"');
+
+    const reviewHtml = renderToStaticMarkup(
+      <RequestReviewTab
+        rawText={sample}
+        hasInput
+        analysis={analysis}
+        onChangeRawText={() => {}}
+        onSelectSample={() => {}}
+        onPickAmbiguousMatch={() => {}}
+        onSwitchTab={() => {}}
+      />,
+    );
+    expect(reviewHtml).toContain('<h2');
+  });
+
+  it('splits outer highlight spans around nested higher-priority highlights rather than dropping them', () => {
+    const text = 'Live on our domain with a modern blog.';
+    const analysis = analyzeBriefRequest(text);
+    const slices = buildHighlightSlices(text, analysis.items, 'original');
+    expect(slices.map((s) => s.text).join('')).toBe(text);
+    expect(slices.some((s) => s.variant === 'unclear' && s.text.includes('modern'))).toBe(true);
+    expect(slices.some((s) => s.variant === 'confirmed' && s.text.includes('blog'))).toBe(true);
+
+    const siblingText = "We don't need a blog and we want a gallery.";
+    const siblingRes = analyzeBriefRequest(siblingText);
+    const siblingSlices = buildHighlightSlices(siblingText, siblingRes.items, 'original');
+    expect(siblingSlices.some((s) => s.variant === 'excluded')).toBe(true);
+    expect(siblingSlices.some((s) => s.variant === 'confirmed' && s.text.includes('gallery'))).toBe(true);
   });
 });

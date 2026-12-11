@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { SAMPLE_REQUESTS } from '../engine/index.ts';
 import type { BriefAnalysis } from '../engine/index.ts';
 import { HighlightedText } from './HighlightedText.tsx';
@@ -31,10 +31,21 @@ export function RequestReviewTab({
   onPickAmbiguousMatch,
   onSwitchTab,
 }: RequestReviewTabProps) {
-  const [highlightMessageId, setHighlightMessageId] = useState('original');
+  const [highlightState, setHighlightState] = useState<{
+    messageId: string;
+    origText: string;
+  }>({ messageId: 'original', origText: analysis.messages[0]?.text ?? '' });
+  const reviewHeadingRef = useRef<HTMLHeadingElement | null>(null);
+  const requestInputRef = useRef<HTMLTextAreaElement | null>(null);
+
+  const currentOrigText = analysis.messages[0]?.text ?? '';
+  const effectiveHighlightId =
+    highlightState.origText === currentOrigText
+      ? highlightState.messageId
+      : 'original';
 
   const activeMessage =
-    analysis.messages.find((m) => m.id === highlightMessageId) ??
+    analysis.messages.find((m) => m.id === effectiveHighlightId) ??
     analysis.messages[0];
 
   const ambiguousItems = analysis.items.filter(
@@ -47,19 +58,19 @@ export function RequestReviewTab({
         <div className="kn-stack">
           <div className="linear-card kn-card-pad kn-stack-sm">
             <div className="kn-row-between">
-              <label htmlFor="br-request-input" className="kn-eyebrow">
-                Client Request
-              </label>
+              <h2 className="kn-eyebrow">
+                <label htmlFor="br-request-input">Client Request</label>
+              </h2>
               <div className="kn-row-wrap">
                 <select
                   aria-label="Load an example client request"
                   className="kn-select btn-sm"
-                  style={{ width: 'auto', height: '30px', padding: '0 8px' }}
+                  style={{ width: 'auto', minHeight: '32px', padding: '4px 8px' }}
                   value=""
                   onChange={(e) => {
                     if (e.target.value) {
                       onSelectSample(e.target.value);
-                      setHighlightMessageId('original');
+                      setHighlightState({ messageId: 'original', origText: '' });
                     }
                   }}
                 >
@@ -75,7 +86,8 @@ export function RequestReviewTab({
                   className="btn-secondary btn-sm"
                   onClick={() => {
                     onChangeRawText('');
-                    setHighlightMessageId('original');
+                    setHighlightState({ messageId: 'original', origText: '' });
+                    requestInputRef.current?.focus();
                   }}
                   disabled={!rawText}
                 >
@@ -85,6 +97,7 @@ export function RequestReviewTab({
             </div>
 
             <textarea
+              ref={requestInputRef}
               id="br-request-input"
               className="kn-textarea"
               value={rawText}
@@ -99,15 +112,14 @@ export function RequestReviewTab({
           </div>
 
           {ambiguousItems.length > 0 && (
-            <div
+            <section
               className="linear-card kn-card-pad kn-stack-sm"
-              role="region"
               aria-label="Clarify duplicate phrases"
             >
               <div className="kn-row-between">
-                <span className="kn-eyebrow">
+                <h2 className="kn-eyebrow">
                   Duplicate Phrases ({ambiguousItems.length})
-                </span>
+                </h2>
                 <span className="badge-pill badge-pill-warning">Select match</span>
               </div>
 
@@ -133,7 +145,10 @@ export function RequestReviewTab({
                             key={`${item.id}-${span.start}-${span.end}`}
                             type="button"
                             className="btn-secondary btn-sm"
-                            onClick={() => onPickAmbiguousMatch(item.id, idx)}
+                            onClick={() => {
+                              onPickAmbiguousMatch(item.id, idx);
+                              queueMicrotask(() => reviewHeadingRef.current?.focus());
+                            }}
                           >
                             #{idx + 1}: "{snippet}"
                           </button>
@@ -143,29 +158,38 @@ export function RequestReviewTab({
                   </div>
                 );
               })}
-            </div>
+            </section>
           )}
         </div>
 
         <div className="kn-stack">
           <div className="linear-card kn-card-pad kn-stack-sm">
             <div className="kn-row-between">
-              <span className="kn-eyebrow">Quote Highlights</span>
+              <h2 className="kn-eyebrow">Quote Highlights</h2>
               <span className="badge-pill badge-pill-verified">✓ Verbatim</span>
             </div>
 
             {analysis.messages.length > 1 && (
               <div className="kn-seg-bar" role="group" aria-label="Message highlight source">
-                {analysis.messages.map((msg) => (
-                  <button
-                    key={msg.id}
-                    type="button"
-                    className={`kn-seg-btn${activeMessage?.id === msg.id ? ' is-active' : ''}`}
-                    onClick={() => setHighlightMessageId(msg.id)}
-                  >
-                    {msg.label}
-                  </button>
-                ))}
+                {analysis.messages.map((msg) => {
+                  const isActive = activeMessage?.id === msg.id;
+                  return (
+                    <button
+                      key={msg.id}
+                      type="button"
+                      aria-pressed={isActive}
+                      className={`kn-seg-btn${isActive ? ' is-active' : ''}`}
+                      onClick={() =>
+                        setHighlightState({
+                          messageId: msg.id,
+                          origText: currentOrigText,
+                        })
+                      }
+                    >
+                      {msg.label}
+                    </button>
+                  );
+                })}
               </div>
             )}
 
@@ -178,9 +202,13 @@ export function RequestReviewTab({
 
           <div className="linear-card kn-card-pad kn-stack-sm">
             <div className="kn-row-between">
-              <span className="kn-eyebrow">
+              <h2
+                ref={reviewHeadingRef}
+                tabIndex={-1}
+                className="kn-eyebrow"
+              >
                 Line-by-Line Review ({analysis.coverage.length})
-              </span>
+              </h2>
               <span className="kn-caption">Every sentence accounted for</span>
             </div>
             {analysis.coverage.length === 0 ? (
@@ -192,7 +220,11 @@ export function RequestReviewTab({
                   <button
                     type="button"
                     className="btn-secondary btn-sm"
-                    onClick={() => onSelectSample(SAMPLE_REQUESTS[0].id)}
+                    onClick={() => {
+                      onSelectSample(SAMPLE_REQUESTS[0].id);
+                      setHighlightState({ messageId: 'original', origText: '' });
+                      queueMicrotask(() => reviewHeadingRef.current?.focus());
+                    }}
                   >
                     Try an example request
                   </button>
@@ -230,10 +262,10 @@ export function RequestReviewTab({
       </div>
 
       {hasInput && (
-        <div className="linear-card kn-card-pad">
+        <section className="linear-card kn-card-pad" aria-label="Next recommended step">
           <div className="kn-row-between">
             <div>
-              <div className="kn-eyebrow">Next Step</div>
+              <h2 className="kn-eyebrow">Next Step</h2>
               <p className="kn-muted" style={{ color: '#f7f9fa', marginTop: '4px' }}>
                 {analysis.questions[0]
                   ? analysis.questions[0].prompt
@@ -257,7 +289,7 @@ export function RequestReviewTab({
               </button>
             </div>
           </div>
-        </div>
+        </section>
       )}
     </div>
   );

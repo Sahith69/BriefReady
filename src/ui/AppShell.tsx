@@ -60,7 +60,7 @@ function hasWorkspaceContent(rawText: string, analysis: BriefAnalysis): boolean 
   );
 }
 
-function createInitialState(): { rawText: string; analysis: BriefAnalysis } {
+function loadInitialWorkspace(): { rawText: string; analysis: BriefAnalysis } {
   const saved = loadSavedWorkspace();
   if (saved && hasWorkspaceContent(saved.rawText, saved.analysis)) {
     return saved;
@@ -72,19 +72,33 @@ function createInitialState(): { rawText: string; analysis: BriefAnalysis } {
 }
 
 export function AppShell() {
-  const [initialState] = useState(createInitialState);
-  const [rawText, setRawText] = useState(initialState.rawText);
-  const [analysis, setAnalysis] = useState<BriefAnalysis>(initialState.analysis);
+  const [workspace, setWorkspace] = useState(loadInitialWorkspace);
+  const { rawText, analysis } = workspace;
+
   const [activeTab, setActiveTab] = useState<KnockTabId>('review');
-  const [toast, setToast] = useState<string | null>(null);
+  const [toast, setToast] = useState<{
+    id: number;
+    text: string;
+    sticky: boolean;
+  } | null>(null);
+  const [liveAnnouncement, setLiveAnnouncement] = useState('');
   const [infoModal, setInfoModal] = useState<'privacy' | 'how' | null>(null);
+
+  const mainRef = useRef<HTMLElement | null>(null);
   const howBtnRef = useRef<HTMLButtonElement | null>(null);
   const privacyBtnRef = useRef<HTMLButtonElement | null>(null);
+  const modalRef = useRef<HTMLDivElement | null>(null);
   const modalCloseBtnRef = useRef<HTMLButtonElement | null>(null);
-  const modalDoneBtnRef = useRef<HTMLButtonElement | null>(null);
   const lastModalKindRef = useRef<'privacy' | 'how' | null>(null);
+  const toastIdRef = useRef(0);
 
   const hasActiveWorkspace = hasWorkspaceContent(rawText, analysis);
+
+  const showNotice = (text: string, sticky = false) => {
+    toastIdRef.current += 1;
+    setToast({ id: toastIdRef.current, text, sticky });
+    setLiveAnnouncement(text);
+  };
 
   useEffect(() => {
     if (!hasActiveWorkspace) {
@@ -95,12 +109,22 @@ export function AppShell() {
   }, [rawText, analysis, hasActiveWorkspace]);
 
   useEffect(() => {
-    if (!toast) {
+    if (!toast || toast.sticky) {
       return;
     }
-    const timer = setTimeout(() => setToast(null), 3500);
+    const timer = setTimeout(() => setToast(null), 4000);
     return () => clearTimeout(timer);
   }, [toast]);
+
+  useEffect(() => {
+    if (typeof document === 'undefined') {
+      return;
+    }
+    const activeDef = NAV_TABS.find((t) => t.id === activeTab);
+    document.title = activeDef
+      ? `${activeDef.label} — BriefReady`
+      : 'BriefReady — Quote-Verified Client Scope Review';
+  }, [activeTab]);
 
   useEffect(() => {
     if (infoModal) {
@@ -124,12 +148,23 @@ export function AppShell() {
     }
   }, [infoModal]);
 
+  const handleSwitchTab = (nextTab: KnockTabId, moveFocusToMain = false) => {
+    setActiveTab(nextTab);
+    const label = NAV_TABS.find((t) => t.id === nextTab)?.label ?? nextTab;
+    setLiveAnnouncement(`Switched to ${label} view.`);
+    if (moveFocusToMain) {
+      queueMicrotask(() => mainRef.current?.focus());
+    }
+  };
+
   const handleChangeRawText = (nextText: string) => {
     if (!nextText.trim()) {
       clearSavedWorkspace();
     }
-    setRawText(nextText);
-    setAnalysis(analyzeBriefRequest(nextText));
+    setWorkspace({
+      rawText: nextText,
+      analysis: analyzeBriefRequest(nextText),
+    });
   };
 
   const handleSelectSample = (sampleId: string) => {
@@ -137,25 +172,37 @@ export function AppShell() {
     if (!sample) {
       return;
     }
-    setRawText(sample.requestText);
-    setAnalysis(analyzeBriefRequest(sample.requestText));
+    setWorkspace({
+      rawText: sample.requestText,
+      analysis: analyzeBriefRequest(sample.requestText),
+    });
+    setLiveAnnouncement('Loaded sample client request.');
   };
 
   const handleNewBrief = () => {
     clearSavedWorkspace();
-    setRawText('');
-    setAnalysis(analyzeBriefRequest(''));
+    setWorkspace({
+      rawText: '',
+      analysis: analyzeBriefRequest(''),
+    });
     setActiveTab('review');
-    setToast('Started a fresh blank brief.');
+    showNotice('Started a fresh blank brief.');
+  };
+
+  const updateAnalysis = (updater: (prev: BriefAnalysis) => BriefAnalysis) => {
+    setWorkspace((prev) => ({
+      ...prev,
+      analysis: updater(prev.analysis),
+    }));
   };
 
   const handleCopyText = async (label: string, text: string) => {
     const ok = await copyPlainText(text);
-    setToast(
-      ok
-        ? `Copied ${label} to clipboard.`
-        : `Clipboard blocked — copy ${label} from Export Preview.`,
-    );
+    if (ok) {
+      showNotice(`Copied ${label} to clipboard.`);
+    } else {
+      showNotice(`Clipboard blocked — copy ${label} from Export Preview.`, true);
+    }
   };
 
   const confirmedCount = hasActiveWorkspace
@@ -163,6 +210,9 @@ export function AppShell() {
         (i) => i.status === 'Confirmed' && i.provenance !== 'builder',
       ).length
     : 0;
+  const hasBuilderOverrides = analysis.items.some(
+    (i) => i.provenance === 'builder',
+  );
   const unclearCount = hasActiveWorkspace
     ? analysis.items.filter((i) => i.status === 'Unclear').length
     : 0;
@@ -181,7 +231,9 @@ export function AppShell() {
     : openConflictCount > 0
       ? `${openConflictCount} contradictory client update(s) need review before locking scope.`
       : settledCardCount === CARD_ORDER.length
-        ? 'All 6 scope areas have confirmed direction backed by verbatim client quotes.'
+        ? hasBuilderOverrides
+          ? 'All 6 scope areas have direction filled in (unconfirmed builder edits stay separate from client quotes).'
+          : 'All 6 scope areas have confirmed direction backed by verbatim client quotes.'
         : 'Client wording matched to verbatim quotes. Unclear wording and missing decisions stay separate until confirmed.';
 
   const countForTab = (id: KnockTabId): number => {
@@ -213,18 +265,49 @@ export function AppShell() {
     }
   };
 
+  const handleModalKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== 'Tab' || !modalRef.current) {
+      return;
+    }
+    const focusables = Array.from(
+      modalRef.current.querySelectorAll<HTMLElement>(
+        'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      ),
+    );
+    if (focusables.length === 0) {
+      return;
+    }
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    if (e.shiftKey) {
+      if (document.activeElement === first || !modalRef.current.contains(document.activeElement)) {
+        e.preventDefault();
+        last.focus();
+      }
+    } else if (document.activeElement === last || !modalRef.current.contains(document.activeElement)) {
+      e.preventDefault();
+      first.focus();
+    }
+  };
+
   return (
     <div className="kn-shell">
+      <a href="#main-workspace" className="kn-skip-link">
+        Skip to main content
+      </a>
+
       {/* Slim Left Rail (Desktop) */}
-      <aside className="kn-rail" aria-label="Workspace navigation">
+      <aside
+        className="kn-rail"
+        aria-label="Workspace navigation"
+        inert={infoModal !== null ? true : undefined}
+      >
         <div className="kn-rail-head">
-          <a href="#main-workspace" className="kn-brand">
-            BriefReady
-          </a>
+          <span className="kn-brand">BriefReady</span>
           <button
             type="button"
             className="btn-secondary btn-sm"
-            style={{ height: '26px', padding: '0 8px' }}
+            style={{ padding: '4px 9px' }}
             onClick={handleNewBrief}
             title="Start a new brief"
           >
@@ -233,7 +316,7 @@ export function AppShell() {
           </button>
         </div>
 
-        <nav className="kn-rail-nav" aria-label="Primary tabs">
+        <nav className="kn-rail-nav" aria-label="Primary workspace navigation">
           {NAV_TABS.map((tab) => {
             const isSelected = activeTab === tab.id;
             const count = countForTab(tab.id);
@@ -244,14 +327,19 @@ export function AppShell() {
                 type="button"
                 aria-current={isSelected ? 'page' : undefined}
                 className={`kn-nav-btn${isSelected ? ' is-active' : ''}`}
-                onClick={() => setActiveTab(tab.id)}
+                onClick={() => handleSwitchTab(tab.id)}
               >
                 <span className="kn-nav-label">
                   {iconForTab(tab.id)}
                   <span>{tab.label}</span>
                 </span>
                 <span className={`kn-nav-count${hasConflictAlert ? ' is-alert' : ''}`}>
-                  {count}
+                  {hasConflictAlert ? `! ${count}` : count}
+                  {hasConflictAlert && (
+                    <span className="sr-only">
+                      , {openConflictCount} open conflict(s)
+                    </span>
+                  )}
                 </span>
               </button>
             );
@@ -278,9 +366,11 @@ export function AppShell() {
         </div>
       </aside>
 
-      {/* Main Content Area */}
-      <main id="main-workspace" className="kn-main">
-        {/* Mobile Header */}
+      {/* Right Column: Top-Level Header (mobile) + Main + Top-Level Footer */}
+      <div
+        className="kn-content-wrap"
+        inert={infoModal !== null ? true : undefined}
+      >
         <header className="kn-mobile-header">
           <span className="kn-brand">BriefReady</span>
           <div className="kn-row-wrap">
@@ -290,7 +380,6 @@ export function AppShell() {
             <button
               type="button"
               className="btn-secondary btn-sm"
-              style={{ height: '26px', padding: '0 8px' }}
               onClick={handleNewBrief}
             >
               New
@@ -298,155 +387,167 @@ export function AppShell() {
           </div>
         </header>
 
-        <div className="kn-canvas">
-          {/* Top Scope Status Banner */}
-          <section className="linear-card kn-card-pad" aria-label="Scope verification summary">
-            <div className="kn-row-between" style={{ alignItems: 'center' }}>
-              <div style={{ flex: '1 1 320px', maxWidth: '560px' }}>
-                <div className="kn-eyebrow">Scope Review</div>
-                <p
-                  style={{
-                    fontSize: '0.98rem',
-                    fontWeight: 500,
-                    color: '#ffffff',
-                    marginTop: '4px',
-                    lineHeight: 1.5,
-                  }}
+        <main id="main-workspace" ref={mainRef} tabIndex={-1} className="kn-main">
+          <div className="kn-canvas">
+            {/* Top Scope Status Banner */}
+            <section className="linear-card kn-card-pad" aria-label="Scope verification summary">
+              <div className="kn-row-between" style={{ alignItems: 'center' }}>
+                <div style={{ flex: '1 1 320px', maxWidth: '560px' }}>
+                  <h1 className="kn-eyebrow">Scope Review</h1>
+                  <p
+                    style={{
+                      fontSize: '0.98rem',
+                      fontWeight: 500,
+                      color: '#ffffff',
+                      marginTop: '4px',
+                      lineHeight: 1.5,
+                    }}
+                  >
+                    {gateHeadline}
+                  </p>
+                </div>
+                <div className="kn-row-wrap">
+                  <button
+                    type="button"
+                    className="btn-secondary btn-sm"
+                    disabled={!hasActiveWorkspace}
+                    onClick={() =>
+                      handleCopyText('Client Questions', formatQuestionsForCopy(analysis))
+                    }
+                  >
+                    <CopyIcon />
+                    <span>Copy Questions</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-primary btn-sm"
+                    disabled={!hasActiveWorkspace}
+                    onClick={() =>
+                      handleCopyText('Project Brief', formatBriefForCopy(analysis))
+                    }
+                  >
+                    <CopyIcon />
+                    <span>Copy Brief</span>
+                  </button>
+                </div>
+              </div>
+            </section>
+
+            {/* 4-Tile Mono Summary Strip */}
+            <section className="kn-stats-grid" aria-label="Scope counts">
+              <div className="kn-stat-tile">
+                <div className="kn-stat-val" style={{ color: 'var(--emerald-fg)' }}>
+                  {confirmedCount}
+                </div>
+                <div className="kn-stat-label">Confirmed by quote</div>
+              </div>
+              <div className="kn-stat-tile">
+                <div className="kn-stat-val" style={{ color: 'var(--amber-fg)' }}>
+                  {unclearCount}
+                </div>
+                <div className="kn-stat-label">Unclear wording</div>
+              </div>
+              <div className="kn-stat-tile">
+                <div className="kn-stat-val" style={{ color: 'var(--neutral-fg)' }}>
+                  {missingCount}
+                </div>
+                <div className="kn-stat-label">Missing decisions</div>
+              </div>
+              <div className="kn-stat-tile">
+                <div
+                  className="kn-stat-val"
+                  style={{ color: openConflictCount > 0 ? 'var(--rose-fg)' : '#ffffff' }}
                 >
-                  {gateHeadline}
-                </p>
+                  {openConflictCount > 0 ? openConflictCount : `${settledCardCount}/6`}
+                </div>
+                <div className="kn-stat-label">
+                  {openConflictCount > 0 ? 'Open conflicts' : 'Areas settled'}
+                </div>
               </div>
-              <div className="kn-row-wrap">
-                <button
-                  type="button"
-                  className="btn-secondary btn-sm"
-                  disabled={!hasActiveWorkspace}
-                  onClick={() =>
-                    handleCopyText('Client Questions', formatQuestionsForCopy(analysis))
-                  }
-                >
-                  <CopyIcon />
-                  <span>Copy Questions</span>
-                </button>
-                <button
-                  type="button"
-                  className="btn-primary btn-sm"
-                  disabled={!hasActiveWorkspace}
-                  onClick={() =>
-                    handleCopyText('Project Brief', formatBriefForCopy(analysis))
-                  }
-                >
-                  <CopyIcon />
-                  <span>Copy Brief</span>
-                </button>
-              </div>
-            </div>
-          </section>
+            </section>
 
-          {/* 4-Tile Mono Summary Strip */}
-          <section className="kn-stats-grid" aria-label="Scope counts">
-            <div className="kn-stat-tile">
-              <div className="kn-stat-val" style={{ color: 'var(--emerald-fg)' }}>
-                {confirmedCount}
-              </div>
-              <div className="kn-stat-label">Confirmed by quote</div>
-            </div>
-            <div className="kn-stat-tile">
-              <div className="kn-stat-val" style={{ color: 'var(--amber-fg)' }}>
-                {unclearCount}
-              </div>
-              <div className="kn-stat-label">Unclear wording</div>
-            </div>
-            <div className="kn-stat-tile">
-              <div className="kn-stat-val" style={{ color: 'var(--neutral-fg)' }}>
-                {missingCount}
-              </div>
-              <div className="kn-stat-label">Missing decisions</div>
-            </div>
-            <div className="kn-stat-tile">
-              <div
-                className="kn-stat-val"
-                style={{ color: openConflictCount > 0 ? 'var(--rose-fg)' : '#ffffff' }}
-              >
-                {openConflictCount > 0 ? openConflictCount : `${settledCardCount}/6`}
-              </div>
-              <div className="kn-stat-label">
-                {openConflictCount > 0 ? 'Open conflicts' : 'Areas settled'}
-              </div>
-            </div>
-          </section>
+            {/* Active Workspace View */}
+            {activeTab === 'review' && (
+              <RequestReviewTab
+                rawText={rawText}
+                hasInput={hasActiveWorkspace}
+                analysis={analysis}
+                onChangeRawText={handleChangeRawText}
+                onSelectSample={handleSelectSample}
+                onPickAmbiguousMatch={(itemId, matchIndex) => {
+                  updateAnalysis((prev) =>
+                    resolveAmbiguousMatch(prev, itemId, matchIndex),
+                  );
+                  setLiveAnnouncement('Selected duplicate phrase occurrence.');
+                }}
+                onSwitchTab={(tab) => handleSwitchTab(tab, true)}
+              />
+            )}
 
-          {/* Active Workspace View */}
-          {activeTab === 'review' && (
-            <RequestReviewTab
-              rawText={rawText}
-              hasInput={hasActiveWorkspace}
-              analysis={analysis}
-              onChangeRawText={handleChangeRawText}
-              onSelectSample={handleSelectSample}
-              onPickAmbiguousMatch={(itemId, matchIndex) =>
-                setAnalysis((prev) => resolveAmbiguousMatch(prev, itemId, matchIndex))
-              }
-              onSwitchTab={setActiveTab}
-            />
-          )}
+            {activeTab === 'brief' && (
+              <BriefCardsTab
+                hasInput={hasActiveWorkspace}
+                analysis={analysis}
+                onUpdateItem={(itemId: string, patch: ItemPatch) => {
+                  updateAnalysis((prev) => updateBriefItem(prev, itemId, patch));
+                  setLiveAnnouncement('Updated brief item.');
+                }}
+                onSetBuilderGuess={(cardId: CardId, guessText: string) =>
+                  updateAnalysis((prev) => setCardBuilderGuess(prev, cardId, guessText))
+                }
+                onCopyText={handleCopyText}
+                onSwitchTab={(tab) => handleSwitchTab(tab, true)}
+              />
+            )}
 
-          {activeTab === 'brief' && (
-            <BriefCardsTab
-              hasInput={hasActiveWorkspace}
-              analysis={analysis}
-              onUpdateItem={(itemId: string, patch: ItemPatch) =>
-                setAnalysis((prev) => updateBriefItem(prev, itemId, patch))
-              }
-              onSetBuilderGuess={(cardId: CardId, guessText: string) =>
-                setAnalysis((prev) => setCardBuilderGuess(prev, cardId, guessText))
-              }
-              onCopyText={handleCopyText}
-              onSwitchTab={setActiveTab}
-            />
-          )}
+            {activeTab === 'checklist' && (
+              <ChecklistTab
+                hasInput={hasActiveWorkspace}
+                analysis={analysis}
+                onToggleItem={(id) =>
+                  updateAnalysis((prev) => toggleChecklistItem(prev, id))
+                }
+                onEditItem={(id, text) => {
+                  updateAnalysis((prev) => editChecklistItem(prev, id, text));
+                  setLiveAnnouncement('Updated deliverable task.');
+                }}
+                onAddItem={(cardId, text) => {
+                  updateAnalysis((prev) => addChecklistItem(prev, cardId, text));
+                  setLiveAnnouncement('Added custom deliverable task.');
+                }}
+                onRemoveItem={(id) => {
+                  updateAnalysis((prev) => removeChecklistItem(prev, id));
+                  setLiveAnnouncement('Removed deliverable task.');
+                }}
+                onCopyText={handleCopyText}
+                onSwitchTab={(tab) => handleSwitchTab(tab, true)}
+              />
+            )}
 
-          {activeTab === 'checklist' && (
-            <ChecklistTab
-              hasInput={hasActiveWorkspace}
-              analysis={analysis}
-              onToggleItem={(id) =>
-                setAnalysis((prev) => toggleChecklistItem(prev, id))
-              }
-              onEditItem={(id, text) =>
-                setAnalysis((prev) => editChecklistItem(prev, id, text))
-              }
-              onAddItem={(cardId, text) =>
-                setAnalysis((prev) => addChecklistItem(prev, cardId, text))
-              }
-              onRemoveItem={(id) =>
-                setAnalysis((prev) => removeChecklistItem(prev, id))
-              }
-              onCopyText={handleCopyText}
-              onSwitchTab={setActiveTab}
-            />
-          )}
+            {activeTab === 'replies' && (
+              <RepliesTab
+                hasInput={hasActiveWorkspace}
+                analysis={analysis}
+                onApplyReply={(replyText, targetItemId) =>
+                  updateAnalysis((prev) =>
+                    applyClientReply(prev, replyText, { targetItemId }),
+                  )
+                }
+                onResolveConflict={(conflictId, action) => {
+                  updateAnalysis((prev) =>
+                    resolveScopeConflict(prev, conflictId, action),
+                  );
+                  setLiveAnnouncement(`Conflict updated: ${action.replace('_', ' ')}.`);
+                }}
+                onCopyText={handleCopyText}
+                onSwitchTab={(tab) => handleSwitchTab(tab, true)}
+              />
+            )}
+          </div>
+        </main>
 
-          {activeTab === 'replies' && (
-            <RepliesTab
-              hasInput={hasActiveWorkspace}
-              analysis={analysis}
-              onApplyReply={(replyText, targetItemId) =>
-                setAnalysis((prev) =>
-                  applyClientReply(prev, replyText, { targetItemId }),
-                )
-              }
-              onResolveConflict={(conflictId, action) =>
-                setAnalysis((prev) =>
-                  resolveScopeConflict(prev, conflictId, action),
-                )
-              }
-              onCopyText={handleCopyText}
-              onSwitchTab={setActiveTab}
-            />
-          )}
-
-          {/* Footer Strip */}
+        {/* Top-Level Footer Landmark */}
+        <div className="kn-footer-wrap">
           <footer className="kn-footer-strip">
             <span className="font-mono">
               BriefReady · Quote-checked scope review
@@ -471,36 +572,58 @@ export function AppShell() {
             </div>
           </footer>
         </div>
-      </main>
+      </div>
 
       {/* Mobile Bottom Tab Bar */}
-      <nav className="kn-mobile-tabs" aria-label="Mobile navigation">
+      <nav
+        className="kn-mobile-tabs"
+        aria-label="Mobile workspace navigation"
+        inert={infoModal !== null ? true : undefined}
+      >
         {NAV_TABS.map((tab) => {
           const isSelected = activeTab === tab.id;
+          const count = countForTab(tab.id);
+          const hasConflictAlert = tab.id === 'replies' && openConflictCount > 0;
           return (
             <button
               key={tab.id}
               type="button"
+              aria-current={isSelected ? 'page' : undefined}
               className={`kn-mobile-tab-btn${isSelected ? ' is-active' : ''}`}
-              onClick={() => setActiveTab(tab.id)}
+              onClick={() => handleSwitchTab(tab.id)}
             >
               {iconForTab(tab.id)}
-              <span>{tab.shortLabel}</span>
+              <span>
+                {tab.shortLabel} ({count})
+                {hasConflictAlert && (
+                  <span className="sr-only">
+                    , {openConflictCount} open conflict(s)
+                  </span>
+                )}
+              </span>
             </button>
           );
         })}
       </nav>
 
+      {/* Persistent Live Status Announcer */}
+      <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+        {liveAnnouncement}
+      </div>
+
       {/* Toast Notification */}
       {toast && (
-        <div className="kn-toast" role="status" aria-live="polite">
-          <span>{toast}</span>
+        <div className="kn-toast" aria-hidden={infoModal !== null ? true : undefined}>
+          <span>{toast.text}</span>
           <button
             type="button"
             className="kn-link-btn"
-            style={{ color: '#a7f3d0' }}
+            style={{ color: '#a7f3d0', minWidth: '32px', minHeight: '32px' }}
             aria-label="Dismiss notification"
-            onClick={() => setToast(null)}
+            onClick={() => {
+              setToast(null);
+              mainRef.current?.focus();
+            }}
           >
             ✕
           </button>
@@ -513,7 +636,7 @@ export function AppShell() {
           className="kn-modal-backdrop"
           role="dialog"
           aria-modal="true"
-          aria-label={infoModal === 'privacy' ? 'Privacy guarantee' : 'How BriefReady works'}
+          aria-labelledby="kn-modal-title"
           onClick={(e) => {
             if (e.target === e.currentTarget) {
               setInfoModal(null);
@@ -521,28 +644,19 @@ export function AppShell() {
           }}
         >
           <div
+            ref={modalRef}
             className="kn-modal kn-stack-sm"
-            onKeyDown={(e) => {
-              if (e.key !== 'Tab') {
-                return;
-              }
-              if (e.shiftKey && document.activeElement === modalCloseBtnRef.current) {
-                e.preventDefault();
-                modalDoneBtnRef.current?.focus();
-              } else if (!e.shiftKey && document.activeElement === modalDoneBtnRef.current) {
-                e.preventDefault();
-                modalCloseBtnRef.current?.focus();
-              }
-            }}
+            onKeyDown={handleModalKeyDown}
           >
             <div className="kn-row-between">
-              <h2 className="kn-title-sm">
+              <h2 id="kn-modal-title" className="kn-title-sm">
                 {infoModal === 'privacy' ? 'Privacy Guarantee' : 'How BriefReady Works'}
               </h2>
               <button
                 ref={modalCloseBtnRef}
                 type="button"
                 className="kn-link-btn"
+                style={{ minWidth: '32px', minHeight: '32px' }}
                 aria-label="Close modal"
                 onClick={() => setInfoModal(null)}
               >
@@ -560,7 +674,6 @@ export function AppShell() {
             )}
             <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '6px' }}>
               <button
-                ref={modalDoneBtnRef}
                 type="button"
                 className="btn-secondary btn-sm"
                 onClick={() => setInfoModal(null)}

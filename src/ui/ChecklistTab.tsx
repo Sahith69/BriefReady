@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   CARD_ORDER,
   CARD_TITLES,
@@ -34,28 +34,73 @@ export function ChecklistTab({
 }: ChecklistTabProps) {
   const [viewMode, setViewMode] = useState<'list' | 'export'>('list');
   const [newTaskText, setNewTaskText] = useState('');
+  const [newTaskError, setNewTaskError] = useState<string | null>(null);
   const [newTaskCard, setNewTaskCard] = useState<CardId>('features');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draftText, setDraftText] = useState('');
+  const [editError, setEditError] = useState<string | null>(null);
+
+  const editInputRef = useRef<HTMLInputElement | null>(null);
+  const newTaskInputRef = useRef<HTMLInputElement | null>(null);
+  const deliverablesHeadingRef = useRef<HTMLHeadingElement | null>(null);
+  const editBtnRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
+  const restoreEditFocusIdRef = useRef<string | null>(null);
 
   const checklistCopy = formatChecklistForCopy(analysis);
   const completedCount = analysis.checklist.filter((c) => c.checked).length;
 
+  useEffect(() => {
+    if (editingId) {
+      editInputRef.current?.focus();
+    } else if (restoreEditFocusIdRef.current) {
+      const targetId = restoreEditFocusIdRef.current;
+      restoreEditFocusIdRef.current = null;
+      const direct = editBtnRefs.current.get(targetId);
+      if (direct) {
+        direct.focus();
+      } else {
+        const editedRow = analysis.checklist.find(
+          (c) => c.editedFromItemId === targetId,
+        );
+        if (editedRow && editBtnRefs.current.get(editedRow.id)) {
+          editBtnRefs.current.get(editedRow.id)?.focus();
+        } else {
+          deliverablesHeadingRef.current?.focus();
+        }
+      }
+    }
+  }, [editingId, analysis.checklist]);
+
   const handleAdd = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newTaskText.trim()) {
+      setNewTaskError('Enter a task description before adding.');
+      newTaskInputRef.current?.focus();
       return;
     }
     onAddItem(newTaskCard, newTaskText);
     setNewTaskText('');
+    setNewTaskError(null);
   };
 
   const commitEdit = (id: string) => {
     if (!draftText.trim()) {
+      setEditError('Task description cannot be empty.');
+      editInputRef.current?.focus();
       return;
     }
+    restoreEditFocusIdRef.current = id;
     onEditItem(id, draftText);
     setEditingId(null);
+    setEditError(null);
+  };
+
+  const cancelEdit = () => {
+    if (editingId) {
+      restoreEditFocusIdRef.current = editingId;
+    }
+    setEditingId(null);
+    setEditError(null);
   };
 
   return (
@@ -63,7 +108,7 @@ export function ChecklistTab({
       <div className="linear-card kn-card-pad">
         <div className="kn-row-between">
           <div>
-            <div className="kn-eyebrow">Deliverables Checklist</div>
+            <h2 className="kn-eyebrow">Deliverables Checklist</h2>
             <p className="kn-muted" style={{ marginTop: '4px' }}>
               {hasInput
                 ? `${completedCount} of ${analysis.checklist.length} completed · Open items stay marked To be confirmed.`
@@ -74,6 +119,7 @@ export function ChecklistTab({
             <div className="kn-seg-bar" role="group" aria-label="Checklist view mode">
               <button
                 type="button"
+                aria-pressed={viewMode === 'list'}
                 className={`kn-seg-btn${viewMode === 'list' ? ' is-active' : ''}`}
                 disabled={!hasInput}
                 onClick={() => setViewMode('list')}
@@ -82,6 +128,7 @@ export function ChecklistTab({
               </button>
               <button
                 type="button"
+                aria-pressed={viewMode === 'export'}
                 className={`kn-seg-btn${viewMode === 'export' ? ' is-active' : ''}`}
                 disabled={!hasInput}
                 onClick={() => setViewMode('export')}
@@ -113,7 +160,7 @@ export function ChecklistTab({
 
       {!hasInput ? (
         <div className="linear-card kn-card-pad kn-stack-sm">
-          <span className="kn-eyebrow">Deliverables (0)</span>
+          <h2 className="kn-eyebrow">Deliverables (0)</h2>
           <p className="kn-muted">
             Paste a client request on Review &amp; Quotes first to generate confirmed deliverables and open items.
           </p>
@@ -130,7 +177,7 @@ export function ChecklistTab({
       ) : viewMode === 'export' ? (
         <div className="linear-card kn-card-pad kn-stack-sm">
           <div className="kn-row-between">
-            <span className="kn-eyebrow">Formatted Checklist Export</span>
+            <h2 className="kn-eyebrow">Formatted Checklist Export</h2>
             <button
               type="button"
               className="btn-secondary btn-sm"
@@ -140,123 +187,173 @@ export function ChecklistTab({
               <span>Download</span>
             </button>
           </div>
-          <pre className="kn-pre-export" tabIndex={0}>
+          <pre
+            className="kn-pre-export"
+            tabIndex={0}
+            role="region"
+            aria-label="Formatted checklist export"
+          >
             {checklistCopy}
           </pre>
         </div>
       ) : (
         <div className="kn-split-grid">
           <div className="linear-card kn-card-pad kn-stack-sm">
-            <span className="kn-eyebrow">Deliverables ({analysis.checklist.length})</span>
+            <h2
+              ref={deliverablesHeadingRef}
+              tabIndex={-1}
+              className="kn-eyebrow"
+            >
+              Deliverables ({analysis.checklist.length})
+            </h2>
 
-            {analysis.checklist.map((row) => (
-              <div key={row.id} className="kn-well">
-                <div className="kn-row-between" style={{ marginBottom: '8px' }}>
-                  <span className="kn-row-wrap">
-                    <span className="tag-neutral">{CARD_TITLES[row.cardId]}</span>
-                    <StatusBadge visual={getChecklistVisual(row)} />
-                  </span>
-                  <span className="kn-row-wrap">
-                    <button
-                      type="button"
-                      className="btn-secondary btn-sm"
-                      onClick={() => {
-                        setEditingId(row.id);
-                        setDraftText(row.text);
-                      }}
-                    >
-                      Edit
-                    </button>
-                    {row.provenance === 'builder' && (
+            {analysis.checklist.map((row) => {
+              const editErrId = `chk-edit-err-${row.id}`;
+              return (
+                <div key={row.id} className="kn-well">
+                  <div className="kn-row-between" style={{ marginBottom: '8px' }}>
+                    <span className="kn-row-wrap">
+                      <span className="tag-neutral">{CARD_TITLES[row.cardId]}</span>
+                      <StatusBadge visual={getChecklistVisual(row)} />
+                    </span>
+                    <span className="kn-row-wrap">
                       <button
-                        type="button"
-                        className="btn-secondary btn-sm btn-danger-quiet"
-                        onClick={() => onRemoveItem(row.id)}
-                      >
-                        Remove
-                      </button>
-                    )}
-                  </span>
-                </div>
-
-                {editingId === row.id ? (
-                  <div className="kn-inline-editor">
-                    <input
-                      aria-label="Edit task description"
-                      type="text"
-                      className="kn-input"
-                      value={draftText}
-                      onChange={(e) => setDraftText(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          e.preventDefault();
-                          commitEdit(row.id);
-                        } else if (e.key === 'Escape') {
-                          setEditingId(null);
-                        }
-                      }}
-                    />
-                    <div className="kn-row-wrap">
-                      <button
-                        type="button"
-                        className="btn-primary btn-sm"
-                        onClick={() => commitEdit(row.id)}
-                      >
-                        Save
-                      </button>
-                      <button
+                        ref={(el) => {
+                          if (el) {
+                            editBtnRefs.current.set(row.id, el);
+                          } else {
+                            editBtnRefs.current.delete(row.id);
+                          }
+                        }}
                         type="button"
                         className="btn-secondary btn-sm"
-                        onClick={() => setEditingId(null)}
+                        aria-label={`Edit: ${row.text}`}
+                        onClick={() => {
+                          setEditingId(row.id);
+                          setDraftText(row.text);
+                          setEditError(null);
+                        }}
                       >
-                        Cancel
+                        Edit
                       </button>
-                    </div>
+                      {row.provenance === 'builder' && (
+                        <button
+                          type="button"
+                          className="btn-secondary btn-sm btn-danger-quiet"
+                          aria-label={`Remove: ${row.text}`}
+                          onClick={() => {
+                            onRemoveItem(row.id);
+                            queueMicrotask(() =>
+                              deliverablesHeadingRef.current?.focus(),
+                            );
+                          }}
+                        >
+                          Remove
+                        </button>
+                      )}
+                    </span>
                   </div>
-                ) : (
-                  <label
-                    style={{
-                      display: 'flex',
-                      alignItems: 'flex-start',
-                      gap: '10px',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={row.checked}
-                      onChange={() => onToggleItem(row.id)}
-                      style={{
-                        marginTop: '4px',
-                        width: '16px',
-                        height: '16px',
-                        flexShrink: 0,
-                        accentColor: '#5e6ad2',
-                      }}
-                    />
-                    <span
-                      style={{
-                        flex: 1,
-                        minWidth: 0,
-                        fontSize: '0.88rem',
-                        color: row.checked ? 'var(--text-faint)' : '#f7f9fa',
-                        textDecoration: row.checked ? 'line-through' : 'none',
+
+                  {editingId === row.id ? (
+                    <div
+                      className="kn-inline-editor"
+                      onKeyDown={(e) => {
+                        if (e.key === 'Escape') {
+                          e.stopPropagation();
+                          cancelEdit();
+                        }
                       }}
                     >
-                      {row.text}
-                    </span>
-                  </label>
-                )}
+                      <label htmlFor={`chk-edit-input-${row.id}`} className="kn-caption">
+                        Task description
+                      </label>
+                      <input
+                        ref={editInputRef}
+                        id={`chk-edit-input-${row.id}`}
+                        type="text"
+                        className="kn-input"
+                        value={draftText}
+                        aria-invalid={editError ? true : undefined}
+                        aria-describedby={editError ? editErrId : undefined}
+                        onChange={(e) => {
+                          setDraftText(e.target.value);
+                          setEditError(null);
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            commitEdit(row.id);
+                          }
+                        }}
+                      />
+                      {editError && (
+                        <p id={editErrId} role="alert" className="kn-field-error">
+                          {editError}
+                        </p>
+                      )}
+                      <div className="kn-row-wrap">
+                        <button
+                          type="button"
+                          className="btn-primary btn-sm"
+                          onClick={() => commitEdit(row.id)}
+                        >
+                          Save
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-secondary btn-sm"
+                          onClick={cancelEdit}
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <label
+                      style={{
+                        display: 'flex',
+                        alignItems: 'flex-start',
+                        gap: '10px',
+                        minHeight: '24px',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={row.checked}
+                        onChange={() => onToggleItem(row.id)}
+                        style={{
+                          marginTop: '3px',
+                          width: '18px',
+                          height: '18px',
+                          flexShrink: 0,
+                          accentColor: '#5e6ad2',
+                        }}
+                      />
+                      <span
+                        style={{
+                          flex: 1,
+                          minWidth: 0,
+                          fontSize: '0.88rem',
+                          color: row.checked ? 'var(--text-faint)' : '#f7f9fa',
+                          textDecoration: row.checked ? 'line-through' : 'none',
+                        }}
+                      >
+                        {row.text}
+                      </span>
+                    </label>
+                  )}
 
-                {row.quote && (
-                  <div className="kn-quote-cite">"{row.quote}"</div>
-                )}
-              </div>
-            ))}
+                  {row.quote && (
+                    <div className="kn-quote-cite">"{row.quote}"</div>
+                  )}
+                </div>
+              );
+            })}
           </div>
 
           <form className="linear-card kn-card-pad kn-stack-sm" onSubmit={handleAdd}>
-            <span className="kn-eyebrow">Add Custom Task</span>
+            <h2 className="kn-eyebrow">Add Custom Task</h2>
             <p className="kn-caption">
               Custom tasks stay labeled as your notes until confirmed by the client.
             </p>
@@ -282,13 +379,24 @@ export function ChecklistTab({
                 Task Description
               </label>
               <input
+                ref={newTaskInputRef}
                 id="kn-add-task"
                 type="text"
                 className="kn-input"
                 value={newTaskText}
-                onChange={(e) => setNewTaskText(e.target.value)}
+                aria-invalid={newTaskError ? true : undefined}
+                aria-describedby={newTaskError ? 'kn-add-task-err' : undefined}
+                onChange={(e) => {
+                  setNewTaskText(e.target.value);
+                  setNewTaskError(null);
+                }}
                 placeholder="e.g., Verify responsive layout on mobile Safari"
               />
+              {newTaskError && (
+                <p id="kn-add-task-err" role="alert" className="kn-field-error">
+                  {newTaskError}
+                </p>
+              )}
             </div>
             <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
               <button type="submit" className="btn-primary btn-sm">

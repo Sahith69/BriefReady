@@ -1,8 +1,35 @@
-/* Knock-inspired Linear Obsidian Workspace Layout */
+/* Skip to main content link (visible on keyboard focus) */
+.kn-skip-link {
+  position: fixed;
+  top: -100px;
+  left: 12px;
+  z-index: 120;
+  background: var(--accent-btn-top);
+  color: #ffffff;
+  padding: 10px 14px;
+  border-radius: 6px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-decoration: none;
+  border: 2px solid #ffffff;
+}
+
+.kn-skip-link:focus {
+  top: 12px;
+}
+
+/* Workspace Layout */
 .kn-shell {
   min-height: 100svh;
   background-color: var(--bg-shell);
   color: var(--text);
+  display: flex;
+  flex-direction: column;
+}
+
+.kn-content-wrap {
+  flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
 }
@@ -22,11 +49,13 @@
   .kn-rail {
     display: flex;
     flex-direction: column;
-    width: 224px;
+    width: 244px;
     flex-shrink: 0;
     border-right: 1px solid var(--border);
     background-color: var(--bg-shell);
-    height: 100svh;
+    max-height: 100svh;
+    min-height: 100svh;
+    overflow-y: auto;
     position: sticky;
     top: 0;
     z-index: 20;
@@ -34,13 +63,14 @@
 }
 
 .kn-rail-head {
-  height: 56px;
-  padding: 0 16px;
+  min-height: 56px;
+  padding: 10px 16px;
   border-bottom: 1px solid var(--border);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  flex-wrap: wrap;
 }
 
 .kn-brand {
@@ -65,8 +95,8 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 0 12px;
-  height: 40px;
+  padding: 8px 12px;
+  min-height: 40px;
   border-radius: 6px;
   border: none;
   background: transparent;
@@ -102,6 +132,7 @@
   border-radius: 4px;
   background: rgba(255, 255, 255, 0.08);
   color: #ffffff;
+  white-space: nowrap;
   flex-shrink: 0;
 }
 
@@ -123,12 +154,14 @@
 
 /* Mobile Header & Bottom Tab Bar */
 .kn-mobile-header {
-  height: 48px;
+  min-height: 48px;
   border-bottom: 1px solid var(--border);
-  padding: 0 16px;
+  padding: 8px 16px;
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
   position: sticky;
   top: 0;
   background: rgba(8, 9, 10, 0.92);
@@ -153,10 +186,12 @@
   border: none;
   background: transparent;
   color: var(--text-faint);
+  min-height: 44px;
   padding: 8px 4px;
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
   gap: 2px;
   font-size: 0.6875rem;
   font-weight: 500;
@@ -177,18 +212,20 @@
 .kn-main {
   flex: 1;
   min-width: 0;
-  padding-bottom: 76px;
-  overflow-y: auto;
 }
 
-@media (min-width: 768px) {
-  .kn-main {
-    padding-bottom: 32px;
-  }
+.kn-main:focus {
+  outline: none;
+}
+
+.kn-main:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 
 .kn-canvas {
   max-width: 960px;
+  width: 100%;
   margin: 0 auto;
   padding: 16px;
   display: flex;
@@ -246,6 +283,7 @@
   border: none;
   padding: 14px 20px;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -269,10 +307,10 @@
 .btn-primary {
   background: linear-gradient(180deg, var(--accent-btn-top) 0%, var(--accent-btn-bot) 100%);
   color: var(--accent-text);
-  border: 1px solid rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.18);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4), 0 0 16px -2px var(--accent-glow), inset 0 1px 0 rgba(255, 255, 255, 0.22);
-  padding: 0 16px;
-  height: 38px;
+  padding: 7px 16px;
+  min-height: 38px;
   font-size: 0.875rem;
   font-weight: 500;
   border-radius: 7px;
@@ -294,7 +332,9 @@
 }
 
 .btn-primary:disabled {
-  opacity: 0.48;
+  background: rgba(94, 106, 210, 0.22);
+  color: var(--text-faint);
+  border-color: rgba(255, 255, 255, 0.14);
   cursor: not-allowed;
   box-shadow: none;
   transform: none;
@@ -303,10 +343,10 @@
 .btn-secondary {
   background-color: rgba(255, 255, 255, 0.03);
   color: var(--text);
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-control);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
-  padding: 0 14px;
-  height: 38px;
+  padding: 7px 14px;
+  min-height: 38px;
   font-size: 0.875rem;
   font-weight: 400;
   border-radius: 7px;
@@ -314,23 +354,32 @@
   align-items: center;
   justify-content: center;
   gap: 7px;
+  text-align: left;
   transition: all 0.16s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .btn-secondary:hover:not(:disabled) {
   background-color: var(--bg-hover);
-  border-color: rgba(255, 255, 255, 0.2);
+  border-color: rgba(255, 255, 255, 0.5);
   color: #ffffff;
 }
 
 .btn-secondary:disabled {
-  opacity: 0.48;
+  background-color: rgba(255, 255, 255, 0.02);
+  color: var(--text-faint);
+  border-color: rgba(255, 255, 255, 0.14);
   cursor: not-allowed;
 }
 
+.btn-secondary[aria-pressed='true'] {
+  background-color: rgba(94, 106, 210, 0.22);
+  border-color: var(--indigo-fg);
+  font-weight: 500;
+}
+
 .btn-sm {
-  height: 30px;
-  padding: 0 10px;
+  min-height: 32px;
+  padding: 5px 10px;
   font-size: 0.78rem;
   border-radius: 6px;
 }
@@ -341,7 +390,7 @@
   background: var(--rose-bg);
 }
 
-/* Status Badge Pills (Always icon + text label) */
+/* Status Badge Pills (Always icon + text label, wraps safely on mobile) */
 .badge-pill {
   display: inline-flex;
   align-items: center;
@@ -352,7 +401,9 @@
   border-radius: 9999px;
   letter-spacing: 0.01em;
   border: 1px solid transparent;
-  white-space: nowrap;
+  max-width: 100%;
+  white-space: normal;
+  word-break: break-word;
 }
 
 .badge-pill-verified {
@@ -407,16 +458,10 @@
 .kn-eyebrow {
   font-family: var(--mono);
   font-size: 0.75rem;
+  font-weight: 500;
   text-transform: uppercase;
   letter-spacing: 0.06em;
   color: var(--text-faint);
-}
-
-.kn-title-lg {
-  font-size: 1.15rem;
-  font-weight: 500;
-  color: #ffffff;
-  letter-spacing: -0.015em;
 }
 
 .kn-title-sm {
@@ -483,18 +528,6 @@
   }
 }
 
-.kn-cards-grid {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 14px;
-}
-
-@media (min-width: 720px) {
-  .kn-cards-grid {
-    grid-template-columns: repeat(2, 1fr);
-  }
-}
-
 .kn-stack {
   display: flex;
   flex-direction: column;
@@ -545,8 +578,9 @@
 .kn-textarea,
 .kn-select {
   width: 100%;
+  min-height: 36px;
   background: var(--bg-input);
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  border: 1px solid var(--border-control);
   border-radius: 6px;
   padding: 8px 11px;
   font-size: 0.875rem;
@@ -559,12 +593,30 @@
   color: #939aa6;
 }
 
-.kn-input:focus,
-.kn-textarea:focus,
-.kn-select:focus {
+.kn-input:disabled,
+.kn-textarea:disabled,
+.kn-select:disabled {
+  color: var(--text-faint);
+  border-color: rgba(255, 255, 255, 0.16);
+  cursor: not-allowed;
+}
+
+.kn-input:focus-visible,
+.kn-textarea:focus-visible,
+.kn-select:focus-visible {
   border-color: var(--accent);
-  box-shadow: 0 0 0 2px rgba(94, 106, 210, 0.3);
-  outline: none;
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.kn-input[aria-invalid='true'] {
+  border-color: var(--rose-fg);
+}
+
+.kn-field-error {
+  color: var(--rose-fg);
+  font-size: 0.78rem;
+  margin-top: 2px;
 }
 
 .kn-textarea {
@@ -600,26 +652,26 @@
 .kn-mark--confirmed {
   background: rgba(16, 185, 129, 0.18);
   color: #6ee7b7;
-  border-bottom: 1.5px solid #34d399;
+  border-bottom: 2px solid #34d399;
 }
 
 .kn-mark--excluded {
   background: rgba(244, 63, 94, 0.18);
   color: #fda4af;
-  border-bottom: 1.5px solid #fb7185;
+  border-bottom: 2px solid #fb7185;
   text-decoration: line-through;
 }
 
 .kn-mark--deferred {
   background: rgba(20, 184, 166, 0.18);
   color: #5eead4;
-  border-bottom: 1.5px solid #2dd4bf;
+  border-bottom: 2px dashed #2dd4bf;
 }
 
 .kn-mark--unclear {
   background: rgba(245, 158, 11, 0.2);
   color: #fcd34d;
-  border-bottom: 1.5px solid #fbbf24;
+  border-bottom: 2px dotted #fbbf24;
 }
 
 .kn-quote-cite {
@@ -634,10 +686,12 @@
   word-break: break-word;
 }
 
-/* Segmented Toggle Bar (Compose | Preview style from KnocksOutreachTab) */
+/* Segmented Toggle Bar */
 .kn-seg-bar {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
+  max-width: 100%;
   gap: 4px;
   background: rgba(255, 255, 255, 0.03);
   border: 1px solid var(--border);
@@ -649,6 +703,7 @@
   border: none;
   background: transparent;
   color: var(--text-faint);
+  min-height: 28px;
   padding: 4px 10px;
   border-radius: 4px;
   font-size: 0.78rem;
@@ -656,13 +711,25 @@
   transition: background-color 0.15s ease, color 0.15s ease;
 }
 
-.kn-seg-btn:hover {
+.kn-seg-btn:hover:not(:disabled) {
   color: #ffffff;
 }
 
 .kn-seg-btn.is-active {
   background: var(--accent-btn-top);
   color: #ffffff;
+}
+
+.kn-seg-btn:disabled {
+  background: transparent;
+  color: var(--text-faint);
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.kn-seg-btn.is-active:disabled {
+  background: rgba(94, 106, 210, 0.22);
+  color: var(--text-faint);
 }
 
 /* Preformatted Export Block */
@@ -717,18 +784,21 @@
 
 .kn-modal {
   background: #0f1013;
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.16);
   border-radius: 10px;
   max-width: 480px;
   width: 100%;
+  max-height: calc(100svh - 32px);
+  overflow-y: auto;
   padding: 24px;
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.75);
 }
 
 .kn-toast {
   position: fixed;
+  left: 16px;
   right: 16px;
-  bottom: 68px;
+  bottom: 72px;
   z-index: 40;
   max-width: 380px;
   padding: 11px 14px;
@@ -747,8 +817,22 @@
 
 @media (min-width: 768px) {
   .kn-toast {
+    left: auto;
     bottom: 24px;
     right: 24px;
+  }
+}
+
+.kn-footer-wrap {
+  width: 100%;
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 0 16px 84px;
+}
+
+@media (min-width: 768px) {
+  .kn-footer-wrap {
+    padding: 0 32px 32px;
   }
 }
 
@@ -769,9 +853,24 @@
   border: none;
   color: var(--text-muted);
   font-size: 0.8rem;
-  padding: 2px 4px;
+  min-width: 28px;
+  min-height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 8px;
+  border-radius: 4px;
 }
 
 .kn-link-btn:hover {
   color: #ffffff;
+}
+
+@media (forced-colors: active) {
+  :focus-visible,
+  .kn-input:focus-visible,
+  .kn-textarea:focus-visible,
+  .kn-select:focus-visible {
+    outline: 2px solid Highlight !important;
+  }
 }

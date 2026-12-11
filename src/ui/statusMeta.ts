@@ -52,6 +52,8 @@ export function getCardReadinessVisual(readiness: CardReadiness): StatusVisual {
       return { variant: 'warning', symbol: '!', label: 'Stated, not ready' };
     case 'Empty':
       return { variant: 'neutral', symbol: '○', label: 'Empty' };
+    default:
+      return { variant: 'neutral', symbol: '○', label: 'Empty' };
   }
 }
 
@@ -75,6 +77,8 @@ export function getSentenceVisual(status: SentenceStatus): StatusVisual {
       return { variant: 'neutral', symbol: '·', label: 'No requirement found' };
     case 'Unmapped: Review':
       return { variant: 'warning', symbol: '!', label: 'Unmapped: Review' };
+    default:
+      return { variant: 'neutral', symbol: '·', label: 'Unknown' };
   }
 }
 

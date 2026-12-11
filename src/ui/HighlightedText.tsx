@@ -1,5 +1,13 @@
 import type { BriefItem } from '../engine/index.ts';
 import { buildHighlightSlices } from './highlight.ts';
+import type { HighlightSlice } from './types.ts';
+
+const VARIANT_SR_LABEL: Record<Exclude<HighlightSlice['variant'], 'plain'>, string> = {
+  confirmed: 'Confirmed:',
+  excluded: 'Excluded:',
+  deferred: 'Deferred:',
+  unclear: 'Unclear wording:',
+};
 
 interface HighlightedTextProps {
   text: string;
@@ -29,6 +37,7 @@ export function HighlightedText({ text, items, messageId }: HighlightedTextProps
             className={`kn-mark kn-mark--${slice.variant}`}
             title={slice.label}
           >
+            <span className="sr-only">{VARIANT_SR_LABEL[slice.variant]} </span>
             {slice.text}
           </mark>
         ),
