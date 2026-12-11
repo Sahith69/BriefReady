@@ -240,6 +240,13 @@
   }
 }
 
+@media (min-width: 1120px) {
+  .kn-canvas,
+  .kn-footer-wrap {
+    max-width: 1080px;
+  }
+}
+
 @keyframes knFadeInUp {
   from {
     opacity: 0;
@@ -301,6 +308,134 @@
   padding: 18px 20px;
   border-top: 1px solid var(--border-subtle);
   background: rgba(8, 9, 10, 0.4);
+}
+
+/* Modular 2-Column Scope Box Grid (Brief & Cards) */
+.br-cards-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 16px;
+  align-items: stretch;
+}
+
+@media (min-width: 760px) {
+  .br-cards-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.br-scope-box {
+  background: #0a0c11;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 10px;
+  box-shadow: 0 6px 24px -4px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  transition: border-color 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.br-scope-box[data-readiness='Settled'] {
+  border-color: rgba(16, 185, 129, 0.34);
+}
+
+.br-scope-box[data-readiness='Stated, not ready'] {
+  border-color: rgba(245, 158, 11, 0.36);
+}
+
+.br-scope-box[data-readiness='Excluded'] {
+  border-color: rgba(244, 63, 94, 0.32);
+}
+
+.br-scope-box:hover {
+  border-color: rgba(255, 255, 255, 0.3);
+}
+
+.br-box-head {
+  width: 100%;
+  border: none;
+  padding: 16px;
+  background: rgba(255, 255, 255, 0.025);
+  color: var(--text);
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  transition: background-color 0.16s ease;
+}
+
+.br-box-head:hover {
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.br-box-top {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.br-box-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border: 1px solid var(--indigo-bd);
+  background: var(--indigo-bg);
+  color: var(--indigo-fg);
+}
+
+.br-scope-box[data-readiness='Settled'] .br-box-icon {
+  border-color: var(--emerald-bd);
+  background: var(--emerald-bg);
+  color: var(--emerald-fg);
+}
+
+.br-scope-box[data-readiness='Stated, not ready'] .br-box-icon {
+  border-color: var(--amber-bd);
+  background: var(--amber-bg);
+  color: var(--amber-fg);
+}
+
+.br-scope-box[data-readiness='Excluded'] .br-box-icon {
+  border-color: var(--rose-bd);
+  background: var(--rose-bg);
+  color: var(--rose-fg);
+}
+
+.br-box-meta {
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.br-box-title {
+  font-size: 1rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: #ffffff;
+}
+
+.br-box-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px 16px;
+  border-top: 1px solid rgba(255, 255, 255, 0.085);
+  background: rgba(6, 7, 10, 0.52);
+}
+
+.br-box-guess {
+  margin-top: auto;
+  border-style: dashed;
 }
 
 /* Buttons (Primary specular glow + Secondary quiet border) */

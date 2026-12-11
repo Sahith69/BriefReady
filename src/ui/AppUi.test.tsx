@@ -66,6 +66,9 @@ describe('BriefReady production UI rendering, persistence, and XSS safety', () =
         onSwitchTab={() => {}}
       />,
     );
+    expect(briefHtml).toContain('br-cards-grid');
+    expect(briefHtml).toContain('br-scope-box');
+    expect(briefHtml).toContain('Collapse all');
     expect(briefHtml).toContain('Confirmed · Included');
     expect(briefHtml).toContain('Confirmed · Excluded');
     expect(briefHtml).toContain('Builder guess, not confirmed');

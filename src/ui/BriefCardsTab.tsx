@@ -9,7 +9,7 @@ import type {
   ScopeTag,
 } from '../engine/index.ts';
 import { downloadTextFile } from './clipboardExport.ts';
-import { ChevronIcon, CopyIcon, DownloadIcon } from './Icons.tsx';
+import { ChevronIcon, CopyIcon, DownloadIcon, ScopeAreaIcon } from './Icons.tsx';
 import { StatusBadge } from './StatusBadge.tsx';
 import { getCardReadinessVisual, getItemVisual } from './statusMeta.ts';
 import type { KnockTabId } from './types.ts';
@@ -48,6 +48,16 @@ export function BriefCardsTab({
   const restoreFocusIdRef = useRef<string | null>(null);
 
   const briefText = formatBriefForCopy(analysis);
+  const allCollapsed = CARD_ORDER.every((id) => collapsed[id] ?? false);
+
+  const toggleAllCards = () => {
+    const nextState = !allCollapsed;
+    const next: Record<string, boolean> = {};
+    for (const id of CARD_ORDER) {
+      next[id] = nextState;
+    }
+    setCollapsed(next);
+  };
 
   useEffect(() => {
     if (editing?.itemId) {
@@ -109,6 +119,16 @@ export function BriefCardsTab({
             </p>
           </div>
           <div className="kn-row-wrap">
+            {viewMode === 'cards' && (
+              <button
+                type="button"
+                className="btn-secondary btn-sm"
+                disabled={!hasInput}
+                onClick={toggleAllCards}
+              >
+                {allCollapsed ? 'Expand all' : 'Collapse all'}
+              </button>
+            )}
             <div className="kn-seg-bar" role="group" aria-label="Brief view mode">
               <button
                 type="button"
@@ -199,7 +219,7 @@ export function BriefCardsTab({
           </pre>
         </div>
       ) : (
-        <div className="kn-stack">
+        <div className="br-cards-grid">
           {CARD_ORDER.map((cardId) => {
             const card = analysis.cards[cardId];
             const isCollapsed = collapsed[cardId] ?? false;
@@ -211,29 +231,43 @@ export function BriefCardsTab({
             ).length;
 
             return (
-              <section key={cardId} className="linear-card" style={{ overflow: 'hidden' }} aria-label={card.title}>
+              <section
+                key={cardId}
+                className="br-scope-box"
+                data-readiness={card.readiness}
+                aria-label={card.title}
+              >
                 <h3 style={{ margin: 0 }}>
                   <button
                     type="button"
-                    className="kn-collapse-head"
+                    className="br-box-head"
                     aria-expanded={!isCollapsed}
                     onClick={() =>
                       setCollapsed((prev) => ({ ...prev, [cardId]: !isCollapsed }))
                     }
                   >
-                    <span className="kn-row-wrap">
-                      <ChevronIcon expanded={!isCollapsed} />
-                      <span className="kn-title-sm">{card.title}</span>
-                      <StatusBadge visual={getCardReadinessVisual(card.readiness)} />
+                    <span className="br-box-top">
+                      <span className="kn-row-wrap">
+                        <span className="br-box-icon">
+                          <ScopeAreaIcon cardId={cardId} />
+                        </span>
+                        <StatusBadge visual={getCardReadinessVisual(card.readiness)} />
+                      </span>
+                      <span className="kn-caption" style={{ display: 'inline-flex', alignItems: 'center' }}>
+                        <ChevronIcon expanded={!isCollapsed} />
+                      </span>
                     </span>
-                    <span className="kn-caption font-mono">
-                      {confirmedInCard} confirmed · {openInCard} open
+                    <span className="br-box-meta">
+                      <span className="br-box-title">{card.title}</span>
+                      <span className="kn-caption font-mono">
+                        {confirmedInCard} confirmed · {openInCard} open
+                      </span>
                     </span>
                   </button>
                 </h3>
 
                 {!isCollapsed && (
-                  <div className="kn-collapse-body kn-stack-sm">
+                  <div className="br-box-body">
                     {card.blockerReasons.length > 0 && (
                       <div className="kn-caption">
                         Open dependencies: <span style={{ color: 'var(--amber-fg)' }}>{card.blockerReasons.join(' · ')}</span>
@@ -394,7 +428,7 @@ export function BriefCardsTab({
                       );
                     })}
 
-                    <div className="kn-well" style={{ borderStyle: 'dashed' }}>
+                    <div className="kn-well br-box-guess">
                       <label htmlFor={`guess-${cardId}`} className="kn-caption" style={{ display: 'block', marginBottom: '6px' }}>
                         Builder guess, not confirmed (kept separate from client quotes · adds a confirmation question)
                       </label>
