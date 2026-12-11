@@ -237,4 +237,66 @@ describe('Audit Bug Reproduction Suite (RED -> GREEN)', () => {
     analyzeBriefRequest(redosQuestion);
     expect(performance.now() - t0).toBeLessThan(250);
   });
+
+  it('flags past, invalid, and ambiguous slash dates such as "10/12/20" as Unclear instead of Confirmed', () => {
+    const exactBug = analyzeBriefRequest('hey need a project  by 10/12/20');
+    const bugDate = exactBug.items.find((i) => i.key === 'deadline_date');
+    expect(bugDate?.status).toBe('Unclear');
+    expect(bugDate?.reason).toContain('in the past');
+    expect(bugDate?.reason).toContain('ambiguous');
+    expect(exactBug.coverage[0].status).toBe('Unclear');
+    expect(exactBug.cards.deadline.readiness).toBe('Stated, not ready');
+    expect(exactBug.questions.some((q) => q.cardId === 'deadline' && q.prompt.includes('in the past'))).toBe(true);
+
+    // Ambiguous DD/MM vs MM/DD slash date even in the future must stay Unclear
+    const ambFuture = analyzeBriefRequest('Need a website by 10/12/2027.');
+    expect(ambFuture.items.find((i) => i.key === 'deadline_date')?.status).toBe('Unclear');
+    expect(ambFuture.items.find((i) => i.key === 'deadline_date')?.reason).toContain('ambiguous');
+
+    // Invalid calendar dates must never be Confirmed
+    for (const invalidInput of [
+      'Need a website by 31/02/2027.',
+      'Need a website by 2026-02-29.',
+      'Need a website by Feb 30.',
+      'Need a website by 2026-13-01.',
+      'Need a website by 32/12/2027.',
+    ]) {
+      const res = analyzeBriefRequest(invalidInput);
+      const item = res.items.find((i) => i.key === 'deadline_date');
+      expect(item?.status).toBe('Unclear');
+      expect(item?.reason).toContain('not a valid calendar date');
+    }
+
+    // Explicitly past dates (ISO, named month with year, or yesterday in 2-digit slash format) must stay Unclear
+    const dec11 = new Date(2026, 11, 11);
+    for (const pastInput of [
+      'Need a website by 2020-12-10.',
+      'Need a website by June 10, 2020.',
+      'Need a website by 10/12/26.',
+      'Need a website by 20/12/20.',
+    ]) {
+      const res = analyzeBriefRequest(pastInput, { referenceDate: dec11 });
+      const item = res.items.find((i) => i.key === 'deadline_date');
+      expect(item?.status).toBe('Unclear');
+      expect(item?.reason).toContain('in the past');
+    }
+
+    // Unambiguous valid future slash dates stay Confirmed
+    const futureDmy = analyzeBriefRequest('Need a website by 20/12/26.', { referenceDate: dec11 });
+    expect(futureDmy.items.find((i) => i.key === 'deadline_date')?.status).toBe('Confirmed');
+
+    const futureMdy = analyzeBriefRequest('Need a website by 12/20/2026.', { referenceDate: dec11 });
+    expect(futureMdy.items.find((i) => i.key === 'deadline_date')?.status).toBe('Confirmed');
+
+    // Excluding a past date while specifying a valid future date keeps exclusion Excluded and target Confirmed
+    const exclPast = analyzeBriefRequest('Not 10/12/20, launch on 20/12/2026.', { referenceDate: dec11 });
+    expect(exclPast.items.some((i) => i.key === 'deadline_date' && i.scopeTag === 'Excluded')).toBe(true);
+    expect(exclPast.items.some((i) => i.key === 'deadline_date' && i.scopeTag === 'Included' && i.status === 'Confirmed')).toBe(true);
+
+    // Valid future unambiguous reply resolves an unclear date cleanly
+    const fixedReply = applyClientReply(exactBug, 'Sorry, launch on December 20, 2027.', { referenceDate: dec11 });
+    const fixedDate = fixedReply.items.find((i) => i.key === 'deadline_date');
+    expect(fixedDate?.status).toBe('Confirmed');
+    expect(fixedDate?.quote).toBe('December 20, 2027');
+  });
 });

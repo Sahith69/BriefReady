@@ -17,6 +17,7 @@ export {
 export { extractClaimsFromSegment } from './extract.ts';
 export type { ExtractOptions, ExtractedClaim } from './extract.ts';
 export { analyzeBriefRequest } from './parser.ts';
+export type { AnalyzeBriefOptions } from './parser.ts';
 export {
   createSourceIndex,
   findAllQuoteSpans,
@@ -24,14 +25,17 @@ export {
   resolveQuoteSpan,
 } from './quotes.ts';
 export { applyClientReply, isVagueAcknowledgementOnly } from './reply.ts';
+export type { ApplyReplyOptions } from './reply.ts';
 export {
   classifyPolarity,
   extractNamedPages,
+  inspectExplicitDate,
   isGreetingOrFiller,
   matchEcommerceGoal,
   segmentMessage,
   trimPunctuation,
 } from './rules.ts';
+export type { ExplicitDateInspection } from './rules.ts';
 export { SAMPLE_REQUESTS } from './samples.ts';
 export type { SampleRequest } from './samples.ts';
 export {

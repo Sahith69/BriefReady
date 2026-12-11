@@ -41,11 +41,18 @@ interface CandidatePoint {
 
 const MAX_INPUT_CHARS = 100_000;
 
+export interface AnalyzeBriefOptions {
+  referenceDate?: Date;
+}
+
 /**
  * Extracts and verifies all requirements, ambiguities, exclusions, and missing
  * decisions from one raw client project request without inventing assumptions.
  */
-export function analyzeBriefRequest(rawInput: string): BriefAnalysis {
+export function analyzeBriefRequest(
+  rawInput: string,
+  options?: AnalyzeBriefOptions,
+): BriefAnalysis {
   const rawText =
     rawInput.length > MAX_INPUT_CHARS
       ? rawInput.slice(0, MAX_INPUT_CHARS)
@@ -90,6 +97,7 @@ export function analyzeBriefRequest(rawInput: string): BriefAnalysis {
     const claims = extractClaimsFromSegment(seg.text, {
       mode: 'initial',
       hasConfirmedExplicitDate: false,
+      referenceDate: options?.referenceDate,
     });
 
     const missingOwnerNote =
@@ -130,6 +138,7 @@ export function analyzeBriefRequest(rawInput: string): BriefAnalysis {
       ? extractClaimsFromSegment(entry.seg.text, {
           mode: 'initial',
           hasConfirmedExplicitDate: true,
+          referenceDate: options?.referenceDate,
         })
       : entry.claims;
 

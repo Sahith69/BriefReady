@@ -415,8 +415,15 @@ export function buildQuestions(
 
       if (item.key === 'deadline_date') {
         const quoted = item.quote ?? '';
-        prompt =
-          quoted && EXPLICIT_DATE_PATTERN.test(quoted)
+        const hasDateValidationReason = Boolean(
+          item.reason &&
+            (item.reason.includes('not a valid calendar date') ||
+              item.reason.includes('in the past') ||
+              item.reason.includes('ambiguous')),
+        );
+        prompt = hasDateValidationReason
+          ? `Please clarify "${quoted}" (${item.reason}) — what exact upcoming launch date should we target?`
+          : quoted && EXPLICIT_DATE_PATTERN.test(quoted)
             ? `Confirm whether "${quoted}" is your firm launch date.`
             : `Which exact calendar date do you mean for "${quoted || 'your target deadline'}"?`;
         priority = 'High';

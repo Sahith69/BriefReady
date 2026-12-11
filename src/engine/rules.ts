@@ -765,9 +765,220 @@ export const VAGUE_TERMS: VagueTermDef[] = [
 ];
 
 export const EXPLICIT_DATE_PATTERN = new RegExp(
-  `\\b(?:${MONTH_PATTERN}\\s+\\d{1,2}(?:st|nd|rd|th)?(?:,?\\s+\\d{4})?|\\d{1,2}(?:st|nd|rd|th)?(?:\\s+of)?\\s+${MONTH_PATTERN}(?:,?\\s+\\d{4})?|\\d{4}-\\d{2}-\\d{2}|(?:0?[1-9]|[12]\\d|3[01])/(?:0?[1-9]|1[0-2])/\\d{2,4}|(?:0?[1-9]|1[0-2])/(?:0?[1-9]|[12]\\d|3[01])/\\d{2,4})\\b`,
+  `\\b(?:${MONTH_PATTERN}\\s+\\d{1,2}(?:st|nd|rd|th)?(?:,?\\s+\\d{4})?|\\d{1,2}(?:st|nd|rd|th)?(?:\\s+of)?\\s+${MONTH_PATTERN}(?:,?\\s+\\d{4})?|\\d{4}-\\d{2}-\\d{2})\\b|(?<![\\d/])\\b\\d{1,2}/\\d{1,2}/(?:(?:19|20)\\d{2}|\\d{2})\\b(?![\\d/])`,
   'i',
 );
+
+const SHORT_MONTH_NAMES = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+] as const;
+
+const MONTH_INDEX_MAP: Record<string, number> = {
+  jan: 1,
+  feb: 2,
+  mar: 3,
+  apr: 4,
+  may: 5,
+  jun: 6,
+  jul: 7,
+  aug: 8,
+  sep: 9,
+  oct: 10,
+  nov: 11,
+  dec: 12,
+};
+
+const ISO_DATE_EXACT = /^(\d{4})-(\d{2})-(\d{2})$/;
+const SLASH_DATE_EXACT = /^(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})$/;
+const MONTH_FIRST_EXACT = new RegExp(
+  `^(${MONTH_PATTERN})\\s+(\\d{1,2})(?:st|nd|rd|th)?(?:,?\\s+(\\d{4}))?$`,
+  'i',
+);
+const DAY_FIRST_EXACT = new RegExp(
+  `^(\\d{1,2})(?:st|nd|rd|th)?(?:\\s+of)?\\s+(${MONTH_PATTERN})(?:,?\\s+(\\d{4}))?$`,
+  'i',
+);
+
+export interface ExplicitDateInspection {
+  isValid: boolean;
+  isAmbiguousOrder: boolean;
+  isPast: boolean;
+  reason?: string;
+}
+
+function isValidCalendarDate(year: number, month: number, day: number): boolean {
+  if (!Number.isInteger(year) || !Number.isInteger(month) || !Number.isInteger(day)) {
+    return false;
+  }
+  if (month < 1 || month > 12 || day < 1 || day > 31) {
+    return false;
+  }
+  const isLeap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+  const maxDays = [31, isLeap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+  return day <= maxDays;
+}
+
+function isStrictlyPastDate(
+  year: number,
+  month: number,
+  day: number,
+  today: { year: number; month: number; day: number },
+): boolean {
+  if (year !== today.year) {
+    return year < today.year;
+  }
+  if (month !== today.month) {
+    return month < today.month;
+  }
+  return day < today.day;
+}
+
+function resolveTwoDigitYear(yy: number, currentYear: number): number {
+  const pivot = (currentYear % 100) + 20;
+  return yy <= pivot ? 2000 + yy : 1900 + yy;
+}
+
+function formatDmyDate(year: number, month: number, day: number): string {
+  return `${day} ${SHORT_MONTH_NAMES[month - 1]} ${year}`;
+}
+
+function formatMdyDate(year: number, month: number, day: number): string {
+  return `${SHORT_MONTH_NAMES[month - 1]} ${day}, ${year}`;
+}
+
+/**
+ * Validates calendar legality, DD/MM vs MM/DD ambiguity, and whether an explicit
+ * year resolves to a date strictly in the past relative to `referenceDate`.
+ */
+export function inspectExplicitDate(
+  dateText: string,
+  referenceDate: Date = new Date(),
+): ExplicitDateInspection {
+  const trimmed = dateText.trim();
+  const today = {
+    year: referenceDate.getFullYear(),
+    month: referenceDate.getMonth() + 1,
+    day: referenceDate.getDate(),
+  };
+
+  const isoMatch = ISO_DATE_EXACT.exec(trimmed);
+  if (isoMatch) {
+    const year = Number(isoMatch[1]);
+    const month = Number(isoMatch[2]);
+    const day = Number(isoMatch[3]);
+    if (!isValidCalendarDate(year, month, day)) {
+      return {
+        isValid: false,
+        isAmbiguousOrder: false,
+        isPast: false,
+        reason: 'not a valid calendar date',
+      };
+    }
+    if (isStrictlyPastDate(year, month, day, today)) {
+      return {
+        isValid: true,
+        isAmbiguousOrder: false,
+        isPast: true,
+        reason: `${formatMdyDate(year, month, day)} is in the past`,
+      };
+    }
+    return { isValid: true, isAmbiguousOrder: false, isPast: false };
+  }
+
+  const slashMatch = SLASH_DATE_EXACT.exec(trimmed);
+  if (slashMatch) {
+    const a = Number(slashMatch[1]);
+    const b = Number(slashMatch[2]);
+    const year =
+      slashMatch[3].length === 4
+        ? Number(slashMatch[3])
+        : resolveTwoDigitYear(Number(slashMatch[3]), today.year);
+
+    const dmyValid = isValidCalendarDate(year, b, a);
+    const mdyValid = isValidCalendarDate(year, a, b);
+
+    if (!dmyValid && !mdyValid) {
+      return {
+        isValid: false,
+        isAmbiguousOrder: false,
+        isPast: false,
+        reason: 'not a valid calendar date',
+      };
+    }
+
+    if (dmyValid && mdyValid && a !== b) {
+      const dmyLabel = formatDmyDate(year, b, a);
+      const mdyLabel = formatMdyDate(year, a, b);
+      const isPast =
+        isStrictlyPastDate(year, b, a, today) &&
+        isStrictlyPastDate(year, a, b, today);
+      return {
+        isValid: true,
+        isAmbiguousOrder: true,
+        isPast,
+        reason: isPast
+          ? `in the past: ${dmyLabel} or ${mdyLabel}, and DD/MM vs MM/DD format is ambiguous`
+          : `DD/MM vs MM/DD format is ambiguous: ${dmyLabel} vs ${mdyLabel}`,
+      };
+    }
+
+    const [month, day] = dmyValid ? [b, a] : [a, b];
+    const isPast = isStrictlyPastDate(year, month, day, today);
+    return {
+      isValid: true,
+      isAmbiguousOrder: false,
+      isPast,
+      reason: isPast ? `${formatMdyDate(year, month, day)} is in the past` : undefined,
+    };
+  }
+
+  const monthFirstMatch = MONTH_FIRST_EXACT.exec(trimmed);
+  const dayFirstMatch = monthFirstMatch ? null : DAY_FIRST_EXACT.exec(trimmed);
+  if (monthFirstMatch || dayFirstMatch) {
+    const rawMonth = monthFirstMatch ? monthFirstMatch[1] : dayFirstMatch![2];
+    const rawDay = monthFirstMatch ? monthFirstMatch[2] : dayFirstMatch![1];
+    const rawYear = monthFirstMatch ? monthFirstMatch[3] : dayFirstMatch![3];
+    const month = MONTH_INDEX_MAP[rawMonth.slice(0, 3).toLowerCase()];
+    const day = Number(rawDay);
+    const explicitYear = rawYear ? Number(rawYear) : undefined;
+
+    if (!month || !isValidCalendarDate(explicitYear ?? 2024, month, day)) {
+      return {
+        isValid: false,
+        isAmbiguousOrder: false,
+        isPast: false,
+        reason: 'not a valid calendar date',
+      };
+    }
+
+    if (
+      explicitYear !== undefined &&
+      isStrictlyPastDate(explicitYear, month, day, today)
+    ) {
+      return {
+        isValid: true,
+        isAmbiguousOrder: false,
+        isPast: true,
+        reason: `${formatMdyDate(explicitYear, month, day)} is in the past`,
+      };
+    }
+
+    return { isValid: true, isAmbiguousOrder: false, isPast: false };
+  }
+
+  return { isValid: true, isAmbiguousOrder: false, isPast: false };
+}
 
 export const RELATIVE_DEADLINE_PATTERN = new RegExp(
   `\\b(?:(?:no\\s+later\\s+than|not\\s+later\\s+than|by|before|on)\\s+(?:(?:this|next)\\s+)?(?:${WEEKDAY_PATTERN}|(?:the\\s+)?(?:[12]?\\d|3[01])(?:st|nd|rd|th))|(?:this|next)\\s+${WEEKDAY_PATTERN}|(?:no\\s+later\\s+than|within|in)\\s+\\d+\\s+(?:days?|weeks?|months?)|end\\s+of\\s+(?:(?:this|next)\\s+)?(?:week|month)|next\\s+week|this\\s+week|tomorrow)\\b`,

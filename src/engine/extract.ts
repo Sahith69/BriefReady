@@ -14,6 +14,7 @@ import {
   classifyPolarity,
   extractContextualClause,
   extractNamedPages,
+  inspectExplicitDate,
   matchEcommerceGoal,
   trimPunctuation,
 } from './rules.ts';
@@ -34,6 +35,7 @@ export interface ExtractedClaim {
 export interface ExtractOptions {
   mode: 'initial' | 'reply';
   hasConfirmedExplicitDate?: boolean;
+  referenceDate?: Date;
 }
 
 /**
@@ -212,24 +214,33 @@ export function extractClaimsFromSegment(
   let hasActiveExplicitDate = false;
   for (const explicitDateMatch of explicitDateMatches) {
     const matchIndex = explicitDateMatch.index ?? 0;
+    const rawDateToken = trimPunctuation(explicitDateMatch[0]);
     const polarity = classifyPolarity(segText, matchIndex);
+    const dateInspection = inspectExplicitDate(rawDateToken, options.referenceDate);
+    const hasDateValidationIssue =
+      !dateInspection.isValid ||
+      (polarity.scopeTag !== 'Excluded' &&
+        (dateInspection.isAmbiguousOrder || dateInspection.isPast));
+
     if (polarity.scopeTag !== 'Excluded' && polarity.scopeTag !== 'Deferred') {
       hasActiveExplicitDate = true;
     }
     const quote =
-      polarity.scopeTag === 'Excluded'
+      polarity.scopeTag === 'Excluded' && !hasDateValidationIssue
         ? extractContextualClause(segText, matchIndex)
         : relativeDateMatch && explicitDateMatches.length === 1
           ? extractContextualClause(segText, matchIndex)
-          : trimPunctuation(explicitDateMatch[0]);
+          : rawDateToken;
     claims.push({
       cardId: 'deadline',
       key: 'deadline_date',
       text: `Target date: ${explicitDateMatch[0]}`,
-      status: polarity.status,
-      scopeTag: polarity.scopeTag,
+      status: hasDateValidationIssue ? 'Unclear' : polarity.status,
+      scopeTag: hasDateValidationIssue ? undefined : polarity.scopeTag,
       quote,
-      reason: polarity.reason,
+      reason: hasDateValidationIssue
+        ? (dateInspection.reason ?? polarity.reason)
+        : polarity.reason,
       resolvesKeys: ['deadline_date', 'deadline'],
       isExplicitDate: true,
     });

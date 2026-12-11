@@ -58,6 +58,7 @@ interface ExtractedReplyClaim {
 export interface ApplyReplyOptions {
   /** Optional open item selected by the user to clarify directly from the reply. */
   targetItemId?: string;
+  referenceDate?: Date;
 }
 
 function isVagueOnlySegment(text: string): boolean {
@@ -211,6 +212,7 @@ export function applyClientReply(
     const baseClaims = extractClaimsFromSegment(effectiveSeg, {
       mode: 'reply',
       hasConfirmedExplicitDate: false,
+      referenceDate: options?.referenceDate,
     });
 
     let optionClaim: ExtractedReplyClaim | undefined;
@@ -312,6 +314,7 @@ export function applyClientReply(
         ? extractClaimsFromSegment(entry.effectiveSeg, {
             mode: 'reply',
             hasConfirmedExplicitDate: true,
+            referenceDate: options?.referenceDate,
           })
         : entry.claims;
 
