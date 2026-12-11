@@ -1,0 +1,303 @@
+import { useState } from 'react';
+import { CARD_TITLES, formatQuestionsForCopy } from '../engine/index.ts';
+import type { BriefAnalysis } from '../engine/index.ts';
+import { downloadTextFile } from './clipboardExport.ts';
+import { CopyIcon, DownloadIcon, SendIcon } from './Icons.tsx';
+import type { KnockTabId } from './types.ts';
+
+interface RepliesTabProps {
+  hasInput: boolean;
+  analysis: BriefAnalysis;
+  onApplyReply: (replyText: string, targetItemId?: string) => void;
+  onResolveConflict: (
+    conflictId: string,
+    action: 'kept_original' | 'adopted_reply' | 'marked_unclear',
+  ) => void;
+  onCopyText: (label: string, text: string) => void;
+  onSwitchTab: (tab: KnockTabId) => void;
+}
+
+export function RepliesTab({
+  hasInput,
+  analysis,
+  onApplyReply,
+  onResolveConflict,
+  onCopyText,
+  onSwitchTab,
+}: RepliesTabProps) {
+  const [replyText, setReplyText] = useState('');
+  const [targetItemId, setTargetItemId] = useState('');
+
+  const openItems = analysis.items.filter((i) => i.status !== 'Confirmed');
+  const questionsCopy = formatQuestionsForCopy(analysis);
+  const outcome = analysis.lastReplyOutcome;
+
+  const messageLabel = (id: string): string =>
+    analysis.messages.find((m) => m.id === id)?.label ?? id;
+
+  const submitReply = () => {
+    if (!replyText.trim()) {
+      return;
+    }
+    onApplyReply(replyText, targetItemId || undefined);
+    setReplyText('');
+    setTargetItemId('');
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    submitReply();
+  };
+
+  return (
+    <div className="kn-stack">
+      <div className="kn-split-grid">
+        <div className="linear-card kn-card-pad kn-stack-sm">
+          <div className="kn-row-between">
+            <span className="kn-eyebrow">
+              Client Questions ({hasInput ? analysis.questions.length : 0})
+            </span>
+            <div className="kn-row-wrap">
+              <button
+                type="button"
+                className="btn-secondary btn-sm"
+                disabled={!hasInput}
+                onClick={() => downloadTextFile('client-questions.txt', questionsCopy)}
+              >
+                <DownloadIcon />
+                <span>Export .txt</span>
+              </button>
+              <button
+                type="button"
+                className="btn-primary btn-sm"
+                disabled={!hasInput}
+                onClick={() => onCopyText('Client Questions', questionsCopy)}
+              >
+                <CopyIcon />
+                <span>Copy Questions</span>
+              </button>
+            </div>
+          </div>
+
+          {!hasInput ? (
+            <div className="kn-well kn-stack-sm">
+              <p className="kn-muted">
+                Paste a client request on Review &amp; Quotes first to generate prioritized questions.
+              </p>
+              <div>
+                <button
+                  type="button"
+                  className="btn-secondary btn-sm"
+                  onClick={() => onSwitchTab('review')}
+                >
+                  Go to Review &amp; Quotes
+                </button>
+              </div>
+            </div>
+          ) : analysis.questions.length === 0 ? (
+            <div className="kn-well">
+              <span className="badge-pill badge-pill-verified">✓ All Clear</span>
+              <p className="kn-muted" style={{ marginTop: '6px' }}>
+                No open questions remain across the 6 scope areas.
+              </p>
+            </div>
+          ) : (
+            <div className="kn-stack-sm">
+              {analysis.questions.map((q, idx) => (
+                <div key={q.id} className="kn-well">
+                  <div className="kn-row-between" style={{ marginBottom: '6px' }}>
+                    <span className="kn-row-wrap">
+                      <span className="badge-pill badge-pill-warning">
+                        #{idx + 1} · {q.priority}
+                      </span>
+                      <span className="tag-neutral">{CARD_TITLES[q.cardId]}</span>
+                    </span>
+                    {q.unlocksCards.length > 1 && (
+                      <span className="kn-caption font-mono">
+                        Unlocks {q.unlocksCards.length} areas
+                      </span>
+                    )}
+                  </div>
+                  <p style={{ fontSize: '0.88rem', color: '#f7f9fa' }}>{q.prompt}</p>
+                  {Boolean(q.options?.length) && (
+                    <div
+                      className="kn-row-wrap"
+                      style={{ marginTop: '8px' }}
+                      aria-label="Multiple-choice reply options"
+                    >
+                      {q.options?.map((opt) => (
+                        <span key={opt} className="tag-neutral font-mono">
+                          {opt}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <form className="linear-card kn-card-pad kn-stack-sm" onSubmit={handleSubmit}>
+          <div className="kn-row-between">
+            <span className="kn-eyebrow">Client Reply</span>
+            <span className="kn-caption">Ctrl/Cmd+Enter to apply</span>
+          </div>
+
+          <div>
+            <label htmlFor="kn-reply-target" className="kn-caption" style={{ display: 'block', marginBottom: '4px' }}>
+              Target Open Item (Optional)
+            </label>
+            <select
+              id="kn-reply-target"
+              className="kn-select"
+              value={targetItemId}
+              disabled={!hasInput}
+              onChange={(e) => setTargetItemId(e.target.value)}
+            >
+              <option value="">Auto-match across open items</option>
+              {hasInput &&
+                openItems.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    [{CARD_TITLES[item.cardId]}] {item.text}
+                  </option>
+                ))}
+            </select>
+          </div>
+
+          <div>
+            <label htmlFor="kn-reply-input" className="kn-caption" style={{ display: 'block', marginBottom: '4px' }}>
+              Paste Client Follow-Up
+            </label>
+            <textarea
+              id="kn-reply-input"
+              className="kn-textarea"
+              style={{ minHeight: '130px' }}
+              value={replyText}
+              disabled={!hasInput}
+              onChange={(e) => setReplyText(e.target.value)}
+              onKeyDown={(e) => {
+                if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && hasInput) {
+                  e.preventDefault();
+                  submitReply();
+                }
+              }}
+              placeholder={
+                hasInput
+                  ? "Paste the client's reply here to update scope or detect conflicts..."
+                  : 'Paste a client request first before applying follow-up replies...'
+              }
+            />
+          </div>
+
+          <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+            <button
+              type="submit"
+              className="btn-primary btn-sm"
+              disabled={!hasInput || !replyText.trim()}
+            >
+              <SendIcon size={14} />
+              <span>Apply Reply</span>
+            </button>
+          </div>
+
+          {outcome && (
+            <div className="kn-well" role="status">
+              {outcome.ignoredAsVague ? (
+                <>
+                  <span className="badge-pill badge-pill-warning">
+                    ! Vague Reply Not Applied
+                  </span>
+                  <p className="kn-muted" style={{ marginTop: '6px' }}>
+                    {outcome.ignoreReason}
+                  </p>
+                </>
+              ) : (
+                <>
+                  <span className="badge-pill badge-pill-verified">
+                    ✓ {outcome.replyMessage.label} Processed
+                  </span>
+                  <p className="kn-caption" style={{ marginTop: '6px' }}>
+                    Updated {outcome.resolvedItemIds.length} item(s) ·{' '}
+                    {outcome.addedConflicts.length} new conflict(s) ·{' '}
+                    {outcome.unmatchedSegments.length} unmapped line(s)
+                  </p>
+                </>
+              )}
+            </div>
+          )}
+        </form>
+      </div>
+
+      {analysis.conflicts.length > 0 && (
+        <section className="linear-card kn-card-pad kn-stack-sm" aria-label="Contradictory client updates">
+          <div className="kn-row-between">
+            <span className="kn-eyebrow">Contradictory Client Updates ({analysis.conflicts.length})</span>
+            <span className="badge-pill badge-pill-danger">Review side by side</span>
+          </div>
+
+          {analysis.conflicts.map((conflict) => (
+            <div key={conflict.id} className="kn-well">
+              <div className="kn-row-between">
+                <strong style={{ fontSize: '0.88rem', color: '#ffffff' }}>{conflict.summary}</strong>
+                {conflict.resolvedAction && (
+                  <span className="badge-pill badge-pill-verified">
+                    Resolved: {conflict.resolvedAction.replace('_', ' ')}
+                  </span>
+                )}
+              </div>
+
+              <div className="kn-conflict-grid">
+                <div className="kn-conflict-pane">
+                  <span className="kn-caption font-mono">
+                    Earlier · {messageLabel(conflict.originalMessageId)}
+                  </span>
+                  <p className="kn-quote-cite" style={{ marginTop: '6px', color: '#f7f9fa' }}>
+                    "{conflict.originalQuote}"
+                  </p>
+                </div>
+                <div className="kn-conflict-pane">
+                  <span className="kn-caption font-mono">
+                    Newer · {messageLabel(conflict.replyMessageId)}
+                  </span>
+                  <p className="kn-quote-cite" style={{ marginTop: '6px', color: '#f7f9fa' }}>
+                    "{conflict.replyQuote}"
+                  </p>
+                </div>
+              </div>
+
+              <div className="kn-row-wrap">
+                <button
+                  type="button"
+                  className="btn-secondary btn-sm"
+                  aria-pressed={conflict.resolvedAction === 'kept_original'}
+                  onClick={() => onResolveConflict(conflict.id, 'kept_original')}
+                >
+                  Keep Original
+                </button>
+                <button
+                  type="button"
+                  className="btn-secondary btn-sm"
+                  aria-pressed={conflict.resolvedAction === 'adopted_reply'}
+                  style={{ color: 'var(--emerald-fg)', borderColor: 'var(--emerald-bd)' }}
+                  onClick={() => onResolveConflict(conflict.id, 'adopted_reply')}
+                >
+                  Adopt Reply
+                </button>
+                <button
+                  type="button"
+                  className="btn-secondary btn-sm"
+                  aria-pressed={conflict.resolvedAction === 'marked_unclear'}
+                  style={{ color: 'var(--amber-fg)', borderColor: 'var(--amber-bd)' }}
+                  onClick={() => onResolveConflict(conflict.id, 'marked_unclear')}
+                >
+                  Mark Unclear
+                </button>
+              </div>
+            </div>
+          ))}
+        </section>
+      )}
+    </div>
+  );
+}
