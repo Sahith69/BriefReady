@@ -1,4 +1,10 @@
 import {
+  classifyAffixPolarity,
+  extractTokenWindow,
+  scanMorphologicalFeatures,
+  shouldSkipLexiconMatch,
+} from './context.ts';
+import {
   FEATURE_LEXICON_SCANNER,
   GOAL_LEXICON_SCANNER,
   VAGUE_LEXICON_SCANNER,
@@ -116,15 +122,30 @@ export function extractClaimsFromSegment(
       continue;
     }
 
+    const win = extractTokenWindow(segText, mStart, mEnd);
+    const affixPolarity = classifyAffixPolarity(win);
     const polarity = classifyPolarity(segText, mStart);
     const isAmbiguousPlatform =
-      def.key === 'site_platform_ambiguous' && polarity.scopeTag !== 'Excluded';
-    const status = isAmbiguousPlatform ? 'Unclear' : polarity.status;
-    const scopeTag = isAmbiguousPlatform ? undefined : polarity.scopeTag;
+      def.key === 'site_platform_ambiguous' &&
+      affixPolarity !== 'Excluded' &&
+      polarity.scopeTag !== 'Excluded';
+    const effectiveStatus = isAmbiguousPlatform
+      ? 'Unclear'
+      : affixPolarity
+        ? 'Confirmed'
+        : polarity.status;
+    const effectiveScopeTag = isAmbiguousPlatform
+      ? undefined
+      : (affixPolarity ?? polarity.scopeTag);
     const reason = isAmbiguousPlatform
       ? 'Clarify whether you need a marketing website, web app, or mobile app'
-      : polarity.reason;
-    const isIncluded = status === 'Confirmed' && scopeTag === 'Included';
+      : affixPolarity === 'Excluded'
+        ? 'Excluded by prefix/suffix'
+        : affixPolarity === 'Deferred'
+          ? 'Deferred to a later phase'
+          : polarity.reason;
+    const isIncluded =
+      effectiveStatus === 'Confirmed' && effectiveScopeTag === 'Included';
     if (hasIncludedGoal && isIncluded) {
       continue;
     }
@@ -134,15 +155,17 @@ export function extractClaimsFromSegment(
 
     claimedGoalSpans.push({ start: mStart, end: mEnd });
     const quote =
-      scopeTag === 'Excluded'
-        ? extractContextualClause(segText, mStart)
-        : trimPunctuation(def.rawMatch);
+      affixPolarity
+        ? win.compoundToken
+        : effectiveScopeTag === 'Excluded'
+          ? extractContextualClause(segText, mStart)
+          : trimPunctuation(def.rawMatch);
     claims.push({
       cardId: def.cardId,
       key: def.key,
       text: def.label,
-      status,
-      scopeTag,
+      status: effectiveStatus,
+      scopeTag: effectiveScopeTag,
       quote,
       reason,
       resolvesKeys: ['goal', 'site_platform_ambiguous', def.key],
@@ -227,26 +250,58 @@ export function extractClaimsFromSegment(
     if (overlaps) {
       continue;
     }
+    const win = extractTokenWindow(segText, hit.index, hit.end);
+    if (shouldSkipLexiconMatch('feature', hit.meta.key, win)) {
+      continue;
+    }
+    const affixPolarity = classifyAffixPolarity(win);
     const polarity = classifyPolarity(segText, hit.index);
-    const sig = `${hit.meta.key}|${polarity.status}|${polarity.scopeTag ?? ''}`;
+    const effectiveStatus = affixPolarity ? 'Confirmed' : polarity.status;
+    const effectiveScopeTag = affixPolarity ?? polarity.scopeTag;
+    const reason =
+      affixPolarity === 'Excluded'
+        ? 'Excluded by prefix/suffix'
+        : affixPolarity === 'Deferred'
+          ? 'Deferred to a later phase'
+          : polarity.reason;
+    const sig = `${hit.meta.key}|${effectiveStatus}|${effectiveScopeTag ?? ''}`;
     if (seenFeatureSignatures.has(sig)) {
       continue;
     }
     seenFeatureSignatures.add(sig);
     claimedFeatureSpans.push({ start: hit.index, end: hit.end });
-    const quote =
-      polarity.scopeTag === 'Excluded' || polarity.scopeTag === 'Deferred'
+    const quote = affixPolarity
+      ? win.compoundToken
+      : effectiveScopeTag === 'Excluded' || effectiveScopeTag === 'Deferred'
         ? extractContextualClause(segText, hit.index)
         : trimPunctuation(hit.matched);
     claims.push({
       cardId: hit.meta.cardId,
       key: hit.meta.key,
       text: hit.meta.label,
-      status: polarity.status,
-      scopeTag: polarity.scopeTag,
+      status: effectiveStatus,
+      scopeTag: effectiveScopeTag,
       quote,
-      reason: polarity.reason,
+      reason,
       resolvesKeys: ['features', hit.meta.key],
+    });
+  }
+
+  for (const morph of scanMorphologicalFeatures(
+    segText,
+    claimedFeatureSpans,
+    seenFeatureSignatures,
+  )) {
+    claimedFeatureSpans.push({ start: morph.start, end: morph.end });
+    claims.push({
+      cardId: morph.cardId,
+      key: morph.key,
+      text: morph.text,
+      status: morph.status,
+      scopeTag: morph.scopeTag,
+      quote: morph.quote,
+      reason: morph.reason,
+      resolvesKeys: morph.resolvesKeys,
     });
   }
 
@@ -428,11 +483,15 @@ export function extractClaimsFromSegment(
     });
   }
 
-  // 8. Vague Terms (skip explicitly negated uses such as "isn't urgent" or "not fancy")
+  // 8. Vague Terms (skip negated or phrasal/non-style prev/next-word uses)
   const seenVagueKeys = new Set<string>();
   for (const hit of VAGUE_LEXICON_SCANNER.scan(segText)) {
     const vagueKey = `vague:${hit.meta.term.toLowerCase()}`;
     if (seenVagueKeys.has(vagueKey)) {
+      continue;
+    }
+    const win = extractTokenWindow(segText, hit.index, hit.end);
+    if (shouldSkipLexiconMatch('vague', vagueKey, win)) {
       continue;
     }
     const beforeVague = segText.slice(Math.max(0, hit.index - 32), hit.index);

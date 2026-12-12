@@ -375,7 +375,7 @@ const ADVISORY_QUESTION_PATTERN =
   /\b(?:should\s+we|do\s+we\s+need|would\s+we\s+need|shall\s+we|is\s+(?:(?:a|an|the)\s+)?[a-z]+(?:\s+[a-z]+){0,3}\s+(?:needed|necessary|worth))\b/i;
 
 const DEFERRAL_PATTERN =
-  /\b(?:phase\s*(?:2|two)|v2|version\s*2|later\s+(?:stage|phase|on)|at\s+a\s+later(?:\s+(?:date|stage|time))?|save\s+[^.!?;,\n]{1,60}?\s+for\s+later|leave\s+[^.!?;,\n]{1,60}?\s+for\s+later|for\s+later|next\s+phase|in\s+(?:the\s+)?future|after\s+launch)\b/i;
+  /\b(?:phase\s*(?:2|two)|v2|version\s*2|later\s+(?:stage|phase|on)|at\s+a\s+later(?:\s+(?:date|stage|time))?|save\s+[^.!?;,\n]{1,60}?\s+for\s+later|leave\s+[^.!?;,\n]{1,60}?\s+for\s+later|for\s+later|next\s+phase|in\s+(?:the\s+)?future|after\s+launch|post[\s-](?:launch|mvp|release|v1))\b/i;
 
 const SEGMENT_LEADING_DEFERRAL = /^(?:phase\s*(?:2|two)|v2|version\s*2)\s*:/i;
 
@@ -831,9 +831,97 @@ export const FEATURE_DEFS: FeatureDef[] = [
 const SINGLE_PAGE_WORDS =
   /\b(home\s*page|home|about\s+us|about|services?|pricing|contact(?:\s+us)?|faq|testimonials?|events?|menu|catalog|products?|team|careers?)\b(?:\s+pages?)?/gi;
 
+const NON_TOPIC_PAGE_MODIFIERS = new Set([
+  'this',
+  'that',
+  'these',
+  'those',
+  'each',
+  'every',
+  'other',
+  'another',
+  'next',
+  'previous',
+  'last',
+  'first',
+  'second',
+  'third',
+  'new',
+  'old',
+  'web',
+  'site',
+  'landing',
+  'booking',
+  'single',
+  'one',
+  'two',
+  'three',
+  'four',
+  'five',
+  'six',
+  'seven',
+  'eight',
+  'nine',
+  'ten',
+  'more',
+  'extra',
+  'many',
+  'few',
+  'several',
+  'all',
+  'any',
+  'no',
+  'some',
+  'such',
+  'same',
+  'full',
+  'whole',
+  'entire',
+  'blank',
+  'white',
+  'separate',
+  'dedicated',
+  'individual',
+  'specific',
+  'main',
+  'custom',
+  'modern',
+  'simple',
+  'clean',
+  'basic',
+  'static',
+  'dynamic',
+  'fast',
+  'mobile',
+  'responsive',
+  'front',
+  'back',
+  'title',
+  'cover',
+  'following',
+  'a',
+  'an',
+  'the',
+  'for',
+  'of',
+  'with',
+  'to',
+  'on',
+  'in',
+  'at',
+  'by',
+  'from',
+  'or',
+  'and',
+  'blog-free',
+  'free',
+]);
+
+const TOPIC_PAGE_SUFFIX_PATTERN = /\b([a-z][a-z-]{2,20})\s+(pages?)\b/gi;
+
 /**
- * Extracts page names only when context clearly indicates website pages
- * (explicit "page/pages" suffix, "homepage", "about us", or capitalized multi-page list).
+ * Extracts page names when context clearly indicates website pages
+ * (known page words, capitalized multi-page lists, or `<Topic> page` prev/next context).
  */
 export function extractNamedPages(segmentText: string): ExtractedPageMatch[] {
   const hasListPageContext = /\bpages\b|\bpages?\s*:/i.test(segmentText);
@@ -872,6 +960,7 @@ export function extractNamedPages(segmentText: string): ExtractedPageMatch[] {
   }
 
   const capitalizedHits = rawMatches.filter((r) => /^[A-Z]/.test(r.word)).length;
+  const seenKeys = new Set<string>();
 
   for (const hit of rawMatches) {
     const isExplicit =
@@ -889,18 +978,39 @@ export function extractNamedPages(segmentText: string): ExtractedPageMatch[] {
     if (/^home$/i.test(cleanName)) {
       cleanName = 'home';
     }
+    const key = `page:${cleanName.toLowerCase()}`;
+    seenKeys.add(key);
     const label = /^faq$/i.test(cleanName)
       ? 'FAQ page'
       : `${cleanName[0].toUpperCase()}${cleanName.slice(1).toLowerCase()} page`;
     results.push({
       label,
       quote: hit.raw,
-      key: `page:${cleanName.toLowerCase()}`,
+      key,
       index: hit.index,
     });
   }
 
-  return results;
+  for (const tm of segmentText.matchAll(TOPIC_PAGE_SUFFIX_PATTERN)) {
+    const topicWord = tm[1].trim();
+    const topicLower = topicWord.toLowerCase();
+    if (NON_TOPIC_PAGE_MODIFIERS.has(topicLower) || topicLower.endsWith('-free')) {
+      continue;
+    }
+    const key = `page:${topicLower}`;
+    if (seenKeys.has(key)) {
+      continue;
+    }
+    seenKeys.add(key);
+    results.push({
+      label: `${topicWord[0].toUpperCase()}${topicLower.slice(1)} page`,
+      quote: trimPunctuation(tm[0]),
+      key,
+      index: tm.index ?? 0,
+    });
+  }
+
+  return results.sort((a, b) => a.index - b.index);
 }
 
 export const PAGE_COUNT_PATTERN =

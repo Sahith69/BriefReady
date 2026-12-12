@@ -1,0 +1,413 @@
+import type { CardId, PointStatus, ScopeTag } from './types.ts';
+
+export interface TokenWindow {
+  matchStart: number;
+  matchEnd: number;
+  matched: string;
+  prevChar: string;
+  nextChar: string;
+  prevWord: string;
+  prevWord2: string;
+  nextWord: string;
+  nextWord2: string;
+  compoundStart: number;
+  compoundEnd: number;
+  compoundToken: string;
+}
+
+export interface MorphologicalClaim {
+  cardId: CardId;
+  key: string;
+  text: string;
+  status: PointStatus;
+  scopeTag?: ScopeTag;
+  quote: string;
+  reason?: string;
+  resolvesKeys: string[];
+  start: number;
+  end: number;
+}
+
+const ASCII_WORD_CHAR = /[a-z0-9']/i;
+const HYPHEN_TOKEN_CHAR = /[a-z0-9'-]/i;
+
+const NEGATING_PREFIXES = new Set(['non', 'no', 'un', 'zero', 'anti']);
+const NEGATING_SUFFIXES = new Set(['free', 'less']);
+const DEFERRING_PREFIXES = new Set(['post', 'v2']);
+
+const CLEAN_VERB_OR_NON_STYLE_NEXT = new Set([
+  'up',
+  'out',
+  'off',
+  'water',
+  'air',
+  'energy',
+  'slate',
+  'room',
+  'plate',
+]);
+
+const FAST_COMPOUND_NEXT = new Set(['food', 'track', 'lane', 'forward']);
+const QUICK_CONVERSATIONAL_NEXT = new Set([
+  'question',
+  'call',
+  'chat',
+  'note',
+  'update',
+  'fix',
+  'hello',
+  'check',
+]);
+
+const CHECKOUT_NON_ECOM_NEXT = new Set([
+  'time',
+  'times',
+  'hour',
+  'hours',
+  'counter',
+  'desk',
+]);
+
+const CART_NON_ECOM_PREV = new Set([
+  'golf',
+  'food',
+  'tea',
+  'coffee',
+  'hotdog',
+  'street',
+  'hand',
+  'mine',
+]);
+
+function readWordsBackward(text: string, fromIndex: number): [string, string] {
+  const words: string[] = [];
+  let cursor = fromIndex - 1;
+  while (cursor >= 0 && words.length < 2) {
+    while (cursor >= 0 && !ASCII_WORD_CHAR.test(text[cursor])) {
+      cursor -= 1;
+    }
+    if (cursor < 0) {
+      break;
+    }
+    const end = cursor + 1;
+    while (cursor >= 0 && ASCII_WORD_CHAR.test(text[cursor])) {
+      cursor -= 1;
+    }
+    words.push(text.slice(cursor + 1, end).toLowerCase());
+  }
+  return [words[0] ?? '', words[1] ?? ''];
+}
+
+function readWordsForward(text: string, fromIndex: number): [string, string] {
+  const words: string[] = [];
+  let cursor = fromIndex;
+  while (cursor < text.length && words.length < 2) {
+    while (cursor < text.length && !ASCII_WORD_CHAR.test(text[cursor])) {
+      cursor += 1;
+    }
+    if (cursor >= text.length) {
+      break;
+    }
+    const start = cursor;
+    while (cursor < text.length && ASCII_WORD_CHAR.test(text[cursor])) {
+      cursor += 1;
+    }
+    words.push(text.slice(start, cursor).toLowerCase());
+  }
+  return [words[0] ?? '', words[1] ?? ''];
+}
+
+/**
+ * Extracts immediate adjacent characters, two left/right words, and any enclosing
+ * hyphenated compound token around `[matchStart, matchEnd)` for contextual disambiguation.
+ */
+export function extractTokenWindow(
+  text: string,
+  matchStart: number,
+  matchEnd: number,
+): TokenWindow {
+  const [prevWord, prevWord2] = readWordsBackward(text, matchStart);
+  const [nextWord, nextWord2] = readWordsForward(text, matchEnd);
+
+  let compoundStart = matchStart;
+  while (compoundStart > 0 && HYPHEN_TOKEN_CHAR.test(text[compoundStart - 1])) {
+    compoundStart -= 1;
+  }
+  let compoundEnd = matchEnd;
+  while (compoundEnd < text.length && HYPHEN_TOKEN_CHAR.test(text[compoundEnd])) {
+    compoundEnd += 1;
+  }
+
+  return {
+    matchStart,
+    matchEnd,
+    matched: text.slice(matchStart, matchEnd),
+    prevChar: matchStart > 0 ? text[matchStart - 1] : '',
+    nextChar: matchEnd < text.length ? text[matchEnd] : '',
+    prevWord,
+    prevWord2,
+    nextWord,
+    nextWord2,
+    compoundStart,
+    compoundEnd,
+    compoundToken: text.slice(compoundStart, compoundEnd),
+  };
+}
+
+/**
+ * Checks whether a hyphenated prefix or suffix (`non-`, `no-`, `-free`, `-less`, `post-`)
+ * directly flips a match into Excluded or Deferred within its own compound token.
+ */
+export function classifyAffixPolarity(
+  win: TokenWindow,
+): 'Excluded' | 'Deferred' | null {
+  if (win.prevChar === '-' && NEGATING_PREFIXES.has(win.prevWord)) {
+    return 'Excluded';
+  }
+  if (win.nextChar === '-' && NEGATING_SUFFIXES.has(win.nextWord)) {
+    return 'Excluded';
+  }
+  if (win.prevChar === '-' && DEFERRING_PREFIXES.has(win.prevWord)) {
+    return 'Deferred';
+  }
+  return null;
+}
+
+/**
+ * Suppresses false-positive lexicon hits when adjacent prev/next words show a
+ * conversational filler, phrasal verb, or non-software compound.
+ */
+export function shouldSkipLexiconMatch(
+  kind: 'feature' | 'vague' | 'goal',
+  key: string,
+  win: TokenWindow,
+): boolean {
+  const matchedLower = win.matched.toLowerCase();
+
+  if (kind === 'vague') {
+    if (classifyAffixPolarity(win) === 'Excluded') {
+      return true;
+    }
+    if (key === 'vague:clean' && CLEAN_VERB_OR_NON_STYLE_NEXT.has(win.nextWord)) {
+      return true;
+    }
+    if (
+      key === 'vague:fast' &&
+      (FAST_COMPOUND_NEXT.has(win.nextWord) || win.prevWord === 'break')
+    ) {
+      return true;
+    }
+    if (
+      (key === 'vague:quickly' || key === 'vague:quick') &&
+      QUICK_CONVERSATIONAL_NEXT.has(win.nextWord)
+    ) {
+      return true;
+    }
+  }
+
+  if (kind === 'feature') {
+    if (
+      key === 'payments' &&
+      matchedLower === 'checkout' &&
+      CHECKOUT_NON_ECOM_NEXT.has(win.nextWord)
+    ) {
+      return true;
+    }
+    if (
+      key === 'payments' &&
+      matchedLower === 'cart' &&
+      CART_NON_ECOM_PREV.has(win.prevWord)
+    ) {
+      return true;
+    }
+    if (
+      key === 'search_filter' &&
+      matchedLower === 'search' &&
+      (win.nextWord === 'engine' || win.nextWord === 'engines')
+    ) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+const TRACKABLE_CONTEXT_WORDS = new Set([
+  'order',
+  'orders',
+  'delivery',
+  'deliveries',
+  'shipment',
+  'shipments',
+  'parcel',
+  'parcels',
+  'package',
+  'packages',
+]);
+
+const EXPORTABLE_CONTEXT_WORDS = new Set([
+  'data',
+  'csv',
+  'excel',
+  'pdf',
+  'report',
+  'reports',
+  'analytics',
+  'invoices',
+]);
+
+interface StemRule {
+  pattern: RegExp;
+  key: string;
+  text: string;
+  status: PointStatus;
+  scopeTag: ScopeTag;
+  reason?: string;
+  requiresNeighbor?: (win: TokenWindow) => boolean;
+}
+
+const MORPHOLOGICAL_FEATURE_RULES: readonly StemRule[] = [
+  {
+    pattern:
+      /^(?:(?:login|signin|account|password|auth)(?:less)|unauthenticated)$/i,
+    key: 'auth',
+    text: 'User login / accounts',
+    status: 'Confirmed',
+    scopeTag: 'Excluded',
+    reason: 'Excluded via negating prefix/suffix',
+  },
+  {
+    pattern: /^(?:blog|comment|newsletter|ad)less$/i,
+    key: 'blog',
+    text: 'Blog',
+    status: 'Confirmed',
+    scopeTag: 'Excluded',
+    reason: 'Excluded via "-less" suffix',
+  },
+  {
+    pattern: /^(?:search|filter)ab(?:le|ility)$/i,
+    key: 'search_filter',
+    text: 'Search & filtering',
+    status: 'Confirmed',
+    scopeTag: 'Included',
+  },
+  {
+    pattern: /^(?:book|schedul|reserv)ab(?:le|ility)$/i,
+    key: 'booking',
+    text: 'Booking / appointment scheduling',
+    status: 'Confirmed',
+    scopeTag: 'Included',
+  },
+  {
+    pattern: /^trackab(?:le|ility)$/i,
+    key: 'order_tracking',
+    text: 'Order tracking / history',
+    status: 'Confirmed',
+    scopeTag: 'Included',
+    requiresNeighbor: (win) =>
+      TRACKABLE_CONTEXT_WORDS.has(win.nextWord) ||
+      TRACKABLE_CONTEXT_WORDS.has(win.prevWord),
+  },
+  {
+    pattern: /^exportab(?:le|ility)$/i,
+    key: 'export_csv_reports',
+    text: 'CSV / Excel export & reports',
+    status: 'Confirmed',
+    scopeTag: 'Included',
+    requiresNeighbor: (win) =>
+      EXPORTABLE_CONTEXT_WORDS.has(win.nextWord) ||
+      EXPORTABLE_CONTEXT_WORDS.has(win.prevWord),
+  },
+  {
+    pattern: /^multi-?(?:lingual|language)$/i,
+    key: 'multilingual',
+    text: 'Multi-language / localization',
+    status: 'Confirmed',
+    scopeTag: 'Included',
+  },
+  {
+    pattern: /^mobile-?(?:ready|first)$/i,
+    key: 'mobile_friendly',
+    text: 'Mobile-friendly / responsive layout',
+    status: 'Confirmed',
+    scopeTag: 'Included',
+  },
+  {
+    pattern: /^seo-?(?:ready|friendly)$/i,
+    key: 'seo',
+    text: 'SEO setup',
+    status: 'Confirmed',
+    scopeTag: 'Included',
+  },
+];
+
+/**
+ * Fallback morphological scanner catching productive English derivations (`-able`,
+ * `-less`, `un-`, `multi-`) plus prev/next-word context for tokens not matched by exact lexicon rules.
+ */
+export function scanMorphologicalFeatures(
+  segText: string,
+  claimedSpans: ReadonlyArray<{ start: number; end: number }>,
+  seenSignatures: Set<string>,
+): MorphologicalClaim[] {
+  const results: MorphologicalClaim[] = [];
+  const tokenRe = /\b[a-z][a-z-]{3,32}\b/gi;
+
+  for (const m of segText.matchAll(tokenRe)) {
+    const start = m.index ?? 0;
+    const rawToken = m[0];
+    const end = start + rawToken.length;
+    const overlaps = claimedSpans.some(
+      (s) => Math.max(s.start, start) < Math.min(s.end, end),
+    );
+    if (overlaps) {
+      continue;
+    }
+
+    const win = extractTokenWindow(segText, start, end);
+    for (const rule of MORPHOLOGICAL_FEATURE_RULES) {
+      if (!rule.pattern.test(rawToken)) {
+        continue;
+      }
+      if (rule.requiresNeighbor && !rule.requiresNeighbor(win)) {
+        continue;
+      }
+      const key =
+        rawToken.toLowerCase().startsWith('newsletter')
+          ? 'newsletter'
+          : rawToken.toLowerCase().startsWith('ad')
+            ? 'ads'
+            : rule.key;
+      const label =
+        key === 'newsletter'
+          ? 'Newsletter signup'
+          : key === 'ads'
+            ? 'Advertising placements'
+            : rule.text;
+      const sig = `${key}|${rule.status}|${rule.scopeTag}`;
+      if (seenSignatures.has(sig)) {
+        break;
+      }
+      seenSignatures.add(sig);
+      const quote =
+        rule.requiresNeighbor && win.nextWord
+          ? `${rawToken} ${segText.slice(end).match(/^\s+([a-z]+)/i)?.[1] ?? win.nextWord}`.trim()
+          : rawToken;
+      results.push({
+        cardId: 'features',
+        key,
+        text: label,
+        status: rule.status,
+        scopeTag: rule.scopeTag,
+        quote,
+        reason: rule.reason,
+        resolvesKeys: ['features', key],
+        start,
+        end: start + quote.length,
+      });
+      break;
+    }
+  }
+
+  return results;
+}

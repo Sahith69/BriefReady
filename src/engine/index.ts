@@ -12,6 +12,13 @@ export {
   syncMissingDecisions,
 } from './blockers.ts';
 export {
+  classifyAffixPolarity,
+  extractTokenWindow,
+  scanMorphologicalFeatures,
+  shouldSkipLexiconMatch,
+} from './context.ts';
+export type { MorphologicalClaim, TokenWindow } from './context.ts';
+export {
   formatBriefForCopy,
   formatChecklistForCopy,
   formatQuestionsForCopy,

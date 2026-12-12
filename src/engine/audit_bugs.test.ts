@@ -550,4 +550,43 @@ describe('Audit Bug Reproduction Suite (RED -> GREEN)', () => {
     expect(budgetItem?.status).toBe('Unclear');
     expect(budgetItem?.reason).not.toContain('"maybe" / "might"');
   });
+
+  it('uses prefix/suffix morphology and prev/next word context to avoid false triggers and handle unseen word forms', () => {
+    // 1. Negating/deferring prefixes & suffixes
+    const affixes = analyzeBriefRequest(
+      'Build a non-urgent non-ecommerce website with no-login, login-free checkout, blog-free pages, and post-launch newsletter.',
+    );
+    expect(affixes.items.some((i) => i.key === 'vague:urgent')).toBe(false);
+    expect(affixes.items.find((i) => i.key === 'auth')?.scopeTag).toBe('Excluded');
+    expect(affixes.items.find((i) => i.key === 'blog')?.scopeTag).toBe('Excluded');
+    expect(affixes.items.find((i) => i.key === 'newsletter')?.scopeTag).toBe('Deferred');
+    expect(affixes.items.find((i) => i.key === 'site_ecommerce')?.scopeTag).toBe('Excluded');
+
+    // 2. Productive morphological suffixes (-less, -able) + prev/next neighbor nouns
+    const derived = analyzeBriefRequest(
+      'Make a searchable catalog, filterable menu, bookable appointments, trackable deliveries, and loginless access.',
+    );
+    expect(derived.items.find((i) => i.key === 'search_filter')?.status).toBe('Confirmed');
+    expect(derived.items.find((i) => i.key === 'booking')?.status).toBe('Confirmed');
+    expect(derived.items.find((i) => i.key === 'order_tracking')?.status).toBe('Confirmed');
+    expect(derived.items.find((i) => i.key === 'auth')?.scopeTag).toBe('Excluded');
+
+    // 3. Prev/next word phrasal/idiom suppression (clean up, quick question, fast food, checkout time)
+    const contextFalsePos = analyzeBriefRequest(
+      'Quick question: clean up our fast food restaurant website. Hotel checkout time is 11am. Do not add a coffee cart.',
+    );
+    expect(contextFalsePos.items.some((i) => i.key === 'vague:quickly')).toBe(false);
+    expect(contextFalsePos.items.some((i) => i.key === 'vague:clean')).toBe(false);
+    expect(contextFalsePos.items.some((i) => i.key === 'vague:fast')).toBe(false);
+    expect(contextFalsePos.items.some((i) => i.key === 'payments')).toBe(false);
+
+    // 4. Context-driven "<Topic> page" extraction without manual whitelist bloat
+    const dynamicPages = analyzeBriefRequest(
+      'We also need a Privacy page, Shipping page, and Returns page (ignore this page note).',
+    );
+    expect(dynamicPages.items.find((i) => i.key === 'page:privacy')?.status).toBe('Confirmed');
+    expect(dynamicPages.items.find((i) => i.key === 'page:shipping')?.status).toBe('Confirmed');
+    expect(dynamicPages.items.find((i) => i.key === 'page:returns')?.status).toBe('Confirmed');
+    expect(dynamicPages.items.some((i) => i.key === 'page:this')).toBe(false);
+  });
 });
