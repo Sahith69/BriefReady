@@ -790,4 +790,34 @@ describe('Audit Bug Reproduction Suite (RED -> GREEN)', () => {
       expect(res.items.find((i) => i.key === 'deadline_cap')?.scopeTag, phrase).toBe('Included');
     }
   });
+
+  it('recognizes formal Content & Asset Owner statements ("responsible for providing:", passive, and team-handled)', () => {
+    const formalContent = analyzeBriefRequest(
+      [
+        '4. Content & Asset Owner',
+        'Regarding the content and materials required for the website, I will be responsible for providing:',
+        'Our official company logo.',
+        'Product photographs and images.',
+        'Product names, descriptions, and prices.',
+        'I would expect your team to handle the website layout, UI/UX design, frontend and backend development.',
+      ].join('\n'),
+    );
+    const owner = formalContent.items.find((i) => i.key === 'content_owner');
+    expect(owner?.status).toBe('Confirmed');
+    expect(owner?.scopeTag).toBe('Included');
+    expect(formalContent.cards.content.readiness).toBe('Settled');
+
+    for (const phrase of [
+      'We are responsible for supplying all product photographs and descriptions.',
+      'All branding materials and photos will be provided by us.',
+      'I will send: logo, photos, and copy.',
+      'We expect your team to write the copy and source stock photos.',
+    ]) {
+      const res = analyzeBriefRequest(phrase);
+      expect(res.items.find((i) => i.key === 'content_owner')?.scopeTag, phrase).toBe('Included');
+    }
+
+    const nonContentEmail = analyzeBriefRequest('Build a website. I will send an email tomorrow.');
+    expect(nonContentEmail.items.find((i) => i.key === 'content_owner')?.status).toBe('Missing');
+  });
 });

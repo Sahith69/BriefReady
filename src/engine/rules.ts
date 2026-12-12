@@ -1417,15 +1417,18 @@ export const RELATIVE_DEADLINE_PATTERN = new RegExp(
 export const WEEKDAY_ONLY_PATTERN = new RegExp(`\\b${WEEKDAY_PATTERN}\\b`, 'i');
 
 const CONTENT_OBJECT_PATTERN =
-  '(?:copy(?:writing)?|text|content|wording|photos?|images?|pictures?|logos?|assets?|branding|materials?|media|files?)';
+  '(?:copy(?:writing)?|text|content|wording|descriptions?|photos?|photographs?|images?|pictures?|logos?|assets?|branding(?:\\s+materials?)?|materials?|media|files?|brand\\s+(?:colou?rs?|story|info(?:rmation)?))';
+
+const CLIENT_PROVIDE_VERB =
+  '(?:be\\s+responsible\\s+for\\s+(?:providing|sending|supplying|sharing|writing|uploading|preparing)|responsible\\s+for\\s+(?:providing|sending|supplying|sharing|writing|uploading|preparing)|(?:providing|sending|supplying|sharing|writing|giving|uploading|preparing)|(?:provide|send|supply|share|write|give|upload|prepare|handle))';
 
 export const CLIENT_CONTENT_OWNER_PATTERN = new RegExp(
-  `\\b(?:(?:we|i)(?:'ll|\\s+(?:will|can))?\\s+(?:provide|send|supply|share|write|give|upload|prepare|handle)(?=\\s+(?:(?:all|the|our|some|my)\\s+(?:own\\s+)?)?${CONTENT_OBJECT_PATTERN}\\b)|client\\s+(?:provides?|sends?|supplies|writes?|uploads?)|we\\s+(?:already\\s+)?have\\s+(?:the\\s+)?${CONTENT_OBJECT_PATTERN}|all\\s+${CONTENT_OBJECT_PATTERN}\\s+(?:are\\s+)?ready)\\b`,
+  `\\b(?:(?:we|i)(?:'ll|'m|'re|\\s+(?:will|can|am|are))?\\s+${CLIENT_PROVIDE_VERB}(?=\\s*:|\\s+(?:(?:all|the|our|some|my|existing|required|product|company|official|business|brand|website|site|remaining|final|original|necessary|needed)\\s+)*(?:own\\s+)?${CONTENT_OBJECT_PATTERN}\\b)|${CONTENT_OBJECT_PATTERN}\\b[^.!?;\\n]{0,60}?\\b(?:will\\s+be|are)\\s+(?:provided|sent|supplied|uploaded|shared)\\s+by\\s+(?:us|me|the\\s+client)|client\\s+(?:provides?|sends?|supplies|writes?|uploads?|is\\s+responsible\\s+for\\s+(?:providing|content|assets))|we\\s+(?:already\\s+)?have\\s+(?:the\\s+)?${CONTENT_OBJECT_PATTERN}|all\\s+${CONTENT_OBJECT_PATTERN}\\s+(?:are\\s+)?ready)\\b`,
   'i',
 );
 
 export const BUILDER_CONTENT_OWNER_PATTERN = new RegExp(
-  `\\b(?:you(?:'ll|\\s+will)?\\s+(?:write|create|provide|source)\\s+(?:(?:all|the|our)\\s+)?${CONTENT_OBJECT_PATTERN}|need\\s+you\\s+to\\s+(?:write|create|source)\\s+(?:(?:all|the|our)\\s+)?${CONTENT_OBJECT_PATTERN}|write\\s+(?:the\\s+)?(?:copy|text|content)\\s+for\\s+us|use\\s+stock\\s+photos|copywriting\\s+included)\\b`,
+  `\\b(?:(?:you(?:'ll|\\s+will)?|(?:your|the)\\s+team(?:\\s+will)?)\\s+(?:write|create|provide|source|handle)\\s+(?:(?:all|the|our)\\s+)?${CONTENT_OBJECT_PATTERN}|(?:need|want|expect)\\s+(?:you|your\\s+team)\\s+to\\s+(?:write|create|source|provide|handle)\\s+(?:(?:all|the|our)\\s+)?${CONTENT_OBJECT_PATTERN}|write\\s+(?:the\\s+)?(?:copy|text|content)\\s+for\\s+us|use\\s+stock\\s+photos|copywriting\\s+included)\\b`,
   'i',
 );
 
