@@ -213,7 +213,11 @@ export function isGreetingOrFiller(text: string): boolean {
 function extractLocalClause(
   segmentText: string,
   matchIndex: number,
-): { clause: string; clauseStart: number } {
+): {
+  clause: string;
+  clauseStart: number;
+  additiveAsideSpans: Array<{ start: number; end: number }>;
+} {
   const separators =
     /[,;]|\b(?:but|however|although|whereas)\b|\band\s+(?=(?:we|i|you|they|it|there|also|please|want|need|include|add|keep|make|skip|exclude|omit|drop|save|leave|have|has|are|is|will|won't|don't|do\s+not|doesn't|[a-z]+\s+(?:are|is|will|won't|don't|should|must|can|might|may))\b)/gi;
   let clauseStart = 0;
@@ -257,6 +261,7 @@ function extractLocalClause(
     if (matchIndex > pStart && matchIndex < pEnd) {
       clauseStart = Math.max(clauseStart, pStart + 1);
       clauseEnd = Math.min(clauseEnd, pEnd - 1);
+      additiveAsideSpans.length = 0;
       break;
     }
     if (
@@ -269,22 +274,10 @@ function extractLocalClause(
     }
   }
 
-  let clause = segmentText.slice(clauseStart, clauseEnd);
-  if (additiveAsideSpans.length > 0) {
-    const chars = clause.split('');
-    for (const span of additiveAsideSpans) {
-      const relStart = Math.max(0, span.start - clauseStart);
-      const relEnd = Math.min(clause.length, span.end - clauseStart);
-      for (let i = relStart; i < relEnd; i += 1) {
-        chars[i] = ' ';
-      }
-    }
-    clause = chars.join('');
-  }
-
   return {
-    clause,
+    clause: segmentText.slice(clauseStart, clauseEnd),
     clauseStart,
+    additiveAsideSpans,
   };
 }
 
@@ -393,13 +386,33 @@ const APPROXIMATE_WORDING_PATTERN = new RegExp(
 const POST_NEGATION_PATTERN =
   /\b(?:not\s+needed|not\s+required|excluded|out\s+of\s+scope|skipped|not\s+ready)\b/i;
 
+function maskSpansInSlice(
+  text: string,
+  sliceStart: number,
+  spans: ReadonlyArray<{ start: number; end: number }>,
+): string {
+  if (spans.length === 0) {
+    return text;
+  }
+  const chars = text.split('');
+  for (const span of spans) {
+    const relStart = Math.max(0, span.start - sliceStart);
+    const relEnd = Math.min(text.length, span.end - sliceStart);
+    for (let i = relStart; i < relEnd; i += 1) {
+      chars[i] = ' ';
+    }
+  }
+  return chars.join('');
+}
+
 /**
  * Classifies whether a matched phrase is Included, Excluded, Deferred, or Unclear.
  */
 export function classifyPolarity(segmentText: string, matchStart: number): PolarityResult {
-  const { clause, clauseStart } = extractLocalClause(segmentText, matchStart);
+  const { clause, clauseStart, additiveAsideSpans } = extractLocalClause(segmentText, matchStart);
+  const maskedClause = maskSpansInSlice(clause, clauseStart, additiveAsideSpans);
   const localMatchOffset = Math.max(0, matchStart - clauseStart);
-  const { subClause, subClauseStart } = extractNarrowAndClause(clause, localMatchOffset);
+  const { subClause, subClauseStart } = extractNarrowAndClause(maskedClause, localMatchOffset);
   const subOffset = Math.max(0, localMatchOffset - subClauseStart);
   const beforeMatch = subClause.slice(0, subOffset);
   const afterMatch = subClause.slice(subOffset);
@@ -879,6 +892,14 @@ const NON_TOPIC_PAGE_MODIFIERS = new Set([
   'entire',
   'blank',
   'white',
+  'our',
+  'your',
+  'their',
+  'his',
+  'her',
+  'its',
+  'my',
+  'own',
   'separate',
   'dedicated',
   'individual',
@@ -994,7 +1015,12 @@ export function extractNamedPages(segmentText: string): ExtractedPageMatch[] {
   for (const tm of segmentText.matchAll(TOPIC_PAGE_SUFFIX_PATTERN)) {
     const topicWord = tm[1].trim();
     const topicLower = topicWord.toLowerCase();
-    if (NON_TOPIC_PAGE_MODIFIERS.has(topicLower) || topicLower.endsWith('-free')) {
+    if (
+      NON_TOPIC_PAGE_MODIFIERS.has(topicLower) ||
+      topicLower.endsWith('-free') ||
+      topicLower.endsWith('less') ||
+      /^(?:non|no|un)-/i.test(topicLower)
+    ) {
       continue;
     }
     const key = `page:${topicLower}`;

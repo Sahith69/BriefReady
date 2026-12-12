@@ -30,6 +30,9 @@ export function RepliesTab({
   const replyInputRef = useRef<HTMLTextAreaElement | null>(null);
 
   const openItems = analysis.items.filter((i) => i.status !== 'Confirmed');
+  const effectiveTargetItemId = openItems.some((i) => i.id === targetItemId)
+    ? targetItemId
+    : '';
   const questionsCopy = formatQuestionsForCopy(analysis);
   const outcome = analysis.lastReplyOutcome;
 
@@ -46,7 +49,7 @@ export function RepliesTab({
     if (!replyText.trim() || !hasInput) {
       return;
     }
-    onApplyReply(replyText, targetItemId || undefined);
+    onApplyReply(replyText, effectiveTargetItemId || undefined);
     setReplyText('');
     setTargetItemId('');
   };
@@ -130,6 +133,7 @@ export function RepliesTab({
                     <div
                       className="kn-row-wrap"
                       style={{ marginTop: '8px' }}
+                      role="group"
                       aria-label="Multiple-choice reply options"
                     >
                       {q.options?.map((opt) =>
@@ -139,6 +143,7 @@ export function RepliesTab({
                             type="button"
                             className="tag-neutral tag-neutral-btn font-mono"
                             title="Prefill this reply option in Client Reply"
+                            aria-label={`Prefill reply for "${q.prompt}": ${opt}`}
                             onClick={() => selectQuestionOption(opt, q.relatedItemId)}
                           >
                             {opt}
@@ -170,7 +175,7 @@ export function RepliesTab({
             <select
               id="kn-reply-target"
               className="kn-select"
-              value={targetItemId}
+              value={effectiveTargetItemId}
               disabled={!hasInput}
               onChange={(e) => setTargetItemId(e.target.value)}
             >
@@ -309,18 +314,16 @@ export function RepliesTab({
                 </button>
                 <button
                   type="button"
-                  className="btn-secondary btn-sm"
+                  className="btn-secondary btn-sm btn-adopt"
                   aria-pressed={conflict.resolvedAction === 'adopted_reply'}
-                  style={{ color: 'var(--emerald-fg)', borderColor: 'var(--emerald-bd)' }}
                   onClick={() => onResolveConflict(conflict.id, 'adopted_reply')}
                 >
                   Adopt Reply
                 </button>
                 <button
                   type="button"
-                  className="btn-secondary btn-sm"
+                  className="btn-secondary btn-sm btn-unclear"
                   aria-pressed={conflict.resolvedAction === 'marked_unclear'}
-                  style={{ color: 'var(--amber-fg)', borderColor: 'var(--amber-bd)' }}
                   onClick={() => onResolveConflict(conflict.id, 'marked_unclear')}
                 >
                   Mark Unclear

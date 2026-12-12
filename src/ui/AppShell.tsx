@@ -264,7 +264,11 @@ export function AppShell() {
 
   return (
     <div className="kn-shell">
-      <a href="#main-workspace" className="kn-skip-link">
+      <a
+        href="#main-workspace"
+        className="kn-skip-link"
+        inert={infoModal !== null ? true : undefined}
+      >
         Skip to main content
       </a>
 
@@ -584,7 +588,7 @@ export function AppShell() {
 
       {/* Toast Notification */}
       {toast && (
-        <div className="kn-toast" aria-hidden={infoModal !== null ? true : undefined}>
+        <div className="kn-toast" inert={infoModal !== null ? true : undefined}>
           <span>{toast.text}</span>
           <button
             type="button"

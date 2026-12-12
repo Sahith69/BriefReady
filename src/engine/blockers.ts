@@ -218,7 +218,9 @@ export function resolveProjectMode(items: readonly BriefItem[]): ProjectMode {
   );
 
   const hasAmbiguousPlatform = activeGoals.some(
-    (i) => i.key === 'site_platform_ambiguous' && i.status === 'Unclear',
+    (i) =>
+      (i.key === 'site_platform_ambiguous' || i.key === 'goal') &&
+      i.status === 'Unclear',
   );
   const confirmedTypes = activeGoals.filter(
     (i) =>
@@ -227,40 +229,52 @@ export function resolveProjectMode(items: readonly BriefItem[]): ProjectMode {
       !i.key?.startsWith('vague:'),
   );
 
-  if (hasAmbiguousPlatform && confirmedTypes.length === 0) {
+  if (hasAmbiguousPlatform) {
     return 'unknown';
   }
 
-  for (const item of confirmedTypes) {
+  let matchedMode: ProjectMode = 'unknown';
+  let bestRank = 0;
+  const rankFor = (item: BriefItem): { mode: ProjectMode; rank: number } => {
     if (
       item.key === 'site_mobile_app' ||
       /\b(?:mobile\s+app|ios\s+app|android\s+app|ios\b|android\b)/i.test(item.text)
     ) {
-      return 'mobile_app';
+      return { mode: 'mobile_app', rank: 4 };
     }
     if (
       item.key === 'site_ecommerce' ||
       /\b(?:online\s+store|e-?commerce|storefront)/i.test(item.text)
     ) {
-      return 'ecommerce';
+      return { mode: 'ecommerce', rank: 3 };
     }
     if (
       item.key === 'site_webapp' ||
       /\b(?:web\s*app(?:lication)?|saas|dashboard|portal|crm|erp)/i.test(item.text)
     ) {
-      return 'webapp';
+      return { mode: 'webapp', rank: 2 };
     }
     if (
       item.key === 'site_website' ||
       item.key === 'site_portfolio' ||
       item.key === 'site_landing' ||
-      (item.key === 'goal' && /\b(?:web\s*site|website|site|landing\s+page|portfolio)\b/i.test(item.text))
+      (item.key === 'goal' &&
+        /\b(?:web\s*site|website|site|landing\s+page|portfolio)\b/i.test(item.text))
     ) {
-      return 'website';
+      return { mode: 'website', rank: 1 };
+    }
+    return { mode: 'unknown', rank: 0 };
+  };
+
+  for (const item of confirmedTypes) {
+    const candidate = rankFor(item);
+    if (candidate.rank > bestRank) {
+      bestRank = candidate.rank;
+      matchedMode = candidate.mode;
     }
   }
 
-  return 'unknown';
+  return matchedMode;
 }
 
 /**
@@ -366,8 +380,18 @@ export function buildScopeCards(
     let readiness: CardReadiness = 'Empty';
 
     if (id === 'deadline') {
+      const hasConflictingDates =
+        deadlineItems.filter(
+          (i) =>
+            i.key === 'deadline_date' &&
+            i.status === 'Unclear' &&
+            i.reason?.startsWith('Two different dates stated'),
+        ).length >= 2;
       if (hasConfirmedIncluded('deadline')) {
-        if (hasExactDatePending) {
+        if (hasConflictingDates) {
+          blockedBy.push('deadline');
+          blockerReasons.push('two different dates stated');
+        } else if (hasExactDatePending) {
           blockedBy.push('deadline');
           blockerReasons.push('needs exact date');
         }
@@ -375,18 +399,11 @@ export function buildScopeCards(
           blockedBy.push('content');
           blockerReasons.push('needs content owner');
         }
-        if (hasUnclear('deadline') && !hasExactDatePending) {
+        if (hasUnclear('deadline') && !hasExactDatePending && !hasConflictingDates) {
           blockerReasons.push('clarify timing words');
         }
         readiness = blockerReasons.length > 0 ? 'Stated, not ready' : 'Settled';
       } else if (hasUnclear('deadline')) {
-        const hasConflictingDates =
-          deadlineItems.filter(
-            (i) =>
-              i.key === 'deadline_date' &&
-              i.status === 'Unclear' &&
-              i.reason?.startsWith('Two different dates stated'),
-          ).length >= 2;
         readiness = 'Stated, not ready';
         blockerReasons.push(
           hasConflictingDates ? 'two different dates stated' : 'needs concrete date',
@@ -669,7 +686,9 @@ export function buildQuestions(
         isFoundationalGoal,
       );
     } else if (item.status === 'Unclear') {
-      const isPlatformAmbiguity = item.key === 'site_platform_ambiguous';
+      const isPlatformAmbiguity =
+        item.key === 'site_platform_ambiguous' ||
+        (item.cardId === 'goal' && item.key === 'goal');
       const unlocksCards = computeUnlocksCards(
         item.cardId,
         cards,
@@ -700,8 +719,11 @@ export function buildQuestions(
       }
 
       if (isPlatformAmbiguity) {
-        const quoted = item.quote ?? 'website/app';
-        prompt = `You mentioned "${quoted}" — which platform are we building (website, web app, mobile app, or something else), and who is it for?`;
+        const quoted = item.quote ?? 'project type';
+        prompt =
+          item.key === 'goal'
+            ? `You noted "${quoted}" — which platform are we building (website, web app, mobile app, or something else), and who is it for?`
+            : `You mentioned "${quoted}" — which platform are we building (website, web app, mobile app, or something else), and who is it for?`;
         priority = 'High';
         options = PROJECT_TYPE_OPTIONS;
       } else if (item.key === 'deadline_date') {
@@ -716,7 +738,7 @@ export function buildQuestions(
               item.reason.includes('ambiguous')),
         );
         prompt = hasTwoDatesReason
-          ? `Two different dates were stated — confirm whether "${quoted}" is your firm launch date (or specify one final date).`
+          ? (item.reason as string)
           : hasDateValidationReason
             ? `Please clarify "${quoted}" (${item.reason}) — what exact upcoming launch date should we target?`
             : quoted && EXPLICIT_DATE_PATTERN.test(quoted)

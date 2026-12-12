@@ -27,7 +27,7 @@ export function HighlightedText({ text, items, messageId }: HighlightedTextProps
   const slices = buildHighlightSlices(text, items, messageId);
 
   return (
-    <div className="kn-source-box" aria-label="Verbatim quote highlights">
+    <div className="kn-source-box" role="group" aria-label="Verbatim quote highlights">
       {slices.map((slice) =>
         slice.variant === 'plain' ? (
           <span key={`${slice.start}-${slice.end}`}>{slice.text}</span>

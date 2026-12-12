@@ -1,11 +1,12 @@
 import { recomputeAnalysis } from './blockers.ts';
 import { extractClaimsFromSegment } from './extract.ts';
-import { createSourceIndex, resolveQuoteSpan } from './quotes.ts';
+import { createSourceIndex, normalizeWithMap, resolveQuoteSpan } from './quotes.ts';
 import { VAGUE_PROMPT_BY_KEY } from './lexicon.ts';
 import {
   EXPLICIT_DATE_PATTERN,
   VAGUE_TERMS,
   classifyPolarity,
+  inspectExplicitDate,
   segmentMessage,
 } from './rules.ts';
 import type {
@@ -134,12 +135,17 @@ export function resolveAmbiguousMatch(
     let chosenReason = 'User selected intended occurrence';
 
     if (msgText) {
-      const segs = segmentMessage(msgText);
+      const normMap = normalizeWithMap(msgText, true);
+      const chosenNormStart = Math.max(
+        0,
+        normMap.startMap.findIndex((rawIdx) => rawIdx >= chosen.start),
+      );
+      const segs = segmentMessage(normMap.normalized);
       const enclosingSeg = segs.find(
-        (s) => chosen.start >= s.start && chosen.end <= s.end,
+        (s) => chosenNormStart >= s.start && chosenNormStart < s.end,
       );
       if (enclosingSeg) {
-        const localOffset = Math.max(0, chosen.start - enclosingSeg.start);
+        const localOffset = Math.max(0, chosenNormStart - enclosingSeg.start);
         const polarity = classifyPolarity(enclosingSeg.text, localOffset);
         chosenPolarityStatus = polarity.status;
         if (polarity.scopeTag) {
@@ -154,9 +160,23 @@ export function resolveAmbiguousMatch(
     const isVagueKey = Boolean(item.key?.startsWith('vague:'));
     const explicitCalendarDate =
       chosenQuote !== undefined && EXPLICIT_DATE_PATTERN.test(chosenQuote);
+    const dateInspection =
+      item.key === 'deadline_date' && explicitCalendarDate && chosenQuote
+        ? inspectExplicitDate(chosenQuote)
+        : undefined;
+    const dateRejectedByValidation = Boolean(
+      dateInspection &&
+        (!dateInspection.isValid ||
+          dateInspection.isPast ||
+          dateInspection.isAmbiguousOrder),
+    );
+    if (dateRejectedByValidation && dateInspection?.reason) {
+      chosenReason = dateInspection.reason;
+    }
     const staysUnclear =
       isVagueKey ||
       (item.key === 'deadline_date' && !explicitCalendarDate) ||
+      dateRejectedByValidation ||
       Boolean(item.reason?.startsWith('Tentative')) ||
       quoteUnclear ||
       chosenPolarityStatus === 'Unclear';

@@ -302,8 +302,50 @@ describe('BriefReady production UI rendering, persistence, and XSS safety', () =
         onSwitchTab={() => {}}
       />,
     );
-    expect(repliesHtml).toContain('<button type="button"');
+    expect(repliesHtml).toContain('class="tag-neutral tag-neutral-btn font-mono"');
+    expect(repliesHtml).toContain('role="group"');
     expect(repliesHtml).toContain('(C) Mobile app (iOS / Android)');
     expect(repliesHtml).not.toContain('main goal of the website');
+  });
+
+  it('rejects malformed optional arrays/strings in persisted storage and renders overlapping highlights without losing slices', () => {
+    const store = createMemoryStorage();
+    const valid = analyzeBriefRequest('Build a website.');
+    saveWorkspace({ rawText: 'Build a website.', analysis: valid }, store);
+    const parsed = JSON.parse(store.getItem('briefready.workspace.v1')!);
+    parsed.analysis.questions[0].options = 'not-an-array';
+    store.setItem('briefready.workspace.v1', JSON.stringify(parsed));
+    expect(loadSavedWorkspace(store)).toBeNull();
+
+    const overlapText = 'Maybe build a modern blog here.';
+    const overlapSlices = buildHighlightSlices(
+      overlapText,
+      [
+        {
+          id: 'outer-1',
+          cardId: 'goal',
+          text: 'Outer confirmed phrase',
+          status: 'Confirmed',
+          scopeTag: 'Included',
+          provenance: 'client',
+          span: { start: 0, end: 25, sourceMessageId: 'original' },
+          sourceMessageId: 'original',
+        },
+        {
+          id: 'inner-1',
+          cardId: 'goal',
+          text: 'Vague term: "modern"',
+          status: 'Unclear',
+          provenance: 'client',
+          span: { start: 14, end: 20, sourceMessageId: 'original' },
+          sourceMessageId: 'original',
+        },
+      ],
+      'original',
+    );
+    expect(overlapSlices.map((s) => s.text).join('')).toBe(overlapText);
+    expect(overlapSlices.some((s) => s.variant === 'confirmed' && s.text === 'Maybe build a ')).toBe(true);
+    expect(overlapSlices.some((s) => s.variant === 'unclear' && s.text === 'modern')).toBe(true);
+    expect(overlapSlices.some((s) => s.variant === 'confirmed' && s.text === ' blog')).toBe(true);
   });
 });

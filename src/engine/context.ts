@@ -118,6 +118,17 @@ function readWordsForward(text: string, fromIndex: number): [string, string] {
 }
 
 /**
+ * Checks whether `[start, end)` overlaps any already-claimed span.
+ */
+export function hasOverlappingSpan(
+  spans: ReadonlyArray<{ start: number; end: number }>,
+  start: number,
+  end: number,
+): boolean {
+  return spans.some((s) => Math.max(s.start, start) < Math.min(s.end, end));
+}
+
+/**
  * Extracts immediate adjacent characters, two left/right words, and any enclosing
  * hyphenated compound token around `[matchStart, matchEnd)` for contextual disambiguation.
  */
@@ -138,12 +149,29 @@ export function extractTokenWindow(
     compoundEnd += 1;
   }
 
+  const prevChar =
+    matchStart >= 2 &&
+    text[matchStart - 1] === '-' &&
+    ASCII_WORD_CHAR.test(text[matchStart - 2])
+      ? '-'
+      : matchStart > 0
+        ? text[matchStart - 1]
+        : '';
+  const nextChar =
+    matchEnd + 1 < text.length &&
+    text[matchEnd] === '-' &&
+    ASCII_WORD_CHAR.test(text[matchEnd + 1])
+      ? '-'
+      : matchEnd < text.length
+        ? text[matchEnd]
+        : '';
+
   return {
     matchStart,
     matchEnd,
     matched: text.slice(matchStart, matchEnd),
-    prevChar: matchStart > 0 ? text[matchStart - 1] : '',
-    nextChar: matchEnd < text.length ? text[matchEnd] : '',
+    prevChar,
+    nextChar,
     prevWord,
     prevWord2,
     nextWord,
@@ -198,7 +226,7 @@ export function shouldSkipLexiconMatch(
       return true;
     }
     if (
-      (key === 'vague:quickly' || key === 'vague:quick') &&
+      key === 'vague:quickly' &&
       QUICK_CONVERSATIONAL_NEXT.has(win.nextWord)
     ) {
       return true;
@@ -217,13 +245,6 @@ export function shouldSkipLexiconMatch(
       key === 'payments' &&
       matchedLower === 'cart' &&
       CART_NON_ECOM_PREV.has(win.prevWord)
-    ) {
-      return true;
-    }
-    if (
-      key === 'search_filter' &&
-      matchedLower === 'search' &&
-      (win.nextWord === 'engine' || win.nextWord === 'engines')
     ) {
       return true;
     }
@@ -277,9 +298,25 @@ const MORPHOLOGICAL_FEATURE_RULES: readonly StemRule[] = [
     reason: 'Excluded via negating prefix/suffix',
   },
   {
-    pattern: /^(?:blog|comment|newsletter|ad)less$/i,
+    pattern: /^blogless$/i,
     key: 'blog',
     text: 'Blog',
+    status: 'Confirmed',
+    scopeTag: 'Excluded',
+    reason: 'Excluded via "-less" suffix',
+  },
+  {
+    pattern: /^commentless$/i,
+    key: 'community_social',
+    text: 'Comments section',
+    status: 'Confirmed',
+    scopeTag: 'Excluded',
+    reason: 'Excluded via "-less" suffix',
+  },
+  {
+    pattern: /^newsletterless$/i,
+    key: 'newsletter',
+    text: 'Newsletter signup',
     status: 'Confirmed',
     scopeTag: 'Excluded',
     reason: 'Excluded via "-less" suffix',
@@ -357,10 +394,7 @@ export function scanMorphologicalFeatures(
     const start = m.index ?? 0;
     const rawToken = m[0];
     const end = start + rawToken.length;
-    const overlaps = claimedSpans.some(
-      (s) => Math.max(s.start, start) < Math.min(s.end, end),
-    );
-    if (overlaps) {
+    if (hasOverlappingSpan(claimedSpans, start, end)) {
       continue;
     }
 
@@ -372,38 +406,22 @@ export function scanMorphologicalFeatures(
       if (rule.requiresNeighbor && !rule.requiresNeighbor(win)) {
         continue;
       }
-      const key =
-        rawToken.toLowerCase().startsWith('newsletter')
-          ? 'newsletter'
-          : rawToken.toLowerCase().startsWith('ad')
-            ? 'ads'
-            : rule.key;
-      const label =
-        key === 'newsletter'
-          ? 'Newsletter signup'
-          : key === 'ads'
-            ? 'Advertising placements'
-            : rule.text;
-      const sig = `${key}|${rule.status}|${rule.scopeTag}`;
+      const sig = `${rule.key}|${rule.status}|${rule.scopeTag}`;
       if (seenSignatures.has(sig)) {
         break;
       }
       seenSignatures.add(sig);
-      const quote =
-        rule.requiresNeighbor && win.nextWord
-          ? `${rawToken} ${segText.slice(end).match(/^\s+([a-z]+)/i)?.[1] ?? win.nextWord}`.trim()
-          : rawToken;
       results.push({
         cardId: 'features',
-        key,
-        text: label,
+        key: rule.key,
+        text: rule.text,
         status: rule.status,
         scopeTag: rule.scopeTag,
-        quote,
+        quote: rawToken,
         reason: rule.reason,
-        resolvesKeys: ['features', key],
+        resolvesKeys: ['features', rule.key],
         start,
-        end: start + quote.length,
+        end,
       });
       break;
     }

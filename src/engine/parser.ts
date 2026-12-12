@@ -121,17 +121,22 @@ export function analyzeBriefRequest(
     });
   });
 
-  // Only treat an explicit date as confirmed if it is actually Included (not "Not May 22").
-  const hasConfirmedExplicitDate = extractedSegments.some(({ claims }) =>
-    claims.some(
-      (c) =>
+  // Treat an explicit date as confirmed only when non-conflicting explicit dates are Included.
+  const confirmedExplicitDateQuotes = new Set<string>();
+  for (const entry of extractedSegments) {
+    for (const c of entry.claims) {
+      if (
         c.key === 'deadline_date' &&
         c.isExplicitDate &&
         c.status === 'Confirmed' &&
         c.scopeTag !== 'Excluded' &&
-        c.scopeTag !== 'Deferred',
-    ),
-  );
+        c.scopeTag !== 'Deferred'
+      ) {
+        confirmedExplicitDateQuotes.add(c.quote.trim().toLowerCase());
+      }
+    }
+  }
+  const hasConfirmedExplicitDate = confirmedExplicitDateQuotes.size === 1;
 
   const candidates: CandidatePoint[] = [];
   let hasPriorNonExcludedGoal = false;
@@ -394,11 +399,14 @@ function reconcileInitialContradictions(items: BriefItem[]): BriefItem[] {
       }
     }
     if (hasConflict) {
+      const isNonExcludedDateConflict =
+        group[0].key === 'deadline_date' &&
+        group.every((item) => item.scopeTag !== 'Excluded');
       const distinctDates = Array.from(
         new Set(group.map((item) => item.quote ?? item.text)),
       );
       const conflictNote =
-        group[0].key === 'deadline_date' && distinctDates.length >= 2
+        isNonExcludedDateConflict && distinctDates.length >= 2
           ? `Two different dates stated (${distinctDates.join(' vs. ')}) — confirm which launch date applies`
           : undefined;
       for (const item of group) {

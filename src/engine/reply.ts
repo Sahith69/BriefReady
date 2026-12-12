@@ -38,20 +38,20 @@ const OPTION_C_UNDECIDED_CONTENT =
   /(?:^|[\s,;])(\(c\)|option\s*c|[12]\s*c(?=$|[\s,.;:!?])|c\s*[-–:]\s*not\s+decided(?:\s+yet)?|not\s+decided(?:\s+yet)?)(?=$|[\s,.;:!?])/i;
 
 const OPTION_2_A_CLIENT_CONTENT =
-  /(?:^|[\s,;])(2\s*a(?=$|[\s,.;:!?])|a\s*[-–:]\s*(?:we|client|i))(?=$|[\s,.;:!?])/i;
+  /(?:^|[\s,;])(2\s*a(?=$|[\s,.;:!?])|\(a\)\s*client|a\s*[-–:]\s*(?:we|client|i))(?=$|[\s,.;:!?])/i;
 
 const OPTION_2_B_BUILDER_CONTENT =
-  /(?:^|[\s,;])(2\s*b(?=$|[\s,.;:!?])|b\s*[-–:]\s*(?:you|builder))(?=$|[\s,.;:!?])/i;
+  /(?:^|[\s,;])(2\s*b(?=$|[\s,.;:!?])|\(b\)\s*builder|b\s*[-–:]\s*(?:you|builder)|builder\s+writes(?:\/sources)?\s+content)(?=$|[\s,.;:!?])/i;
 
 const OPTION_2_C_UNDECIDED_CONTENT =
-  /(?:^|[\s,;])(2\s*c(?=$|[\s,.;:!?])|c\s*[-–:]\s*not\s+decided(?:\s+yet)?)(?=$|[\s,.;:!?])/i;
+  /(?:^|[\s,;])(2\s*c(?=$|[\s,.;:!?])|\(c\)\s*not\s+decided(?:\s+yet)?|c\s*[-–:]\s*not\s+decided(?:\s+yet)?)(?=$|[\s,.;:!?])/i;
 
 const EXPLICIT_GOAL_1_OPTION_PATTERN = /\b1\s*[abcd]\b/i;
 
 const STANDALONE_OPTION_CODE = /^(?:\(?[abcd]\)|option\s*[abcd]|[12]\s*[abcd])$/i;
 
 const EXPLICIT_CONTENT_CUE =
-  /\b(?:content|copy|text|photos?|images?|branding|assets?|client\s+provides|builder\s+writes|we\s+(?:write|provide|send)|i\s+(?:provide|write|send)|you\s+(?:write|provide|source)|2\s*[abc])\b/i;
+  /\b(?:content|copy|text|photos?|images?|branding|assets?|client\s+provides|builder\s+writes(?:\s*\/\s*sources)?|we\s+(?:write|provide|send)|i\s+(?:provide|write|send)|you\s+(?:write|provide|source)|2\s*[abc])\b|(?:\(b\)|option\s*b)\s*builder\b|(?:\(c\)|option\s*c)\s*not\s+decided/i;
 
 const GOAL_OPTION_SPECS: ReadonlyArray<{
   letter: 'a' | 'b' | 'c' | 'd';
@@ -251,7 +251,8 @@ export function applyClientReply(
     (i) =>
       i.cardId === 'goal' &&
       (i.id === 'missing-goal' ||
-        (i.key === 'site_platform_ambiguous' && i.status === 'Unclear')),
+        ((i.key === 'site_platform_ambiguous' || i.key === 'goal') &&
+          i.status === 'Unclear')),
   );
   const allowContentOptionShortcut =
     !contentOwnerConfirmed && (!targetItem || targetIsContent);
@@ -289,7 +290,10 @@ export function applyClientReply(
     const optionClaims: ExtractedReplyClaim[] = [];
     const cleanedSeg = trimPunctuation(effectiveSeg);
     const hasMultiListPattern =
-      /\(a\)/i.test(cleanedSeg) && /\(b\)/i.test(cleanedSeg);
+      (/\([abcd]\)/i.test(cleanedSeg) &&
+        /\([abcd]\)/i.test(cleanedSeg.replace(/\([abcd]\)/i, ''))) ||
+      /\boption\s*[abcd]\s*(?:or|\/|,)\s*(?:option\s*)?[abcd]\b/i.test(cleanedSeg) ||
+      /\b1\s*[abcd]\s*(?:or|\/)\s*1?\s*[abcd]\b/i.test(cleanedSeg);
     const hasExplicitGoalCode = EXPLICIT_GOAL_1_OPTION_PATTERN.test(cleanedSeg);
 
     const shouldTryGoalOptions =
@@ -335,7 +339,8 @@ export function applyClientReply(
         targetIsContent ||
         STANDALONE_OPTION_CODE.test(cleanedSeg) ||
         /\b(?:option\s*[abc]|[12]\s*[abc])\b/i.test(cleanedSeg) ||
-        (/\b(?:content|copy|text|photos?|images?|branding)\b/i.test(cleanedSeg) &&
+        ((/\b(?:content|copy|text|photos?|images?|branding)\b/i.test(cleanedSeg) ||
+          EXPLICIT_CONTENT_CUE.test(cleanedSeg)) &&
           !/\bpages?:/i.test(cleanedSeg));
 
       if ((isOptionEligible || targetIsContent) && !hasMultiListPattern) {
@@ -558,8 +563,15 @@ export function applyClientReply(
         continue;
       }
 
-      // Skip identical restated claims from earlier messages instead of duplicating rows.
-      const alreadyConfirmedSame = nextItems.some(
+      // Skip identical restated claims from earlier messages (or non-repeatable claims within this reply).
+      const isRepeatableQuoteKey =
+        claim.key.startsWith('vague:') ||
+        claim.key === 'deadline_date' ||
+        claim.key === 'deadline_cap';
+      const sameMsgPool = isRepeatableQuoteKey
+        ? nextItems
+        : [...nextItems, ...replyNewItems];
+      const alreadyConfirmedSame = sameMsgPool.some(
         (existing) =>
           existing.status === 'Confirmed' &&
           existing.provenance !== 'builder' &&

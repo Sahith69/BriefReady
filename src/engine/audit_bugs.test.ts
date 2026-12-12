@@ -8,6 +8,7 @@ import {
   getLexiconStats,
   removeChecklistItem,
   resolveAmbiguousMatch,
+  resolveProjectMode,
   resolveScopeConflict,
   segmentMessage,
   setCardBuilderGuess,
@@ -588,5 +589,88 @@ describe('Audit Bug Reproduction Suite (RED -> GREEN)', () => {
     expect(dynamicPages.items.find((i) => i.key === 'page:shipping')?.status).toBe('Confirmed');
     expect(dynamicPages.items.find((i) => i.key === 'page:returns')?.status).toBe('Confirmed');
     expect(dynamicPages.items.some((i) => i.key === 'page:this')).toBe(false);
+  });
+
+  it('preserves quotes across mid-clause parens, morphological polarity, curly resolveAmbiguousMatch, and deadline contradictions', () => {
+    // 1. Mid-clause parenthetical isolation preserves outer Excluded quote
+    const midParen = analyzeBriefRequest(
+      "Don't need a blog (maybe a gallery too) right now.",
+    );
+    const blogExcl = midParen.items.find((i) => i.key === 'blog');
+    expect(blogExcl?.status).toBe('Confirmed');
+    expect(blogExcl?.scopeTag).toBe('Excluded');
+    expect(blogExcl?.span).toBeDefined();
+    expect(midParen.items.find((i) => i.key === 'gallery')?.status).toBe('Unclear');
+
+    // 2. Morphological polarity & comma-separated trackable quote + commentless/hyphen-space guards
+    const morphCases = analyzeBriefRequest(
+      "We don't need a searchable catalog. Maybe seo-ready later. Make orders trackable, please. Keep it commentless.",
+    );
+    expect(morphCases.items.find((i) => i.key === 'search_filter')?.scopeTag).toBe('Excluded');
+    expect(morphCases.items.find((i) => i.key === 'seo')?.status).toBe('Unclear');
+    expect(morphCases.items.find((i) => i.key === 'order_tracking')?.status).toBe('Confirmed');
+    expect(morphCases.items.find((i) => i.key === 'community_social')?.scopeTag).toBe('Excluded');
+
+    const spaceHyphenAndStopwords = analyzeBriefRequest(
+      'Show blog- free samples on our page and updates on the non-blog page.',
+    );
+    expect(
+      spaceHyphenAndStopwords.items.some(
+        (i) => i.key === 'blog' && i.quote === 'blog- free',
+      ),
+    ).toBe(false);
+    expect(
+      spaceHyphenAndStopwords.items.some(
+        (i) => i.key === 'page:our' || i.key === 'page:non-blog',
+      ),
+    ).toBe(false);
+
+    // 3. resolveAmbiguousMatch rejects past repeated dates & respects curly apostrophes
+    const pastDup = analyzeBriefRequest('Launch 2020-01-01 and update 2020-01-01.');
+    const pastItem = pastDup.items.find((i) => i.key === 'deadline_date')!;
+    const pickedPast = resolveAmbiguousMatch(pastDup, pastItem.id, 0);
+    expect(pickedPast.items.find((i) => i.id === pastItem.id)?.status).toBe('Unclear');
+
+    const curlyDup = analyzeBriefRequest('We don\u2019t target Friday. Maybe by Friday.');
+    const curlyItem = curlyDup.items.find((i) => i.key === 'deadline_date')!;
+    const pickedCurly = resolveAmbiguousMatch(curlyDup, curlyItem.id, 0);
+    expect(pickedCurly.items.find((i) => i.id === curlyItem.id)?.scopeTag).toBe('Excluded');
+
+    // 4. Conflicting initial dates + deadline cap keeps "two different dates stated" & single consolidated question
+    const twoDatesWithCap = analyzeBriefRequest(
+      'Launch May 15. Launch June 10. No later than Friday.',
+      { referenceDate: new Date(2026, 3, 1) },
+    );
+    expect(twoDatesWithCap.cards.deadline.blockerReasons).toContain('two different dates stated');
+    const conflictQs = twoDatesWithCap.questions.filter((q) =>
+      q.prompt.includes('Two different dates stated'),
+    );
+    expect(conflictQs).toHaveLength(1);
+
+    // 5. Project mode specificity + reply multi-option guard + intra-reply dedupe + full content options
+    const multiGoal = analyzeBriefRequest('We need a website. It is an online store.');
+    expect(resolveProjectMode(multiGoal.items)).toBe('ecommerce');
+
+    const openProject = analyzeBriefRequest('hey need a project by 13/12/2026');
+    const ambReply = applyClientReply(openProject, 'Option A or Option B');
+    expect(ambReply.lastReplyOutcome?.resolvedItemIds).toHaveLength(0);
+
+    const optD = applyClientReply(openProject, '(D)');
+    expect(optD.questions[0].options?.length).toBe(4);
+
+    const optCContent = applyClientReply(openProject, '(C) Not decided yet');
+    expect(optCContent.items.find((i) => i.key === 'content_owner')?.status).toBe('Unclear');
+    expect(optCContent.items.find((i) => i.key === 'site_mobile_app')).toBeUndefined();
+
+    const optBContent = applyClientReply(openProject, '(B) Builder writes/sources content');
+    expect(optBContent.items.find((i) => i.key === 'content_owner')?.text).toContain('Builder writes');
+
+    const dupBlogReply = applyClientReply(multiGoal, 'Add a blog. Also we need a blog.');
+    expect(dupBlogReply.items.filter((i) => i.key === 'blog')).toHaveLength(1);
+
+    // 6. C1 + implicit bidi marks stripped from exported brief
+    const dirtyExport = analyzeBriefRequest('Build a website.\u009b\u200f');
+    const exported = formatBriefForCopy(dirtyExport);
+    expect(exported).not.toMatch(/[\u009b\u200e\u200f\u061c]/);
   });
 });

@@ -1,6 +1,7 @@
 import {
   classifyAffixPolarity,
   extractTokenWindow,
+  hasOverlappingSpan,
   scanMorphologicalFeatures,
   shouldSkipLexiconMatch,
 } from './context.ts';
@@ -42,6 +43,30 @@ const GOAL_PRIORITY: Record<string, number> = {
 
 const ECOMMERCE_GOAL_DEF = SITE_GOAL_DEFS.find((d) => d.key === 'site_ecommerce');
 const SUPPORT_24_7_DEF = FEATURE_DEFS.find((d) => d.key === 'support_24_7');
+
+function resolveAffixAwarePolarity(
+  polarity: ReturnType<typeof classifyPolarity>,
+  affixPolarity: ReturnType<typeof classifyAffixPolarity>,
+): { status: PointStatus; scopeTag?: ScopeTag; reason?: string } {
+  if (polarity.status === 'Unclear') {
+    return { status: 'Unclear', reason: polarity.reason };
+  }
+  if (affixPolarity === 'Excluded') {
+    return {
+      status: 'Confirmed',
+      scopeTag: 'Excluded',
+      reason: 'Excluded by prefix/suffix',
+    };
+  }
+  if (affixPolarity === 'Deferred') {
+    return {
+      status: 'Confirmed',
+      scopeTag: 'Deferred',
+      reason: 'Deferred to a later phase',
+    };
+  }
+  return polarity;
+}
 
 export interface ExtractedClaim {
   cardId: CardId;
@@ -115,10 +140,7 @@ export function extractClaimsFromSegment(
   for (const def of goalCandidates) {
     const mStart = def.index;
     const mEnd = def.end;
-    const overlaps = claimedGoalSpans.some(
-      (s) => Math.max(s.start, mStart) < Math.min(s.end, mEnd),
-    );
-    if (overlaps) {
+    if (hasOverlappingSpan(claimedGoalSpans, mStart, mEnd)) {
       continue;
     }
 
@@ -129,23 +151,15 @@ export function extractClaimsFromSegment(
       def.key === 'site_platform_ambiguous' &&
       affixPolarity !== 'Excluded' &&
       polarity.scopeTag !== 'Excluded';
-    const effectiveStatus = isAmbiguousPlatform
-      ? 'Unclear'
-      : affixPolarity
-        ? 'Confirmed'
-        : polarity.status;
-    const effectiveScopeTag = isAmbiguousPlatform
-      ? undefined
-      : (affixPolarity ?? polarity.scopeTag);
-    const reason = isAmbiguousPlatform
-      ? 'Clarify whether you need a marketing website, web app, or mobile app'
-      : affixPolarity === 'Excluded'
-        ? 'Excluded by prefix/suffix'
-        : affixPolarity === 'Deferred'
-          ? 'Deferred to a later phase'
-          : polarity.reason;
+    const resolved = isAmbiguousPlatform
+      ? {
+          status: 'Unclear' as const,
+          scopeTag: undefined,
+          reason: 'Clarify whether you need a marketing website, web app, or mobile app',
+        }
+      : resolveAffixAwarePolarity(polarity, affixPolarity);
     const isIncluded =
-      effectiveStatus === 'Confirmed' && effectiveScopeTag === 'Included';
+      resolved.status === 'Confirmed' && resolved.scopeTag === 'Included';
     if (hasIncludedGoal && isIncluded) {
       continue;
     }
@@ -157,17 +171,17 @@ export function extractClaimsFromSegment(
     const quote =
       affixPolarity
         ? win.compoundToken
-        : effectiveScopeTag === 'Excluded'
+        : resolved.scopeTag === 'Excluded'
           ? extractContextualClause(segText, mStart)
           : trimPunctuation(def.rawMatch);
     claims.push({
       cardId: def.cardId,
       key: def.key,
       text: def.label,
-      status: effectiveStatus,
-      scopeTag: effectiveScopeTag,
+      status: resolved.status,
+      scopeTag: resolved.scopeTag,
       quote,
-      reason,
+      reason: resolved.reason,
       resolvesKeys: ['goal', 'site_platform_ambiguous', def.key],
     });
   }
@@ -244,10 +258,7 @@ export function extractClaimsFromSegment(
   }
 
   for (const hit of FEATURE_LEXICON_SCANNER.scan(segText)) {
-    const overlaps = claimedFeatureSpans.some(
-      (s) => Math.max(s.start, hit.index) < Math.min(s.end, hit.end),
-    );
-    if (overlaps) {
+    if (hasOverlappingSpan(claimedFeatureSpans, hit.index, hit.end)) {
       continue;
     }
     const win = extractTokenWindow(segText, hit.index, hit.end);
@@ -256,15 +267,8 @@ export function extractClaimsFromSegment(
     }
     const affixPolarity = classifyAffixPolarity(win);
     const polarity = classifyPolarity(segText, hit.index);
-    const effectiveStatus = affixPolarity ? 'Confirmed' : polarity.status;
-    const effectiveScopeTag = affixPolarity ?? polarity.scopeTag;
-    const reason =
-      affixPolarity === 'Excluded'
-        ? 'Excluded by prefix/suffix'
-        : affixPolarity === 'Deferred'
-          ? 'Deferred to a later phase'
-          : polarity.reason;
-    const sig = `${hit.meta.key}|${effectiveStatus}|${effectiveScopeTag ?? ''}`;
+    const resolved = resolveAffixAwarePolarity(polarity, affixPolarity);
+    const sig = `${hit.meta.key}|${resolved.status}|${resolved.scopeTag ?? ''}`;
     if (seenFeatureSignatures.has(sig)) {
       continue;
     }
@@ -272,17 +276,17 @@ export function extractClaimsFromSegment(
     claimedFeatureSpans.push({ start: hit.index, end: hit.end });
     const quote = affixPolarity
       ? win.compoundToken
-      : effectiveScopeTag === 'Excluded' || effectiveScopeTag === 'Deferred'
+      : resolved.scopeTag === 'Excluded' || resolved.scopeTag === 'Deferred'
         ? extractContextualClause(segText, hit.index)
         : trimPunctuation(hit.matched);
     claims.push({
       cardId: hit.meta.cardId,
       key: hit.meta.key,
       text: hit.meta.label,
-      status: effectiveStatus,
-      scopeTag: effectiveScopeTag,
+      status: resolved.status,
+      scopeTag: resolved.scopeTag,
       quote,
-      reason,
+      reason: resolved.reason,
       resolvesKeys: ['features', hit.meta.key],
     });
   }
@@ -292,15 +296,27 @@ export function extractClaimsFromSegment(
     claimedFeatureSpans,
     seenFeatureSignatures,
   )) {
+    const polarity =
+      morph.scopeTag === 'Excluded'
+        ? {
+            status: morph.status,
+            scopeTag: morph.scopeTag,
+            reason: morph.reason,
+          }
+        : classifyPolarity(segText, morph.start);
+    const quote =
+      polarity.scopeTag === 'Excluded' || polarity.scopeTag === 'Deferred'
+        ? extractContextualClause(segText, morph.start)
+        : morph.quote;
     claimedFeatureSpans.push({ start: morph.start, end: morph.end });
     claims.push({
       cardId: morph.cardId,
       key: morph.key,
       text: morph.text,
-      status: morph.status,
-      scopeTag: morph.scopeTag,
-      quote: morph.quote,
-      reason: morph.reason,
+      status: polarity.status,
+      scopeTag: polarity.scopeTag,
+      quote: quote || morph.quote,
+      reason: polarity.reason ?? morph.reason,
       resolvesKeys: morph.resolvesKeys,
     });
   }

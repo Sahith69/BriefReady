@@ -75,7 +75,9 @@ export function BriefCardsTab({
 
   const editInputRef = useRef<HTMLInputElement | null>(null);
   const editBtnRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
+  const cardHeadRefs = useRef<Map<CardId, HTMLButtonElement>>(new Map());
   const restoreFocusIdRef = useRef<string | null>(null);
+  const restoreFocusCardRef = useRef<CardId | null>(null);
 
   const briefText = formatBriefForCopy(analysis);
   const nextActionHints = getCardNextActionHints(analysis.items);
@@ -87,6 +89,9 @@ export function BriefCardsTab({
     for (const id of CARD_ORDER) {
       next[id] = nextState;
     }
+    if (!nextState) {
+      setEditing(null);
+    }
     setExpandedCards(next);
   };
 
@@ -95,12 +100,20 @@ export function BriefCardsTab({
       editInputRef.current?.focus();
     } else if (restoreFocusIdRef.current) {
       const targetId = restoreFocusIdRef.current;
+      const fallbackCardId = restoreFocusCardRef.current;
       restoreFocusIdRef.current = null;
-      editBtnRefs.current.get(targetId)?.focus();
+      restoreFocusCardRef.current = null;
+      const btn = editBtnRefs.current.get(targetId);
+      if (btn) {
+        btn.focus();
+      } else if (fallbackCardId) {
+        cardHeadRefs.current.get(fallbackCardId)?.focus();
+      }
     }
   }, [editing?.itemId]);
 
   const startEdit = (item: BriefItem) => {
+    restoreFocusCardRef.current = item.cardId;
     setEditing({
       itemId: item.id,
       text: item.text,
@@ -272,15 +285,30 @@ export function BriefCardsTab({
                   >
                     <h3 style={{ margin: 0 }}>
                       <button
+                        ref={(el) => {
+                          if (el) {
+                            cardHeadRefs.current.set(cardId, el);
+                          } else {
+                            cardHeadRefs.current.delete(cardId);
+                          }
+                        }}
                         type="button"
                         className="br-box-head"
                         aria-expanded={isExpanded}
-                        onClick={() =>
+                        onClick={() => {
+                          const willCollapse = isExpanded;
+                          if (
+                            willCollapse &&
+                            editing &&
+                            card.items.some((i) => i.id === editing.itemId)
+                          ) {
+                            setEditing(null);
+                          }
                           setExpandedCards((prev) => ({
                             ...prev,
                             [cardId]: !prev[cardId],
-                          }))
-                        }
+                          }));
+                        }}
                       >
                         <span className="br-box-top">
                           <StatusBadge visual={getCardReadinessVisual(card.readiness)} />

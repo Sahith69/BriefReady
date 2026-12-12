@@ -76,6 +76,15 @@ function isValidBriefItem(item: unknown): boolean {
   ) {
     return false;
   }
+  if (item.quote !== undefined && typeof item.quote !== 'string') {
+    return false;
+  }
+  if (item.reason !== undefined && typeof item.reason !== 'string') {
+    return false;
+  }
+  if (item.key !== undefined && typeof item.key !== 'string') {
+    return false;
+  }
   if (item.scopeTag !== undefined && !VALID_SCOPE_TAGS.has(item.scopeTag as ScopeTag)) {
     return false;
   }
@@ -132,6 +141,7 @@ function isValidCoverage(seg: unknown): boolean {
     typeof seg.isBullet === 'boolean' &&
     typeof seg.status === 'string' &&
     VALID_SENTENCE_STATUS.has(seg.status as SentenceStatus) &&
+    (seg.note === undefined || typeof seg.note === 'string') &&
     Array.isArray(seg.linkedItemIds) &&
     seg.linkedItemIds.every((id) => typeof id === 'string')
   );
@@ -148,6 +158,10 @@ function isValidChecklistRow(row: unknown): boolean {
     typeof row.text === 'string' &&
     typeof row.checked === 'boolean' &&
     (row.status === 'Confirmed' || row.status === 'To be confirmed') &&
+    (row.scopeTag === undefined || VALID_SCOPE_TAGS.has(row.scopeTag as ScopeTag)) &&
+    (row.quote === undefined || typeof row.quote === 'string') &&
+    (row.sourceMessageId === undefined || typeof row.sourceMessageId === 'string') &&
+    (row.editedFromItemId === undefined || typeof row.editedFromItemId === 'string') &&
     typeof row.provenance === 'string' &&
     VALID_PROVENANCE.has(row.provenance as Provenance)
   );
@@ -163,7 +177,11 @@ function isValidQuestion(q: unknown): boolean {
     VALID_CARD_IDS.has(q.cardId) &&
     typeof q.prompt === 'string' &&
     (q.priority === 'High' || q.priority === 'Medium' || q.priority === 'Low') &&
-    Array.isArray(q.unlocksCards)
+    Array.isArray(q.unlocksCards) &&
+    q.unlocksCards.every((id) => typeof id === 'string' && VALID_CARD_IDS.has(id)) &&
+    (q.options === undefined ||
+      (Array.isArray(q.options) && q.options.every((opt) => typeof opt === 'string'))) &&
+    (q.relatedItemId === undefined || typeof q.relatedItemId === 'string')
   );
 }
 
@@ -181,7 +199,11 @@ function isValidConflict(conflict: unknown): boolean {
     typeof conflict.originalQuote === 'string' &&
     typeof conflict.originalMessageId === 'string' &&
     typeof conflict.replyQuote === 'string' &&
-    typeof conflict.replyMessageId === 'string'
+    typeof conflict.replyMessageId === 'string' &&
+    (conflict.resolvedAction === undefined ||
+      conflict.resolvedAction === 'kept_original' ||
+      conflict.resolvedAction === 'adopted_reply' ||
+      conflict.resolvedAction === 'marked_unclear')
   );
 }
 
@@ -210,6 +232,30 @@ function isValidAnalysis(value: unknown): value is BriefAnalysis {
 
   for (const id of CARD_ORDER) {
     if (!Object.hasOwn(value.cards, id) || !isValidCard(value.cards[id], id)) {
+      return false;
+    }
+  }
+  if (
+    value.dismissedChecklistSourceIds !== undefined &&
+    (!Array.isArray(value.dismissedChecklistSourceIds) ||
+      !value.dismissedChecklistSourceIds.every((id) => typeof id === 'string'))
+  ) {
+    return false;
+  }
+  if (value.lastReplyOutcome !== undefined) {
+    const out = value.lastReplyOutcome;
+    if (
+      !isPlainRecord(out) ||
+      !isValidMessage(out.replyMessage) ||
+      typeof out.ignoredAsVague !== 'boolean' ||
+      (out.ignoreReason !== undefined && typeof out.ignoreReason !== 'string') ||
+      !Array.isArray(out.resolvedItemIds) ||
+      !out.resolvedItemIds.every((id) => typeof id === 'string') ||
+      !Array.isArray(out.addedConflicts) ||
+      !out.addedConflicts.every(isValidConflict) ||
+      !Array.isArray(out.unmatchedSegments) ||
+      !out.unmatchedSegments.every((seg) => typeof seg === 'string')
+    ) {
       return false;
     }
   }

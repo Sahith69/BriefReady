@@ -31,7 +31,7 @@ function isHorizontalWhitespace(ch: string): boolean {
 }
 
 function isAnyWhitespace(ch: string): boolean {
-  return ch === ' ' || ch === '\t' || ch === '\n' || ch === '\r' || ch === '\u00A0' || ch === '\v' || ch === '\f';
+  return /\s/.test(ch);
 }
 
 /**
