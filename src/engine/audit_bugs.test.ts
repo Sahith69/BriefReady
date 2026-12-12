@@ -673,4 +673,33 @@ describe('Audit Bug Reproduction Suite (RED -> GREEN)', () => {
     const exported = formatBriefForCopy(dirtyExport);
     expect(exported).not.toMatch(/[\u009b\u200e\u200f\u061c]/);
   });
+
+  it('flags creative, artistic, easy to navigate, and without unnecessary complexity without turning simple into a Pages statement', () => {
+    const brief = analyzeBriefRequest(
+      'I need a simple and clean, creative, artistic website that is easy to navigate and without unnecessary complexity, to sell drawings.',
+    );
+
+    for (const vagueKey of [
+      'vague:simple',
+      'vague:clean',
+      'vague:creative',
+      'vague:artistic',
+      'vague:user-friendly',
+      'vague:complexity',
+    ]) {
+      const item = brief.items.find((i) => i.key === vagueKey);
+      expect(item?.status, `missing vague item ${vagueKey}`).toBe('Unclear');
+    }
+
+    expect(brief.cards.pages.readiness).toBe('Empty');
+
+    const simpleItem = brief.items.find((i) => i.key === 'vague:simple');
+    expect(simpleItem?.cardId).toBe('goal');
+
+    const pageQuestions = brief.questions.filter((q) =>
+      /\bhow many pages\b|\bpages and sections\b/i.test(q.prompt),
+    );
+    expect(pageQuestions).toHaveLength(1);
+    expect(pageQuestions[0].cardId).toBe('pages');
+  });
 });

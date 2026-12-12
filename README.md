@@ -46,14 +46,14 @@ BriefReady turns a vague client email or chat message into a structured project 
 
 ## Project Layout
 
-Total automated test suite: **`8` Vitest test files (`113` tests total)** — `7` engine test files (`103` tests) in `src/engine/` plus `1` UI test file (`10` tests) in `src/ui/`.
+Total automated test suite: **`8` Vitest test files (`114` tests total)** — `7` engine test files (`104` tests) in `src/engine/` plus `1` UI test file (`10` tests) in `src/ui/`.
 
 ```text
 src/
 ├── App.tsx                     # Root WorkspaceErrorBoundary + AppShell mount
 ├── App.css                     # Workspace layout, responsive grid, focus/contrast styles
 ├── index.css                   # Theme tokens, typography, reduced-motion defaults
-├── engine/                     # Deterministic rule & verification engine (7 test files, 103 tests)
+├── engine/                     # Deterministic rule & verification engine (7 test files, 104 tests)
 │   ├── types.ts                # BriefAnalysis, ScopeCard, Coverage, Conflict & Checklist types
 │   ├── lexicon.ts              # Compiled 1,200+ phrase goal, feature & vague-wording lexicon
 │   ├── context.ts              # Prefix/suffix morphology and prev/next-word window disambiguator
@@ -90,7 +90,7 @@ src/
 ```bash
 npm install      # Install dependencies
 npm run dev      # Start local Vite dev server
-npm test         # Run all 8 Vitest test files (113 tests total)
+npm test         # Run all 8 Vitest test files (114 tests total)
 npm run lint     # Lint all TypeScript/TSX files with Oxlint
 npm run build    # Type-check and build production bundle into dist/
 npm run preview  # Serve built production bundle locally
@@ -100,7 +100,8 @@ npm run preview  # Serve built production bundle locally
 
 ## Known Limits
 
-- Supports English website requests using fixed rules; unpunctuated multi-clause chat (e.g., `"need modern site no blog launch friday"`) and unfamiliar phrasing stay `Unclear` or `Unmapped: Review` rather than guessing.
+- Supports English requests using fixed rules; unpunctuated multi-clause chat (e.g., `"need modern site no blog launch friday"`) and unfamiliar phrasing stay `Unclear` or `Unmapped: Review` rather than guessing.
+- Goal statements that imply commerce without explicit store/feature keywords (e.g., `"to sell drawings"` without `"online store"` or `"checkout"`) do not yet infer domain-specific questions on payments, shipping vs. digital downloads, or artwork photography — planned for Round 3 project-type templates.
 
 ---
 

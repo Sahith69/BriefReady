@@ -1052,8 +1052,8 @@ export const VAGUE_TERMS: VagueTermDef[] = [
   {
     term: 'simple',
     pattern: /\bsimple\b/i,
-    cardId: 'pages',
-    questionPrompt: 'When you say "simple", how many pages and sections do you expect?',
+    cardId: 'goal',
+    questionPrompt: 'What does "simple" mean for this project (layout/visual style, fewer features, or a smaller scope)?',
   },
   {
     term: 'clean',

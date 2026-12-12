@@ -1567,8 +1567,8 @@ export const LEXICON_VAGUE_DEFS: readonly LexiconVagueDef[] = [
   },
   {
     term: 'simple',
-    cardId: 'pages',
-    questionPrompt: 'When you say "simple", how many pages and sections do you expect?',
+    cardId: 'goal',
+    questionPrompt: 'What does "simple" mean for this project (layout/visual style, fewer features, or a smaller scope)?',
     phrases: ['simple', 'straightforward', 'barebones', 'bare-bones', 'uncomplicated'],
   },
   {
@@ -1623,7 +1623,18 @@ export const LEXICON_VAGUE_DEFS: readonly LexiconVagueDef[] = [
     term: 'user-friendly',
     cardId: 'features',
     questionPrompt: 'Which specific user actions need to be easiest on the site?',
-    phrases: ['user-friendly', 'user friendly', 'beginner-friendly', 'beginner friendly', 'easy to use', 'easy-to-use'],
+    phrases: [
+      'user-friendly',
+      'user friendly',
+      'beginner-friendly',
+      'beginner friendly',
+      'easy to use',
+      'easy-to-use',
+      'easy to navigate',
+      'easy navigation',
+      'clear navigation',
+      'easy to find',
+    ],
   },
   {
     term: 'intuitive',
@@ -1697,6 +1708,31 @@ export const LEXICON_VAGUE_DEFS: readonly LexiconVagueDef[] = [
     cardId: 'features',
     questionPrompt: 'Which exact modules are mandatory in the "all-in-one" scope vs. optional for Phase 2?',
     phrases: ['all-in-one', 'all in one', 'full-fledged', 'full fledged', 'end-to-end', 'customizable'],
+  },
+  {
+    term: 'creative',
+    cardId: 'goal',
+    questionPrompt: 'Can you share 1–2 example websites showing the "creative" look you have in mind?',
+    phrases: ['creative', 'imaginative', 'unique look', 'original look', 'one-of-a-kind'],
+  },
+  {
+    term: 'artistic',
+    cardId: 'goal',
+    questionPrompt: 'Can you share 1–2 visual references for the "artistic" style you want?',
+    phrases: ['artistic', 'artsy', 'expressive', 'handmade feel', 'crafted look'],
+  },
+  {
+    term: 'complexity',
+    cardId: 'features',
+    questionPrompt: 'Which exact features or pages are essential vs. unnecessary complexity to leave out?',
+    phrases: [
+      'without unnecessary complexity',
+      'unnecessary complexity',
+      'no unnecessary complexity',
+      'without clutter',
+      'zero bloat',
+      'no bloat',
+    ],
   },
 ];
 
