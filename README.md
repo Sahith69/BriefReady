@@ -38,7 +38,7 @@ BriefReady turns a vague client email or chat message into a structured project 
 ## Libraries, Datasets & AI Disclosure
 
 - **Runtime AI:** None (`BriefReady` runs 100% deterministically with hand-authored TypeScript rules and a 1,200+ phrase client scope/feature/vague-wording lexicon).
-- **Datasets:** None.
+- **Datasets:** None used for training. For external validation only, we manually labelled 20 real software/website project proposals from **[Ashutosh4343/specbench](https://huggingface.co/datasets/Ashutosh4343/specbench)** (MIT license) in [`src/engine/specbench_eval.test.ts`](src/engine/specbench_eval.test.ts).
 - **Libraries & Tools:** **React (`19.3.1`)**, **React DOM (`19.3.1`)**, **TypeScript (`~7.0.2`)**, **Vite (`8.4.0`)**, **`@vitejs/plugin-react` (`6.3.0`)**, **Vitest (`5.1.2`)**, **Oxlint (`1.94.0`)**.
 - **AI Development Disclosure:** AI coding and planning assistants (Antigravity / Gemini, alongside external AI review checks during Round 1–2 planning) helped draft planning documents, generate TypeScript/React code and Vitest test suites, and run static/browser audits under team direction, review, and manual testing.
 
@@ -46,14 +46,14 @@ BriefReady turns a vague client email or chat message into a structured project 
 
 ## Project Layout
 
-Total automated test suite: **`9` Vitest test files (`115` tests total)** — `8` engine test files (`105` tests) in `src/engine/` plus `1` UI test file (`10` tests) in `src/ui/`.
+Total automated test suite: **`10` Vitest test files (`116` tests total)** — `9` engine test files (`106` tests) in `src/engine/` plus `1` UI test file (`10` tests) in `src/ui/`.
 
 ```text
 src/
 ├── App.tsx                     # Root WorkspaceErrorBoundary + AppShell mount
 ├── App.css                     # Workspace layout, responsive grid, focus/contrast styles
 ├── index.css                   # Theme tokens, typography, reduced-motion defaults
-├── engine/                     # Deterministic rule & verification engine (8 test files, 105 tests)
+├── engine/                     # Deterministic rule & verification engine (9 test files, 106 tests)
 │   ├── types.ts                # BriefAnalysis, ScopeCard, Coverage, Conflict & Checklist types
 │   ├── lexicon.ts              # Compiled 1,200+ phrase goal, feature & vague-wording lexicon
 │   ├── context.ts              # Prefix/suffix morphology and prev/next-word window disambiguator
@@ -66,7 +66,8 @@ src/
 │   ├── reply.ts                # Follow-up reply parser, vague-reply guard & conflict detection
 │   ├── export.ts               # Sanitized plain-text brief, checklist & question formatters
 │   ├── samples.ts              # Sample client request fixtures used in engine test suites
-│   └── *.test.ts               # Engine unit, regression, blind, spec-audit, bug & 60-case eval suites (8 files)
+│   ├── fixtures/specbench_20.json # 20 MIT-licensed SpecBench proposals (external eval only)
+│   └── *.test.ts               # Engine unit, regression, blind, spec-audit, bug & eval suites (9 files)
 └── ui/                         # React UI components & browser adapters (1 test file, 10 tests)
     ├── AppShell.tsx            # Sidebar/mobile nav, counts, keyboard modal & localStorage sync
     ├── RequestReviewTab.tsx    # Request editor, highlights, duplicate picker & sentence coverage
@@ -90,7 +91,7 @@ src/
 ```bash
 npm install      # Install dependencies
 npm run dev      # Start local Vite dev server
-npm test         # Run all 9 Vitest test files (115 tests total)
+npm test         # Run all 10 Vitest test files (116 tests total)
 npm run lint     # Lint all TypeScript/TSX files with Oxlint
 npm run build    # Type-check and build production bundle into dist/
 npm run preview  # Serve built production bundle locally

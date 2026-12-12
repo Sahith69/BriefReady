@@ -368,7 +368,7 @@ const ADVISORY_QUESTION_PATTERN =
   /\b(?:should\s+we|do\s+we\s+need|would\s+we\s+need|shall\s+we|is\s+(?:(?:a|an|the)\s+)?[a-z]+(?:\s+[a-z]+){0,3}\s+(?:needed|necessary|worth))\b/i;
 
 const DEFERRAL_PATTERN =
-  /\b(?:phase\s*(?:2|two)|v2|version\s*2|later\s+(?:stage|phase|on)|at\s+a\s+later(?:\s+(?:date|stage|time))?|save\s+[^.!?;,\n]{1,60}?\s+for\s+later|leave\s+[^.!?;,\n]{1,60}?\s+for\s+later|for\s+later|next\s+phase|in\s+(?:the\s+)?future|after\s+launch|post[\s-](?:launch|mvp|release|v1))\b/i;
+  /\b(?:phase\s*(?:2|two)|v2|version\s*2|later\s+(?:stage|phase|on)|at\s+a\s+later(?:\s+(?:date|stage|time))?|save\s+[^.!?;,\n]{1,60}?\s+for\s+later|leave\s+[^.!?;,\n]{1,60}?\s+for\s+later|for\s+later|next\s+phase|in\s+(?:the\s+)?future|eventually|after\s+launch|post[\s-](?:launch|mvp|release|v1))\b/i;
 
 const SEGMENT_LEADING_DEFERRAL = /^(?:phase\s*(?:2|two)|v2|version\s*2)\s*:/i;
 
@@ -923,6 +923,19 @@ const NON_TOPIC_PAGE_MODIFIERS = new Set([
   'a',
   'an',
   'the',
+  'like',
+  'such',
+  'as',
+  'for',
+  'with',
+  'per',
+  'on',
+  'in',
+  'at',
+  'to',
+  'of',
+  'from',
+  'by',
   'for',
   'of',
   'with',

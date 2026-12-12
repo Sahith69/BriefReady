@@ -1,0 +1,82 @@
+[
+  {
+    "id": "personal-website",
+    "text": "I want to build a personal website that I can use to showcase my work, share a bit about myself, and give people a way to get in touch. It should look polished and professional, with sections for my projects, skills, and a contact form. I'd like it to be easy to update without needing to redeploy every time I make a change. I need it to be responsive so it looks good on phones and desktops. The implementation should prioritize clean design and fast performance. Extensibility for adding a blog section or linking to social profiles would be valuable."
+  },
+  {
+    "id": "personal-ecommerce",
+    "text": "I want to build an online store where I can list products with images, descriptions, and prices. Customers should be able to browse, add items to a cart, and check out with a payment method like Stripe. I need order confirmation emails, basic inventory tracking so I don't oversell, and a simple admin panel where I can manage products and view orders.\n\nI'd like the storefront to be fast and mobile-friendly. Filtering and search for products would be great, along with support for categories and maybe product variants like size or color. Shipping calculation and discount codes would be nice to have eventually, but the core buy-flow is the priority."
+  },
+  {
+    "id": "personal-blog",
+    "text": "I want to build a blog and newsletter platform where I can write and publish posts with rich text formatting, images, and code snippets. I need a simple editor that feels good to write in, plus tagging and categories so readers can find related content. An RSS feed is a must, and I'd love built-in newsletter functionality so subscribers get new posts via email.\n\nI want the site to load fast, look clean on any device, and be easy to manage without a complicated admin interface. SEO basics like meta tags and social previews should be handled automatically. If I can schedule posts for future publication and track basic analytics like page views, that would round it out nicely."
+  },
+  {
+    "id": "personal-mobileapp",
+    "text": "I want to build a cross-platform mobile app for tracking daily expenses. It should work on both iOS and Android from a single codebase. I need to be able to quickly log expenses with a category, amount, and optional note, and then see breakdowns by category, week, or month in simple charts.\n\nI'd like features like recurring expense tracking, budget limits with notifications when I'm close, and the ability to export my data as CSV. A clean, minimal interface is important -- I want logging an expense to take under five seconds. Cloud sync so I don't lose data if I switch phones would be ideal."
+  },
+  {
+    "id": "personal-finance",
+    "text": "I want to build a personal finance dashboard that gives me a clear picture of where my money is going. I need to connect my bank accounts or import transaction data and see it categorized automatically -- things like groceries, rent, subscriptions, dining out. I want charts showing spending trends over time and the ability to set monthly budgets per category.\n\nI'd also like a net worth tracker that pulls in my savings and investment accounts, plus a simple forecast feature that projects my savings rate. The dashboard should be web-based, secure, and something I can check daily. Alerts when I exceed a budget or when an unusual transaction appears would be very useful."
+  },
+  {
+    "id": "personal-mealplanner",
+    "text": "I want to build a recipe and meal planning app. I need a place to save and organize my recipes with ingredients, steps, cook time, and photos. From there, I want to plan out my meals for the week on a calendar view and have it automatically generate a consolidated grocery list based on what I've planned.\n\nI'd like to search and filter recipes by dietary tags, cuisine type, or prep time. Scaling recipes for different serving sizes and tracking basic nutritional info per meal would be really helpful. Bonus if I can share recipes with family or friends and import recipes from URLs. The interface should be clean and usable on my phone while I'm actually cooking."
+  },
+  {
+    "id": "personal-healthtracker",
+    "text": "I want to build a health and fitness tracking app where I can log workouts, meals, sleep, and body metrics like weight and heart rate. I need to see my progress over time with clear charts and streaks that keep me motivated. Custom goals -- like hitting a step count, drinking enough water, or exercising a certain number of days per week -- should be easy to set up.\n\nI'd like daily reminders and the ability to import data from wearables or health APIs. The interface should be mobile-first since I'll mostly use it on my phone, but a web dashboard for reviewing longer-term trends would be great too. Data privacy matters to me, so I want control over where my health data is stored."
+  },
+  {
+    "id": "personal-homeinventory",
+    "text": "I want to build a home inventory tracker so I have a complete record of everything I own. For each item, I need to store details like name, category, purchase date, price, warranty info, and photos. I want to organize items by room or location and be able to search and filter quickly.\n\nThis is partly for insurance purposes, so I need the ability to export a full inventory report with values and photos. I'd also like to track items I've lent out, flag things that need maintenance or replacement, and get reminders for expiring warranties. The app should work on my phone so I can snap photos and add items on the spot, with cloud backup so nothing gets lost."
+  },
+  {
+    "id": "startup-courses",
+    "text": "My startup is building an online course and membership platform for independent creators \u2014 coaches, educators, and experts who want to sell digital courses and manage a paid community. Creators upload video lessons, build structured curricula, and set pricing for one-time purchases or recurring memberships.\n\nI need a student dashboard showing progress, completion certificates, and community discussion spaces tied to specific lessons. Creators need analytics on enrollment, completion rates, and revenue. We want to support drip content so lessons unlock on a schedule, and offer coupon codes for launches. Payment processing with creator payouts is critical. We're bootstrapped and need to attract our first 20 creators quickly, so a smooth creator onboarding experience and a polished student-facing interface are both important from day one."
+  },
+  {
+    "id": "startup-feedback",
+    "text": "My startup is building a customer feedback and NPS platform for B2B SaaS companies. Product teams embed a lightweight widget in their app to collect in-context feedback, run NPS surveys, and track satisfaction trends over time. Responses get tagged and routed to the right team automatically.\n\nI need a dashboard that shows sentiment trends, lets teams filter by customer segment or feature area, and supports follow-up workflows so nobody drops the ball on critical feedback. We're targeting series-A stage SaaS companies as our first customers and plan to charge per seat. The platform should integrate with tools teams already use \u2014 Slack for alerts, Jira for ticket creation, and CRMs for customer context. Speed matters because three competitors launched similar products this quarter."
+  },
+  {
+    "id": "startup-marketplace",
+    "text": "My startup is building a two-sided marketplace connecting customers with local service providers \u2014 think house cleaning, handyman work, tutoring, pet care. Customers post what they need, providers submit quotes, and the customer picks who to hire. We handle messaging, booking, and payment between both sides.\n\nI need profiles with ratings and reviews, a search and matching system so the right providers see relevant jobs, and dispute resolution tooling. We're pre-seed and need to launch in a specific metro area first, then expand city by city. The biggest challenges are building trust on both sides and keeping the take rate competitive. Eventually I'd like provider verification, background checks, and a subscription tier for power providers, but the core post-quote-hire loop needs to work first."
+  },
+  {
+    "id": "startup-scheduling",
+    "text": "My startup is building an online appointment scheduling platform for service businesses like salons, clinics, and consultants. Customers should be able to browse available time slots, book appointments, and receive confirmation and reminder notifications. Each business gets its own booking page with customizable services, durations, and pricing.\n\nI need calendar sync so providers don't get double-booked, support for multiple staff members with different schedules, and a simple dashboard showing upcoming bookings and revenue. We're planning to monetize with a freemium model and need to ship an MVP fast to onboard our first 50 beta customers. Eventually I want to add payment processing, no-show fees, waitlists, and recurring appointment support, but the core booking flow is the priority right now."
+  },
+  {
+    "id": "startup-socialtools",
+    "text": "My startup is building a social media management tool for content creators and small marketing teams. Users connect their social accounts, draft posts with a visual editor, schedule them across platforms, and track engagement metrics in one dashboard. I need support for at least Instagram, Twitter/X, LinkedIn, and TikTok.\n\nThe key differentiator is AI-powered content suggestions \u2014 recommending optimal posting times, hashtags, and content variations based on past performance. I need a content calendar view, media library for reusable assets, and team collaboration features like approval workflows. We're going freemium with usage-based pricing tiers. The creator market is crowded so we need to ship fast and focus on a delightful UX. Analytics showing follower growth, engagement rates, and best-performing content types are essential."
+  },
+  {
+    "id": "edu-classroom",
+    "text": "I want to build a virtual classroom platform with real-time collaboration features for remote and hybrid learning. Teachers run live sessions where they can present slides, draw on a shared whiteboard, and interact with students through polls and Q&A. Students can raise hands, participate in breakout groups, and submit work during class.\n\nI need recording capabilities so absent students can watch sessions later, a class schedule with calendar integration, and an assignment submission system with deadline tracking. The whiteboard should support drawing, text, shapes, and image uploads so teachers can annotate diagrams together with students. Low-latency audio and video are important but the platform should degrade gracefully on poor connections. The system needs to be simple enough for less tech-savvy teachers and support classes ranging from 5 to 200 students. COPPA compliance is required for K-12 use."
+  },
+  {
+    "id": "edu-quizzes",
+    "text": "I want to build a quiz and assessment platform for teachers to create, distribute, and grade tests. Teachers author questions using various formats \u2014 multiple choice, short answer, matching, and essay \u2014 organize them into question banks by topic, and assemble them into quizzes with configurable time limits and attempt policies.\n\nStudents take quizzes through a clean interface that works on tablets and laptops. Auto-grading handles objective questions immediately while essay responses queue for manual review. I need a gradebook that aggregates scores, shows class-wide performance on each question, and flags students who may need extra help. The platform should support accommodations like extended time for students with IEPs. Question randomization and answer shuffling help maintain academic integrity. Teachers should be able to share question banks with colleagues in their department."
+  },
+  {
+    "id": "healthcare-patientportal",
+    "text": "I want to build a patient portal where people can access their health records, lab results, and communicate with their care team. Lab results should include plain-language explanations alongside the clinical values, with visual indicators for normal versus abnormal ranges. The portal shows a health summary with conditions, allergies, immunizations, and recent visits.\n\nI need secure messaging so patients can ask their doctor questions without scheduling a visit, request prescription renewals, and share records with other providers via secure links. The platform should support family and caregiver access with configurable permissions so parents can manage children's records or adult children can help elderly parents. I'd also like notification preferences for new results and messages, downloadable health records, and a preventive care checklist with recommended screenings based on age and history."
+  },
+  {
+    "id": "healthcare-scheduling",
+    "text": "I want to build an appointment scheduling system for medical clinics and healthcare practices. Providers should have configurable calendars showing their availability, with support for different appointment types and durations. Patients can browse open slots, book appointments, and receive automated confirmation and reminder notifications via email or text.\n\nThe system needs a waitlist feature so patients can grab canceled slots, support for multiple office locations, and intake workflows that collect patient information and insurance details before the visit. I'd like a dashboard for front-desk staff showing the day's schedule with check-in status, no-show tracking, and the ability to reschedule or cancel on behalf of patients. Recurring appointment booking and provider-to-provider referral scheduling would also be valuable."
+  },
+  {
+    "id": "healthcare-telehealth",
+    "text": "I want to build a telehealth platform for video consultations between patients and healthcare providers. The core experience is a virtual waiting room where patients check in, verify their identity and insurance, then join a video call when the provider is ready. During the visit, providers should be able to share their screen, annotate diagrams, and take structured notes.\n\nAfter each visit, the system generates a summary with diagnoses, care instructions, and any prescriptions. I need secure messaging between visits for follow-up questions, prescription refill requests, and sharing lab results or images. The platform should maintain a full visit history with searchable records, support consent and insurance verification workflows, and allow patients to rate their experience and leave feedback for providers."
+  },
+  {
+    "id": "entertainment-streaming",
+    "text": "I want to create a watch party platform where friends can watch videos together in real time, no matter where they are. The core experience is synced video playback with text and voice chat alongside the video. Users should be able to react with emoji reactions that float across the screen during key moments.\n\nRooms can be public or private with invite links, and hosts should have playback controls while viewers follow along. I need support for scheduling watch parties in advance with countdown pages and reminders. The platform should work with multiple video sources including direct uploads, shared links, and embedded players. I'd also like features for creating themed rooms with custom backgrounds and allowing viewers to vote on what to watch next from a queue."
+  },
+  {
+    "id": "enterprise-onboarding",
+    "text": "Our HR department needs an employee onboarding portal that guides new hires through their first 90 days. The system should present a personalized checklist of tasks \u2014 signing documents, completing compliance training, setting up accounts, meeting their team \u2014 and track completion status for both the employee and their manager.\n\nIt must integrate with our Active Directory for identity management and support SSO. We need role-based access so HR admins can create onboarding templates by department, managers can monitor their new hires' progress, and employees only see their own tasks. Document signing should be handled electronically. An audit trail of all completed steps is required for compliance. The portal should work across our three regional offices with different local requirements and support our existing IT provisioning workflows."
+  }
+]
