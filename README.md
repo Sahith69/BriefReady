@@ -37,7 +37,7 @@ BriefReady turns a vague client email or chat message into a structured project 
 
 ## Libraries, Datasets & AI Disclosure
 
-- **Runtime AI:** None (`BriefReady` runs 100% deterministically with hand-authored TypeScript rules and lexicons).
+- **Runtime AI:** None (`BriefReady` runs 100% deterministically with hand-authored TypeScript rules and a 1,200+ phrase client scope/feature/vague-wording lexicon).
 - **Datasets:** None.
 - **Libraries & Tools:** **React (`19.3.1`)**, **React DOM (`19.3.1`)**, **TypeScript (`~7.0.2`)**, **Vite (`8.4.0`)**, **`@vitejs/plugin-react` (`6.3.0`)**, **Vitest (`5.1.2`)**, **Oxlint (`1.94.0`)**.
 - **AI Development Disclosure:** AI coding and planning assistants (Antigravity / Gemini, alongside external AI review checks during Round 1–2 planning) helped draft planning documents, generate TypeScript/React code and Vitest test suites, and run static/browser audits under team direction, review, and manual testing.
@@ -46,15 +46,16 @@ BriefReady turns a vague client email or chat message into a structured project 
 
 ## Project Layout
 
-Total automated test suite: **`8` Vitest test files (`101` tests total)** — `7` engine test files (`94` tests) in `src/engine/` plus `1` UI test file (`7` tests) in `src/ui/`.
+Total automated test suite: **`8` Vitest test files (`105` tests total)** — `7` engine test files (`98` tests) in `src/engine/` plus `1` UI test file (`7` tests) in `src/ui/`.
 
 ```text
 src/
 ├── App.tsx                     # Root WorkspaceErrorBoundary + AppShell mount
 ├── App.css                     # Workspace layout, responsive grid, focus/contrast styles
 ├── index.css                   # Theme tokens, typography, reduced-motion defaults
-├── engine/                     # Deterministic rule & verification engine (7 test files, 94 tests)
+├── engine/                     # Deterministic rule & verification engine (7 test files, 98 tests)
 │   ├── types.ts                # BriefAnalysis, ScopeCard, Coverage, Conflict & Checklist types
+│   ├── lexicon.ts              # Compiled 1,200+ phrase goal, feature & vague-wording lexicon
 │   ├── rules.ts                # Segmentation, polarity/negation guards, feature/page/date/vague rules
 │   ├── quotes.ts               # Verbatim offset index & multi-match span resolution
 │   ├── extract.ts              # Shared claim extractor across initial requests & replies
@@ -88,7 +89,7 @@ src/
 ```bash
 npm install      # Install dependencies
 npm run dev      # Start local Vite dev server
-npm test         # Run all 8 Vitest test files (101 tests total)
+npm test         # Run all 8 Vitest test files (105 tests total)
 npm run lint     # Lint all TypeScript/TSX files with Oxlint
 npm run build    # Type-check and build production bundle into dist/
 npm run preview  # Serve built production bundle locally
