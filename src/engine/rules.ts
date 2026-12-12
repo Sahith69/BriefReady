@@ -967,8 +967,11 @@ const TOPIC_PAGE_SUFFIX_PATTERN = /\b([a-z][a-z-]{2,20})\s+(pages?)\b/gi;
  * Extracts page names when context clearly indicates website pages
  * (known page words, capitalized multi-page lists, or `<Topic> page` prev/next context).
  */
-export function extractNamedPages(segmentText: string): ExtractedPageMatch[] {
-  const hasListPageContext = /\bpages\b|\bpages?\s*:/i.test(segmentText);
+export function extractNamedPages(
+  segmentText: string,
+  inPagesSection = false,
+): ExtractedPageMatch[] {
+  const hasListPageContext = inPagesSection || /\bpages\b|\bpages?\s*:/i.test(segmentText);
   const results: ExtractedPageMatch[] = [];
   const rawMatches: Array<{ raw: string; word: string; index: number; hasPageSuffix: boolean }> = [];
 

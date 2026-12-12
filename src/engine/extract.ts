@@ -85,6 +85,7 @@ export interface ExtractOptions {
   mode: 'initial' | 'reply';
   hasConfirmedExplicitDate?: boolean;
   referenceDate?: Date;
+  inPagesSection?: boolean;
 }
 
 /**
@@ -206,7 +207,7 @@ export function extractClaimsFromSegment(
 
   // 3. Named Pages (deduplicated per segment)
   const seenPageKeys = new Set<string>();
-  for (const np of extractNamedPages(segText)) {
+  for (const np of extractNamedPages(segText, options.inPagesSection)) {
     if (seenPageKeys.has(np.key)) {
       continue;
     }

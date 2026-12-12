@@ -444,6 +444,8 @@ export const LEXICON_FEATURE_DEFS: readonly LexiconFeatureDef[] = [
       'user account',
       'login',
       'log in',
+      'logging in',
+      'logged in',
       'sign in',
       'signin',
       'sign up',

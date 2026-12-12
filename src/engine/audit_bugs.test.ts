@@ -835,4 +835,34 @@ describe('Audit Bug Reproduction Suite (RED -> GREEN)', () => {
     expect(freshBite.cards.content.readiness).toBe('Settled');
     expect(freshBite.items.find((i) => i.key === 'deadline_cap')?.scopeTag).toBe('Included');
   });
+
+  it('generalizes multi-line Pages headings, role registration, domain search, noun uploads, and "without logging in"', () => {
+    const mediBridge = analyzeBriefRequest(
+      [
+        '### 2. Pages & Structure',
+        '- Home Page',
+        '- About Us',
+        '- Contact Us',
+        '### 3. Features',
+        '1. Patient registration using mobile number or email.',
+        '2. Doctor search based on specialization and location.',
+        '5. Prescription uploads.',
+        'We also want patients to access their medical records without logging in.',
+        'We would also like to add video consultations in the future.',
+      ].join('\n'),
+    );
+    expect(mediBridge.items.find((i) => i.key === 'page:home')?.scopeTag).toBe('Included');
+    expect(mediBridge.items.find((i) => i.key === 'page:about us')?.scopeTag).toBe('Included');
+    expect(mediBridge.items.find((i) => i.key === 'page:contact us')?.scopeTag).toBe('Included');
+    // "Patient registration" (Included) vs "without logging in" (Excluded) triggers contradiction Unclear
+    expect(mediBridge.items.some((i) => i.key === 'auth' && i.status === 'Unclear')).toBe(true);
+    expect(mediBridge.items.find((i) => i.key === 'search_filter')?.scopeTag).toBe('Included');
+    expect(mediBridge.items.find((i) => i.key === 'file_upload')?.scopeTag).toBe('Included');
+    expect(mediBridge.items.find((i) => i.key === 'booking')?.scopeTag).toBe('Deferred');
+
+    const regOnly = analyzeBriefRequest('1. Patient registration using mobile number or email.');
+    expect(regOnly.items.find((i) => i.key === 'auth')?.scopeTag).toBe('Included');
+    const noLoginOnly = analyzeBriefRequest('Access records without logging in.');
+    expect(noLoginOnly.items.find((i) => i.key === 'auth')?.scopeTag).toBe('Excluded');
+  });
 });

@@ -52,7 +52,7 @@ const MANUAL_LABELS: Record<string, ManualLabels> = {
     unclearKeys: ['vague:quickly'],
   },
   'startup-courses': {
-    includedKeys: ['subscription_billing', 'analytics', 'coupons_discounts', 'payments', 'edtech_lms'],
+    includedKeys: ['subscription_billing', 'analytics', 'coupons_discounts', 'payments', 'edtech_lms', 'file_upload'],
     unclearKeys: ['vague:sleek', 'vague:quickly', 'vague:intuitive'],
   },
   'startup-feedback': {
@@ -87,7 +87,7 @@ const MANUAL_LABELS: Record<string, ManualLabels> = {
     includedKeys: ['booking', 'notifications'],
   },
   'healthcare-telehealth': {
-    includedKeys: ['reviews', 'search_filter'],
+    includedKeys: ['booking', 'reviews', 'search_filter'],
   },
   'entertainment-streaming': {
     includedKeys: ['live_chat', 'notifications', 'page:countdown', 'booking'],

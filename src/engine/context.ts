@@ -277,6 +277,102 @@ const EXPORTABLE_CONTEXT_WORDS = new Set([
   'invoices',
 ]);
 
+const UPLOAD_CONTEXT_WORDS = new Set([
+  'file',
+  'files',
+  'document',
+  'documents',
+  'doc',
+  'docs',
+  'pdf',
+  'pdfs',
+  'image',
+  'images',
+  'photo',
+  'photos',
+  'picture',
+  'pictures',
+  'prescription',
+  'prescriptions',
+  'report',
+  'reports',
+  'resume',
+  'resumes',
+  'cv',
+  'media',
+  'video',
+  'videos',
+  'receipt',
+  'receipts',
+  'invoice',
+  'invoices',
+  'avatar',
+  'csv',
+]);
+
+const SEARCH_CONTEXT_WORDS = new Set([
+  'doctor',
+  'doctors',
+  'product',
+  'products',
+  'food',
+  'item',
+  'items',
+  'job',
+  'jobs',
+  'listing',
+  'listings',
+  'directory',
+  'member',
+  'members',
+  'course',
+  'courses',
+  'property',
+  'properties',
+  'recipe',
+  'recipes',
+  'catalog',
+  'menu',
+  'user',
+  'users',
+  'record',
+  'records',
+  'filter',
+  'filters',
+  'based',
+]);
+
+const AUTH_ROLE_CONTEXT_WORDS = new Set([
+  'patient',
+  'user',
+  'users',
+  'customer',
+  'customers',
+  'member',
+  'members',
+  'student',
+  'students',
+  'client',
+  'clients',
+  'seller',
+  'sellers',
+  'vendor',
+  'vendors',
+  'doctor',
+  'doctors',
+  'account',
+  'accounts',
+]);
+
+const CONSULT_CONTEXT_WORDS = new Set([
+  'video',
+  'online',
+  'virtual',
+  'telehealth',
+  'telemedicine',
+  'doctor',
+]);
+
 interface StemRule {
   pattern: RegExp;
   key: string;
@@ -375,6 +471,46 @@ const MORPHOLOGICAL_FEATURE_RULES: readonly StemRule[] = [
     text: 'SEO setup',
     status: 'Confirmed',
     scopeTag: 'Included',
+  },
+  {
+    pattern: /^uploads?$/i,
+    key: 'file_upload',
+    text: 'File / document upload',
+    status: 'Confirmed',
+    scopeTag: 'Included',
+    requiresNeighbor: (win) =>
+      UPLOAD_CONTEXT_WORDS.has(win.prevWord) ||
+      (UPLOAD_CONTEXT_WORDS.has(win.nextWord) &&
+        !(
+          (win.prevWord === 'will' || win.prevWord === 'to' || win.prevWord === 'can') &&
+          /^(?:photos?|images?|pictures?)$/i.test(win.nextWord)
+        )),
+  },
+  {
+    pattern: /^search(?:ing)?$/i,
+    key: 'search_filter',
+    text: 'Search & filtering',
+    status: 'Confirmed',
+    scopeTag: 'Included',
+    requiresNeighbor: (win) =>
+      SEARCH_CONTEXT_WORDS.has(win.prevWord) ||
+      SEARCH_CONTEXT_WORDS.has(win.nextWord),
+  },
+  {
+    pattern: /^registrations?$/i,
+    key: 'auth',
+    text: 'User login / accounts',
+    status: 'Confirmed',
+    scopeTag: 'Included',
+    requiresNeighbor: (win) => AUTH_ROLE_CONTEXT_WORDS.has(win.prevWord),
+  },
+  {
+    pattern: /^consultations?$/i,
+    key: 'booking',
+    text: 'Booking / appointment scheduling',
+    status: 'Confirmed',
+    scopeTag: 'Included',
+    requiresNeighbor: (win) => CONSULT_CONTEXT_WORDS.has(win.prevWord),
   },
 ];
 

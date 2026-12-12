@@ -75,11 +75,26 @@ export function analyzeBriefRequest(
     seg: TextSegment;
     rawSegSpan: { start: number; end: number };
     claims: ExtractedClaim[];
+    inPagesSection: boolean;
   }> = [];
 
+  let inPagesSection = false;
   segments.forEach((seg, segIdx) => {
     const rawSegSpan = sourceIndex.mapNormRangeToRaw(seg.start, seg.end);
     const rawSegText = rawText.slice(rawSegSpan.start, rawSegSpan.end);
+
+    const isHeadingLine =
+      !seg.isBullet &&
+      seg.text.length <= 80 &&
+      (isSectionHeading(seg.text) ||
+        /^#{1,6}\s/.test(seg.text) ||
+        /:\s*$/.test(seg.text) ||
+        (seg.text.length <= 45 && !/[.!?]$/.test(seg.text) && /\bpages?\b/i.test(seg.text)));
+    if (isHeadingLine) {
+      inPagesSection = /\bpages?\b/i.test(seg.text);
+    } else if (!seg.isBullet) {
+      inPagesSection = false;
+    }
 
     if (isGreetingOrFiller(seg.text)) {
       coverage.push({
@@ -95,10 +110,12 @@ export function analyzeBriefRequest(
       return;
     }
 
+    const segInPagesSection = seg.isBullet && inPagesSection;
     const claims = extractClaimsFromSegment(seg.text, {
       mode: 'initial',
       hasConfirmedExplicitDate: false,
       referenceDate: options?.referenceDate,
+      inPagesSection: segInPagesSection,
     });
 
     const missingOwnerNote =
@@ -108,7 +125,7 @@ export function analyzeBriefRequest(
         ? 'no owner stated'
         : undefined;
 
-    extractedSegments.push({ segIdx, seg, rawSegSpan, claims });
+    extractedSegments.push({ segIdx, seg, rawSegSpan, claims, inPagesSection: segInPagesSection });
     coverage.push({
       id: `seg-${segIdx}`,
       text: rawSegText,
@@ -148,6 +165,7 @@ export function analyzeBriefRequest(
           mode: 'initial',
           hasConfirmedExplicitDate: true,
           referenceDate: options?.referenceDate,
+          inPagesSection: entry.inPagesSection,
         })
       : entry.claims;
 
