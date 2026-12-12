@@ -80,13 +80,20 @@ export function ShieldCheckIcon({ size = 15 }: IconProps) {
   );
 }
 
-export function ChevronIcon({ expanded, size = 15 }: IconProps & { expanded: boolean }) {
-  return expanded ? (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="m6 9 6 6 6-6" />
-    </svg>
-  ) : (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+export function ChevronIcon({ expanded, size = 16 }: IconProps & { expanded: boolean }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className={`br-chevron${expanded ? ' is-open' : ''}`}
+    >
       <path d="m9 18 6-6-6-6" />
     </svg>
   );

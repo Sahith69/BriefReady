@@ -21,6 +21,7 @@ interface BriefCardsTabProps {
   onSetBuilderGuess: (cardId: CardId, guessText: string) => void;
   onCopyText: (label: string, text: string) => void;
   onSwitchTab: (tab: KnockTabId) => void;
+  defaultExpanded?: boolean;
 }
 
 interface EditingItemState {
@@ -31,6 +32,30 @@ interface EditingItemState {
   error: string | null;
 }
 
+const CARD_NEXT_ACTION_HINT: Record<CardId, string> = {
+  goal: 'Missing: website/app type and main goal?',
+  pages: 'Missing: which pages and how many?',
+  features: 'Missing: core features and what visitors can do?',
+  content: 'Missing: who provides text, photos, and logo?',
+  deadline: 'Missing: target launch calendar date?',
+  done: 'Missing: what counts as finished and live?',
+};
+
+function formatCardStatusCounts(
+  confirmedCount: number,
+  openCount: number,
+  blockerCount: number,
+): string {
+  const blockerLabel = `${blockerCount} ${blockerCount === 1 ? 'blocker' : 'blockers'}`;
+  if (blockerCount > 0 && openCount === 0) {
+    return `${confirmedCount} confirmed · ${blockerLabel}`;
+  }
+  if (blockerCount > 0) {
+    return `${confirmedCount} confirmed · ${openCount} open · ${blockerLabel}`;
+  }
+  return `${confirmedCount} confirmed · ${openCount} open`;
+}
+
 export function BriefCardsTab({
   hasInput,
   analysis,
@@ -38,9 +63,19 @@ export function BriefCardsTab({
   onSetBuilderGuess,
   onCopyText,
   onSwitchTab,
+  defaultExpanded = false,
 }: BriefCardsTabProps) {
   const [viewMode, setViewMode] = useState<'cards' | 'export'>('cards');
-  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
+  const [expandedCards, setExpandedCards] = useState<Record<string, boolean>>(() => {
+    if (!defaultExpanded) {
+      return {};
+    }
+    const init: Record<string, boolean> = {};
+    for (const id of CARD_ORDER) {
+      init[id] = true;
+    }
+    return init;
+  });
   const [editing, setEditing] = useState<EditingItemState | null>(null);
 
   const editInputRef = useRef<HTMLInputElement | null>(null);
@@ -48,15 +83,15 @@ export function BriefCardsTab({
   const restoreFocusIdRef = useRef<string | null>(null);
 
   const briefText = formatBriefForCopy(analysis);
-  const allCollapsed = CARD_ORDER.every((id) => collapsed[id] ?? false);
+  const allExpanded = CARD_ORDER.every((id) => Boolean(expandedCards[id]));
 
   const toggleAllCards = () => {
-    const nextState = !allCollapsed;
+    const nextState = !allExpanded;
     const next: Record<string, boolean> = {};
     for (const id of CARD_ORDER) {
       next[id] = nextState;
     }
-    setCollapsed(next);
+    setExpandedCards(next);
   };
 
   useEffect(() => {
@@ -126,7 +161,7 @@ export function BriefCardsTab({
                 disabled={!hasInput}
                 onClick={toggleAllCards}
               >
-                {allCollapsed ? 'Expand all' : 'Collapse all'}
+                {allExpanded ? 'Collapse all' : 'Expand all'}
               </button>
             )}
             <div className="kn-seg-bar" role="group" aria-label="Brief view mode">
@@ -220,232 +255,248 @@ export function BriefCardsTab({
         </div>
       ) : (
         <div className="br-cards-grid">
-          {CARD_ORDER.map((cardId) => {
-            const card = analysis.cards[cardId];
-            const isCollapsed = collapsed[cardId] ?? false;
-            const confirmedInCard = card.items.filter(
-              (i) => i.status === 'Confirmed' && i.provenance !== 'builder',
-            ).length;
-            const openInCard = card.items.filter(
-              (i) => i.status !== 'Confirmed' || i.provenance === 'builder',
-            ).length;
+          {[CARD_ORDER.slice(0, 3), CARD_ORDER.slice(3)].map((columnCardIds, colIdx) => (
+            <div key={colIdx} className="br-cards-col">
+              {columnCardIds.map((cardId) => {
+                const card = analysis.cards[cardId];
+                const isExpanded = Boolean(expandedCards[cardId]);
+                const confirmedInCard = card.items.filter(
+                  (i) => i.status === 'Confirmed' && i.provenance !== 'builder',
+                ).length;
+                const openInCard = card.items.filter(
+                  (i) => i.status !== 'Confirmed' || i.provenance === 'builder',
+                ).length;
 
-            return (
-              <section
-                key={cardId}
-                className="br-scope-box"
-                data-readiness={card.readiness}
-                aria-label={card.title}
-              >
-                <h3 style={{ margin: 0 }}>
-                  <button
-                    type="button"
-                    className="br-box-head"
-                    aria-expanded={!isCollapsed}
-                    onClick={() =>
-                      setCollapsed((prev) => ({ ...prev, [cardId]: !isCollapsed }))
-                    }
+                return (
+                  <section
+                    key={cardId}
+                    className="br-scope-box"
+                    data-readiness={card.readiness}
+                    aria-label={card.title}
                   >
-                    <span className="br-box-top">
-                      <span className="kn-row-wrap">
-                        <span className="br-box-icon">
-                          <ScopeAreaIcon cardId={cardId} />
+                    <h3 style={{ margin: 0 }}>
+                      <button
+                        type="button"
+                        className="br-box-head"
+                        aria-expanded={isExpanded}
+                        onClick={() =>
+                          setExpandedCards((prev) => ({
+                            ...prev,
+                            [cardId]: !prev[cardId],
+                          }))
+                        }
+                      >
+                        <span className="br-box-top">
+                          <StatusBadge visual={getCardReadinessVisual(card.readiness)} />
+                          <ChevronIcon expanded={isExpanded} />
                         </span>
-                        <StatusBadge visual={getCardReadinessVisual(card.readiness)} />
-                      </span>
-                      <span className="kn-caption" style={{ display: 'inline-flex', alignItems: 'center' }}>
-                        <ChevronIcon expanded={!isCollapsed} />
-                      </span>
-                    </span>
-                    <span className="br-box-meta">
-                      <span className="br-box-title">{card.title}</span>
-                      <span className="kn-caption font-mono">
-                        {confirmedInCard} confirmed · {openInCard} open
-                      </span>
-                    </span>
-                  </button>
-                </h3>
-
-                {!isCollapsed && (
-                  <div className="br-box-body">
-                    {card.blockerReasons.length > 0 && (
-                      <div className="kn-caption">
-                        Open dependencies: <span style={{ color: 'var(--amber-fg)' }}>{card.blockerReasons.join(' · ')}</span>
-                      </div>
-                    )}
-
-                    {card.items.map((item) => {
-                      const isEditing = editing?.itemId === item.id;
-                      const msgLabel =
-                        analysis.messages.find((m) => m.id === item.sourceMessageId)?.label ??
-                        item.sourceMessageId;
-                      const errId = `edit-err-${item.id}`;
-
-                      return (
-                        <div key={item.id} className="kn-well">
-                          <div className="kn-row-between">
-                            <StatusBadge visual={getItemVisual(item)} />
-                            {!isEditing && (
-                              <button
-                                ref={(el) => {
-                                  if (el) {
-                                    editBtnRefs.current.set(item.id, el);
-                                  } else {
-                                    editBtnRefs.current.delete(item.id);
-                                  }
-                                }}
-                                type="button"
-                                className="btn-secondary btn-sm"
-                                aria-label={`Edit: ${item.text}`}
-                                onClick={() => startEdit(item)}
-                              >
-                                Edit
-                              </button>
+                        <span className="br-box-meta">
+                          <span className="br-box-title-group">
+                            <span className="br-box-icon">
+                              <ScopeAreaIcon cardId={cardId} size={15} />
+                            </span>
+                            <span className="br-box-title">{card.title}</span>
+                          </span>
+                          <span className="br-box-count">
+                            {formatCardStatusCounts(
+                              confirmedInCard,
+                              openInCard,
+                              card.blockerReasons.length,
                             )}
-                          </div>
+                          </span>
+                        </span>
+                        {card.readiness === 'Empty' && (
+                          <span className="br-box-hint">{CARD_NEXT_ACTION_HINT[cardId]}</span>
+                        )}
+                        {card.blockerReasons.length > 0 && (
+                          <span className="br-blocker-row">
+                            {card.blockerReasons.map((reason) => (
+                              <span key={reason} className="br-blocker-chip">
+                                {reason}
+                              </span>
+                            ))}
+                          </span>
+                        )}
+                      </button>
+                    </h3>
 
-                          <p style={{ marginTop: '8px', color: '#f7f9fa', fontWeight: 500, fontSize: '0.9rem' }}>
-                            {item.text}
-                          </p>
+                    {isExpanded && (
+                      <div className="br-box-body">
+                        {card.items.map((item) => {
+                          const isEditing = editing?.itemId === item.id;
+                          const msgLabel =
+                            analysis.messages.find((m) => m.id === item.sourceMessageId)?.label ??
+                            item.sourceMessageId;
+                          const errId = `edit-err-${item.id}`;
 
-                          {item.quote && (
-                            <div className="kn-quote-cite">
-                              [{msgLabel}] "{item.quote}"
-                            </div>
-                          )}
+                          return (
+                            <div key={item.id} className="kn-well">
+                              <StatusBadge visual={getItemVisual(item)} />
 
-                          {item.reason && (
-                            <p className="kn-caption" style={{ marginTop: '6px' }}>
-                              {item.reason}
-                            </p>
-                          )}
+                              <p style={{ marginTop: '8px', color: '#f7f9fa', fontWeight: 500, fontSize: '0.9rem' }}>
+                                {item.text}
+                              </p>
 
-                          {isEditing && editing && (
-                            <div
-                              className="kn-inline-editor"
-                              onKeyDown={(e) => {
-                                if (e.key === 'Escape') {
-                                  e.stopPropagation();
-                                  cancelEdit();
-                                }
-                              }}
-                            >
-                              <label htmlFor={`edit-item-${item.id}`} className="kn-caption">
-                                Edit requirement (marked as your edit until confirmed by the client)
-                              </label>
-                              <input
-                                ref={editInputRef}
-                                id={`edit-item-${item.id}`}
-                                type="text"
-                                className="kn-input"
-                                value={editing.text}
-                                aria-invalid={editing.error ? true : undefined}
-                                aria-describedby={editing.error ? errId : undefined}
-                                onChange={(e) =>
-                                  setEditing({
-                                    ...editing,
-                                    text: e.target.value,
-                                    error: null,
-                                  })
-                                }
-                                onKeyDown={(e) => {
-                                  if (e.key === 'Enter') {
-                                    e.preventDefault();
-                                    commitEdit();
-                                  }
-                                }}
-                              />
-                              {editing.error && (
-                                <p id={errId} role="alert" className="kn-field-error">
-                                  {editing.error}
+                              {item.quote && (
+                                <div className="kn-quote-cite">
+                                  [{msgLabel}] "{item.quote}"
+                                </div>
+                              )}
+
+                              {item.reason && (
+                                <p className="kn-caption" style={{ marginTop: '6px' }}>
+                                  {item.reason}
                                 </p>
                               )}
-                              <div className="kn-row-wrap" style={{ alignItems: 'flex-end' }}>
-                                <div>
-                                  <label htmlFor={`edit-status-${item.id}`} className="kn-caption" style={{ display: 'block', marginBottom: '4px' }}>
-                                    Status
+
+                              {!isEditing && (
+                                <div className="br-item-actions">
+                                  <button
+                                    ref={(el) => {
+                                      if (el) {
+                                        editBtnRefs.current.set(item.id, el);
+                                      } else {
+                                        editBtnRefs.current.delete(item.id);
+                                      }
+                                    }}
+                                    type="button"
+                                    className="btn-secondary btn-sm"
+                                    aria-label={`Edit: ${item.text}`}
+                                    onClick={() => startEdit(item)}
+                                  >
+                                    Edit
+                                  </button>
+                                </div>
+                              )}
+
+                              {isEditing && editing && (
+                                <div
+                                  className="kn-inline-editor"
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Escape') {
+                                      e.stopPropagation();
+                                      cancelEdit();
+                                    }
+                                  }}
+                                >
+                                  <label htmlFor={`edit-item-${item.id}`} className="kn-caption">
+                                    Edit requirement (marked as your edit until confirmed by the client)
                                   </label>
-                                  <select
-                                    id={`edit-status-${item.id}`}
-                                    className="kn-select"
-                                    style={{ width: 'auto' }}
-                                    value={editing.status}
+                                  <input
+                                    ref={editInputRef}
+                                    id={`edit-item-${item.id}`}
+                                    type="text"
+                                    className="kn-input"
+                                    value={editing.text}
+                                    aria-invalid={editing.error ? true : undefined}
+                                    aria-describedby={editing.error ? errId : undefined}
                                     onChange={(e) =>
                                       setEditing({
                                         ...editing,
-                                        status: e.target.value as PointStatus,
+                                        text: e.target.value,
+                                        error: null,
                                       })
                                     }
-                                  >
-                                    <option value="Confirmed">Confirmed</option>
-                                    <option value="Unclear">Unclear</option>
-                                    <option value="Missing">Missing</option>
-                                  </select>
-                                </div>
-
-                                {editing.status === 'Confirmed' && (
-                                  <div>
-                                    <label htmlFor={`edit-scope-${item.id}`} className="kn-caption" style={{ display: 'block', marginBottom: '4px' }}>
-                                      Scope tag
-                                    </label>
-                                    <select
-                                      id={`edit-scope-${item.id}`}
-                                      className="kn-select"
-                                      style={{ width: 'auto' }}
-                                      value={editing.scopeTag}
-                                      onChange={(e) =>
-                                        setEditing({
-                                          ...editing,
-                                          scopeTag: e.target.value as ScopeTag,
-                                        })
+                                    onKeyDown={(e) => {
+                                      if (e.key === 'Enter') {
+                                        e.preventDefault();
+                                        commitEdit();
                                       }
+                                    }}
+                                  />
+                                  {editing.error && (
+                                    <p id={errId} role="alert" className="kn-field-error">
+                                      {editing.error}
+                                    </p>
+                                  )}
+                                  <div className="kn-row-wrap" style={{ alignItems: 'flex-end' }}>
+                                    <div>
+                                      <label htmlFor={`edit-status-${item.id}`} className="kn-caption" style={{ display: 'block', marginBottom: '4px' }}>
+                                        Status
+                                      </label>
+                                      <select
+                                        id={`edit-status-${item.id}`}
+                                        className="kn-select"
+                                        style={{ width: 'auto' }}
+                                        value={editing.status}
+                                        onChange={(e) =>
+                                          setEditing({
+                                            ...editing,
+                                            status: e.target.value as PointStatus,
+                                          })
+                                        }
+                                      >
+                                        <option value="Confirmed">Confirmed</option>
+                                        <option value="Unclear">Unclear</option>
+                                        <option value="Missing">Missing</option>
+                                      </select>
+                                    </div>
+
+                                    {editing.status === 'Confirmed' && (
+                                      <div>
+                                        <label htmlFor={`edit-scope-${item.id}`} className="kn-caption" style={{ display: 'block', marginBottom: '4px' }}>
+                                          Scope tag
+                                        </label>
+                                        <select
+                                          id={`edit-scope-${item.id}`}
+                                          className="kn-select"
+                                          style={{ width: 'auto' }}
+                                          value={editing.scopeTag}
+                                          onChange={(e) =>
+                                            setEditing({
+                                              ...editing,
+                                              scopeTag: e.target.value as ScopeTag,
+                                            })
+                                          }
+                                        >
+                                          <option value="Included">Included</option>
+                                          <option value="Excluded">Excluded</option>
+                                          <option value="Deferred">Deferred (Phase 2)</option>
+                                        </select>
+                                      </div>
+                                    )}
+
+                                    <button
+                                      type="button"
+                                      className="btn-primary btn-sm"
+                                      onClick={commitEdit}
                                     >
-                                      <option value="Included">Included</option>
-                                      <option value="Excluded">Excluded</option>
-                                      <option value="Deferred">Deferred (Phase 2)</option>
-                                    </select>
+                                      Save Changes
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className="btn-secondary btn-sm"
+                                      onClick={cancelEdit}
+                                    >
+                                      Cancel
+                                    </button>
                                   </div>
-                                )}
-
-                                <button
-                                  type="button"
-                                  className="btn-primary btn-sm"
-                                  onClick={commitEdit}
-                                >
-                                  Save Changes
-                                </button>
-                                <button
-                                  type="button"
-                                  className="btn-secondary btn-sm"
-                                  onClick={cancelEdit}
-                                >
-                                  Cancel
-                                </button>
-                              </div>
+                                </div>
+                              )}
                             </div>
-                          )}
-                        </div>
-                      );
-                    })}
+                          );
+                        })}
 
-                    <div className="kn-well br-box-guess">
-                      <label htmlFor={`guess-${cardId}`} className="kn-caption" style={{ display: 'block', marginBottom: '6px' }}>
-                        Builder guess, not confirmed (kept separate from client quotes · adds a confirmation question)
-                      </label>
-                      <input
-                        id={`guess-${cardId}`}
-                        type="text"
-                        className="kn-input"
-                        value={card.builderGuess ?? ''}
-                        onChange={(e) => onSetBuilderGuess(cardId, e.target.value)}
-                        placeholder={`Add a builder guess (not confirmed) for ${card.title}...`}
-                      />
-                    </div>
-                  </div>
-                )}
-              </section>
-            );
-          })}
+                        <div className="kn-well br-box-guess">
+                          <label htmlFor={`guess-${cardId}`} className="kn-caption" style={{ display: 'block', marginBottom: '6px' }}>
+                            Builder guess, not confirmed (kept separate from client quotes · adds a confirmation question)
+                          </label>
+                          <input
+                            id={`guess-${cardId}`}
+                            type="text"
+                            className="kn-input"
+                            value={card.builderGuess ?? ''}
+                            onChange={(e) => onSetBuilderGuess(cardId, e.target.value)}
+                            placeholder={`Add a builder guess (not confirmed) for ${card.title}...`}
+                          />
+                        </div>
+                      </div>
+                    )}
+                  </section>
+                );
+              })}
+            </div>
+          ))}
         </div>
       )}
     </div>

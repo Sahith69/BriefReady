@@ -57,7 +57,7 @@ describe('BriefReady production UI rendering, persistence, and XSS safety', () =
     expect(reviewHtml).toContain('Confirmed + Unclear wording');
     expect(reviewHtml).not.toContain('Verified · Included');
 
-    const briefHtml = renderToStaticMarkup(
+    const briefCollapsedHtml = renderToStaticMarkup(
       <BriefCardsTab
         hasInput
         analysis={analysis}
@@ -67,7 +67,25 @@ describe('BriefReady production UI rendering, persistence, and XSS safety', () =
         onSwitchTab={() => {}}
       />,
     );
+    expect(briefCollapsedHtml).toContain('Expand all');
+    expect(briefCollapsedHtml).toContain('aria-expanded="false"');
+    expect(briefCollapsedHtml).not.toContain('br-box-body');
+    expect(briefCollapsedHtml).toContain('Missing: which pages and how many?');
+    expect(briefCollapsedHtml).toContain('blocker');
+
+    const briefHtml = renderToStaticMarkup(
+      <BriefCardsTab
+        hasInput
+        analysis={analysis}
+        onUpdateItem={() => {}}
+        onSetBuilderGuess={() => {}}
+        onCopyText={() => {}}
+        onSwitchTab={() => {}}
+        defaultExpanded
+      />,
+    );
     expect(briefHtml).toContain('br-cards-grid');
+    expect(briefHtml).toContain('br-cards-col');
     expect(briefHtml).toContain('br-scope-box');
     expect(briefHtml).toContain('Collapse all');
     expect(briefHtml).toContain('Confirmed · Included');

@@ -7,7 +7,9 @@ interface StatusBadgeProps {
 export function StatusBadge({ visual }: StatusBadgeProps) {
   return (
     <span className={`badge-pill badge-pill-${visual.variant}`}>
-      <span aria-hidden="true">{visual.symbol}</span>
+      <span className="badge-pill-icon" aria-hidden="true">
+        {visual.symbol}
+      </span>
       <span>{visual.label}</span>
     </span>
   );
