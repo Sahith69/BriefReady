@@ -1410,7 +1410,7 @@ export function inspectExplicitDate(
 }
 
 export const RELATIVE_DEADLINE_PATTERN = new RegExp(
-  `\\b(?:(?:no\\s+later\\s+than|not\\s+later\\s+than|by|before|on)\\s+(?:(?:this|next)\\s+)?(?:${WEEKDAY_PATTERN}|(?:the\\s+)?(?:[12]?\\d|3[01])(?:st|nd|rd|th))|(?:this|next)\\s+${WEEKDAY_PATTERN}|(?:no\\s+later\\s+than|within|in)\\s+\\d+\\s+(?:days?|weeks?|months?)|end\\s+of\\s+(?:(?:this|next|the)\\s+)?(?:week|month|quarter)|(?:next|this)\\s+(?:week|month|quarter)|tomorrow)\\b`,
+  `\\b(?:(?:no\\s+later\\s+than|not\\s+later\\s+than|by|before|on)\\s+(?:(?:this|next)\\s+)?(?:${WEEKDAY_PATTERN}|(?:the\\s+)?(?:[12]?\\d|3[01])(?:st|nd|rd|th))|(?:this|next)\\s+${WEEKDAY_PATTERN}|(?:no\\s+later\\s+than|within|in|under|over\\s+(?:the\\s+)?next|(?:timeline|deadline|turnaround|launch)\\s+(?:of|is|within|in))\\s+(?:\\*\\*|__|\\*)?\\d+(?:\\s+(?:working|business|calendar))?\\s+(?:days?|weeks?|months?)(?:\\*\\*|__|\\*)?|\\d+-(?:day|week|month)\\s+(?:timeline|deadline|turnaround|window)|end\\s+of\\s+(?:(?:this|next|the)\\s+)?(?:week|month|quarter)|(?:next|this)\\s+(?:week|month|quarter)|tomorrow)\\b`,
   'i',
 );
 

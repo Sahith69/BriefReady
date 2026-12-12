@@ -768,4 +768,26 @@ describe('Audit Bug Reproduction Suite (RED -> GREEN)', () => {
     expect(confirmedStore.items.some((i) => i.key === 'selling_intent')).toBe(false);
     expect(confirmedStore.items.find((i) => i.key === 'payments')?.scopeTag).toBe('Included');
   });
+
+  it('extracts markdown-bold and business-day relative deadline windows like "within **35 days**"', () => {
+    const markdownWindow = analyzeBriefRequest(
+      'I would prefer the complete website to be developed and launched within **35 days** from the official project commencement date.',
+    );
+    const cap = markdownWindow.items.find((i) => i.key === 'deadline_cap');
+    expect(cap?.status).toBe('Confirmed');
+    expect(cap?.scopeTag).toBe('Included');
+    expect(cap?.quote).toContain('35 days');
+    expect(markdownWindow.cards.deadline.readiness).toBe('Stated, not ready');
+    expect(markdownWindow.questions.some((q) => q.cardId === 'deadline')).toBe(true);
+
+    for (const phrase of [
+      'Launch within 30 business days.',
+      'Timeline of 6 weeks from kickoff.',
+      'Need a 4-week turnaround for the website.',
+      'Completed over the next 21 days.',
+    ]) {
+      const res = analyzeBriefRequest(phrase);
+      expect(res.items.find((i) => i.key === 'deadline_cap')?.scopeTag, phrase).toBe('Included');
+    }
+  });
 });
