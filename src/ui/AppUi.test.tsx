@@ -378,4 +378,42 @@ describe('BriefReady production UI rendering, persistence, and XSS safety', () =
     expect(overlapSlices.some((s) => s.variant === 'unclear' && s.text === 'modern')).toBe(true);
     expect(overlapSlices.some((s) => s.variant === 'confirmed' && s.text === ' blog')).toBe(true);
   });
+
+  it('auto-collapses Quote Highlights on long briefs and paginates Line-by-Line Review at 5 sentences per page', () => {
+    const shortText = 'Build a website. No blog.';
+    const shortAnalysis = analyzeBriefRequest(shortText);
+    const shortHtml = renderToStaticMarkup(
+      <RequestReviewTab
+        rawText={shortText}
+        hasInput
+        analysis={shortAnalysis}
+        onChangeRawText={() => {}}
+        onPickAmbiguousMatch={() => {}}
+        onSwitchTab={() => {}}
+      />,
+    );
+    expect(shortHtml).toContain('Collapse');
+    expect(shortHtml).toContain('kn-mark');
+
+    const longText = Array.from({ length: 12 }, (_, idx) =>
+      idx === 0
+        ? 'Build a modern website for our clinic.'
+        : `Requirement line ${idx + 1} with appointment booking and contact form details.`,
+    ).join('\n');
+    const longAnalysis = analyzeBriefRequest(longText);
+    const longHtml = renderToStaticMarkup(
+      <RequestReviewTab
+        rawText={longText}
+        hasInput
+        analysis={longAnalysis}
+        onChangeRawText={() => {}}
+        onPickAmbiguousMatch={() => {}}
+        onSwitchTab={() => {}}
+      />,
+    );
+    expect(longHtml).toContain('Expand');
+    expect(longHtml).toContain('Collapsed for long brief');
+    expect(longHtml).toContain('Showing 1–5 of 12 · Page 1 of 3');
+    expect(longHtml).toContain('Needs review');
+  });
 });

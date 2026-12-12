@@ -14,6 +14,10 @@ interface RequestReviewTabProps {
   onSwitchTab: (tab: KnockTabId) => void;
 }
 
+const LONG_HIGHLIGHTS_CHAR_LIMIT = 450;
+const LONG_HIGHLIGHTS_LINE_LIMIT = 6;
+const COVERAGE_PAGE_SIZE = 5;
+
 export function RequestReviewTab({
   rawText,
   hasInput,
@@ -26,6 +30,15 @@ export function RequestReviewTab({
     messageId: string;
     origText: string;
   }>({ messageId: 'original', origText: analysis.messages[0]?.text ?? '' });
+  const [highlightsToggle, setHighlightsToggle] = useState<{
+    sourceText: string;
+    expanded: boolean;
+  } | null>(null);
+  const [reviewState, setReviewState] = useState<{
+    origText: string;
+    filter: 'all' | 'attention';
+    page: number;
+  }>({ origText: '', filter: 'all', page: 1 });
   const reviewHeadingRef = useRef<HTMLHeadingElement | null>(null);
   const requestInputRef = useRef<HTMLTextAreaElement | null>(null);
 
@@ -38,6 +51,44 @@ export function RequestReviewTab({
   const activeMessage =
     analysis.messages.find((m) => m.id === effectiveHighlightId) ??
     analysis.messages[0];
+  const activeHighlightText = activeMessage?.text ?? rawText;
+  const isLongHighlightText =
+    activeHighlightText.length > LONG_HIGHLIGHTS_CHAR_LIMIT ||
+    activeHighlightText.split('\n').length > LONG_HIGHLIGHTS_LINE_LIMIT;
+  const highlightsExpanded =
+    highlightsToggle && highlightsToggle.sourceText === activeHighlightText
+      ? highlightsToggle.expanded
+      : !isLongHighlightText;
+
+  const activeHighlightId = activeMessage?.id ?? 'original';
+  const activeSpanCount = analysis.items.filter(
+    (item) =>
+      item.sourceMessageId === activeHighlightId &&
+      (Boolean(item.span) || Boolean(item.ambiguousMatches?.length)),
+  ).length;
+
+  const reviewFilter =
+    reviewState.origText === currentOrigText ? reviewState.filter : 'all';
+  const attentionCoverage = analysis.coverage.filter(
+    (seg) =>
+      seg.status === 'Unclear' ||
+      seg.status === 'Unmapped: Review' ||
+      seg.status === 'Excluded',
+  );
+  const filteredCoverage =
+    reviewFilter === 'attention' ? attentionCoverage : analysis.coverage;
+  const totalPages = Math.max(
+    1,
+    Math.ceil(filteredCoverage.length / COVERAGE_PAGE_SIZE),
+  );
+  const rawPage =
+    reviewState.origText === currentOrigText ? reviewState.page : 1;
+  const currentPage = Math.min(Math.max(1, rawPage), totalPages);
+  const pageStart = (currentPage - 1) * COVERAGE_PAGE_SIZE;
+  const pagedCoverage = filteredCoverage.slice(
+    pageStart,
+    pageStart + COVERAGE_PAGE_SIZE,
+  );
 
   const ambiguousItems = analysis.items.filter(
     (item) => (item.ambiguousMatches?.length ?? 0) > 1,
@@ -136,10 +187,27 @@ export function RequestReviewTab({
           <div className="linear-card kn-card-pad kn-stack-sm">
             <div className="kn-row-between">
               <h2 className="kn-eyebrow">Quote Highlights</h2>
-              <span className="badge-pill badge-pill-verified">✓ Verbatim</span>
+              <span className="kn-row-wrap">
+                <span className="badge-pill badge-pill-verified">✓ Verbatim</span>
+                {hasInput && (
+                  <button
+                    type="button"
+                    className="btn-secondary btn-sm"
+                    aria-expanded={highlightsExpanded}
+                    onClick={() =>
+                      setHighlightsToggle({
+                        sourceText: activeHighlightText,
+                        expanded: !highlightsExpanded,
+                      })
+                    }
+                  >
+                    {highlightsExpanded ? 'Collapse' : 'Expand'}
+                  </button>
+                )}
+              </span>
             </div>
 
-            {analysis.messages.length > 1 && (
+            {analysis.messages.length > 1 && highlightsExpanded && (
               <div className="kn-seg-bar" role="group" aria-label="Message highlight source">
                 {analysis.messages.map((msg) => {
                   const isActive = activeMessage?.id === msg.id;
@@ -163,11 +231,22 @@ export function RequestReviewTab({
               </div>
             )}
 
-            <HighlightedText
-              text={activeMessage?.text ?? rawText}
-              items={analysis.items}
-              messageId={activeMessage?.id ?? 'original'}
-            />
+            {highlightsExpanded ? (
+              <HighlightedText
+                text={activeHighlightText}
+                items={analysis.items}
+                messageId={activeHighlightId}
+              />
+            ) : (
+              <div className="kn-well">
+                <p className="kn-muted">
+                  Collapsed for long brief ({activeSpanCount} highlighted{' '}
+                  {activeSpanCount === 1 ? 'quote' : 'quotes'} across{' '}
+                  {activeHighlightText.split('\n').length} lines) — click{' '}
+                  <strong>Expand</strong> to inspect full highlighted text.
+                </p>
+              </div>
+            )}
           </div>
 
           <div className="linear-card kn-card-pad kn-stack-sm">
@@ -179,7 +258,41 @@ export function RequestReviewTab({
               >
                 Line-by-Line Review ({analysis.coverage.length})
               </h2>
-              <span className="kn-caption">Every sentence accounted for</span>
+              <span className="kn-row-wrap">
+                {analysis.coverage.length > COVERAGE_PAGE_SIZE && (
+                  <div className="kn-seg-bar" role="group" aria-label="Filter reviewed sentences">
+                    <button
+                      type="button"
+                      className={`kn-seg-btn${reviewFilter === 'all' ? ' is-active' : ''}`}
+                      aria-pressed={reviewFilter === 'all'}
+                      onClick={() =>
+                        setReviewState({
+                          origText: currentOrigText,
+                          filter: 'all',
+                          page: 1,
+                        })
+                      }
+                    >
+                      All ({analysis.coverage.length})
+                    </button>
+                    <button
+                      type="button"
+                      className={`kn-seg-btn${reviewFilter === 'attention' ? ' is-active' : ''}`}
+                      aria-pressed={reviewFilter === 'attention'}
+                      onClick={() =>
+                        setReviewState({
+                          origText: currentOrigText,
+                          filter: 'attention',
+                          page: 1,
+                        })
+                      }
+                    >
+                      Needs review ({attentionCoverage.length})
+                    </button>
+                  </div>
+                )}
+                <span className="kn-caption">Every sentence accounted for</span>
+              </span>
             </div>
             {analysis.coverage.length === 0 ? (
               <div className="kn-well">
@@ -187,9 +300,15 @@ export function RequestReviewTab({
                   Paste a project request on the left to extract confirmed scope, flag vague wording, and generate client questions.
                 </p>
               </div>
+            ) : filteredCoverage.length === 0 ? (
+              <div className="kn-well">
+                <p className="kn-muted">
+                  No unclear, excluded, or unmapped sentences in this filter.
+                </p>
+              </div>
             ) : (
               <div className="kn-stack-sm">
-                {analysis.coverage.map((seg) => (
+                {pagedCoverage.map((seg) => (
                   <div key={seg.id} className="kn-well">
                     <div className="kn-row-between" style={{ marginBottom: '6px' }}>
                       <span className="kn-row-wrap">
@@ -212,6 +331,43 @@ export function RequestReviewTab({
                     </p>
                   </div>
                 ))}
+                {filteredCoverage.length > COVERAGE_PAGE_SIZE && (
+                  <div className="kn-row-between" role="navigation" aria-label="Line-by-Line Review pages">
+                    <span className="kn-caption font-mono">
+                      Showing {pageStart + 1}–{Math.min(pageStart + COVERAGE_PAGE_SIZE, filteredCoverage.length)} of {filteredCoverage.length} · Page {currentPage} of {totalPages}
+                    </span>
+                    <span className="kn-row-wrap">
+                      <button
+                        type="button"
+                        className="btn-secondary btn-sm"
+                        disabled={currentPage <= 1}
+                        onClick={() =>
+                          setReviewState({
+                            origText: currentOrigText,
+                            filter: reviewFilter,
+                            page: currentPage - 1,
+                          })
+                        }
+                      >
+                        Prev
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-secondary btn-sm"
+                        disabled={currentPage >= totalPages}
+                        onClick={() =>
+                          setReviewState({
+                            origText: currentOrigText,
+                            filter: reviewFilter,
+                            page: currentPage + 1,
+                          })
+                        }
+                      >
+                        Next
+                      </button>
+                    </span>
+                  </div>
+                )}
               </div>
             )}
           </div>
