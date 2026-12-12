@@ -1,4 +1,4 @@
-import { CARD_ORDER } from '../engine/index.ts';
+import { CARD_ORDER, analyzeBriefRequest } from '../engine/index.ts';
 import type {
   BriefAnalysis,
   CardId,
@@ -291,4 +291,50 @@ export function clearSavedWorkspace(
   } catch {
     // Ignore storage errors gracefully.
   }
+}
+
+export function hasWorkspaceContent(rawText: string, analysis: BriefAnalysis): boolean {
+  return (
+    rawText.trim().length > 0 ||
+    analysis.messages.length > 1 ||
+    analysis.items.some((i) => i.provenance === 'builder') ||
+    CARD_ORDER.some((id) => Boolean(analysis.cards[id].builderGuess?.trim())) ||
+    analysis.checklist.some((c) => c.provenance === 'builder')
+  );
+}
+
+function isPureInitialDraft(analysis: BriefAnalysis): boolean {
+  return (
+    analysis.messages.length === 1 &&
+    analysis.conflicts.length === 0 &&
+    !analysis.items.some(
+      (i) =>
+        i.provenance === 'builder' ||
+        i.reason === 'User selected intended occurrence',
+    ) &&
+    !CARD_ORDER.some((id) => Boolean(analysis.cards[id].builderGuess?.trim())) &&
+    !analysis.checklist.some((c) => c.provenance === 'builder' || c.checked)
+  );
+}
+
+/**
+ * Re-evaluates unedited single-message saved drafts against current engine rules
+ * on load so cached pre-fix snapshots do not resurface stale classifications.
+ */
+export function resolveInitialWorkspace(
+  saved: SavedWorkspace | null,
+): SavedWorkspace {
+  if (saved && hasWorkspaceContent(saved.rawText, saved.analysis)) {
+    if (isPureInitialDraft(saved.analysis)) {
+      return {
+        rawText: saved.rawText,
+        analysis: analyzeBriefRequest(saved.rawText),
+      };
+    }
+    return saved;
+  }
+  return {
+    rawText: '',
+    analysis: analyzeBriefRequest(''),
+  };
 }

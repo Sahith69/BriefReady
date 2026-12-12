@@ -31,7 +31,9 @@ import { RepliesTab } from './RepliesTab.tsx';
 import { RequestReviewTab } from './RequestReviewTab.tsx';
 import {
   clearSavedWorkspace,
+  hasWorkspaceContent,
   loadSavedWorkspace,
+  resolveInitialWorkspace,
   saveWorkspace,
 } from './storage.ts';
 import type { KnockTabId } from './types.ts';
@@ -49,25 +51,8 @@ const NAV_TABS: NavTabDef[] = [
   { id: 'replies', label: 'Questions & Replies', shortLabel: 'Replies' },
 ];
 
-function hasWorkspaceContent(rawText: string, analysis: BriefAnalysis): boolean {
-  return (
-    rawText.trim().length > 0 ||
-    analysis.messages.length > 1 ||
-    analysis.items.some((i) => i.provenance === 'builder') ||
-    CARD_ORDER.some((id) => Boolean(analysis.cards[id].builderGuess?.trim())) ||
-    analysis.checklist.some((c) => c.provenance === 'builder')
-  );
-}
-
 function loadInitialWorkspace(): { rawText: string; analysis: BriefAnalysis } {
-  const saved = loadSavedWorkspace();
-  if (saved && hasWorkspaceContent(saved.rawText, saved.analysis)) {
-    return saved;
-  }
-  return {
-    rawText: '',
-    analysis: analyzeBriefRequest(''),
-  };
+  return resolveInitialWorkspace(loadSavedWorkspace());
 }
 
 export function AppShell() {

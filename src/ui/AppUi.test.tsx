@@ -10,6 +10,7 @@ import { buildHighlightSlices } from './highlight.ts';
 import {
   clearSavedWorkspace,
   loadSavedWorkspace,
+  resolveInitialWorkspace,
   saveWorkspace,
 } from './storage.ts';
 
@@ -201,5 +202,45 @@ describe('BriefReady production UI rendering, persistence, and XSS safety', () =
     const siblingSlices = buildHighlightSlices(siblingText, siblingRes.items, 'original');
     expect(siblingSlices.some((s) => s.variant === 'excluded')).toBe(true);
     expect(siblingSlices.some((s) => s.variant === 'confirmed' && s.text.includes('gallery'))).toBe(true);
+  });
+
+  it('re-analyzes unedited saved initial drafts with current engine rules while preserving edited/replied workspaces', () => {
+    const raw = 'hey need a project  by 10/12/20';
+    const current = analyzeBriefRequest(raw);
+    // Simulate a stale localStorage payload from an older engine version marking 10/12/20 Confirmed
+    const staleSaved = {
+      rawText: raw,
+      analysis: {
+        ...current,
+        items: current.items.map((item) =>
+          item.key === 'deadline_date'
+            ? { ...item, status: 'Confirmed' as const, scopeTag: 'Included' as const }
+            : item,
+        ),
+      },
+    };
+
+    const refreshed = resolveInitialWorkspace(staleSaved);
+    expect(refreshed.analysis.items.find((i) => i.key === 'deadline_date')?.status).toBe('Unclear');
+
+    const withEdit = {
+      rawText: raw,
+      analysis: {
+        ...staleSaved.analysis,
+        checklist: [
+          ...staleSaved.analysis.checklist,
+          {
+            id: 'chk-user-1',
+            cardId: 'features' as const,
+            text: 'Custom note',
+            checked: false,
+            status: 'Confirmed' as const,
+            provenance: 'builder' as const,
+          },
+        ],
+      },
+    };
+    const preserved = resolveInitialWorkspace(withEdit);
+    expect(preserved.analysis.checklist.some((c) => c.id === 'chk-user-1')).toBe(true);
   });
 });
