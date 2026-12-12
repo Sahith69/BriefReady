@@ -324,6 +324,15 @@ describe('BriefReady production UI rendering, persistence, and XSS safety', () =
     );
     expect(manyRepliesHtml).toContain('Copy Questions');
     expect(manyRepliesHtml).toContain('Copy all');
+
+    const reasonBrief = analyzeBriefRequest('Build a website. No blog.');
+    const reasonSlices = buildHighlightSlices(
+      'Build a website. No blog.',
+      reasonBrief.items,
+      'original',
+    );
+    const blogSlice = reasonSlices.find((s) => s.variant === 'excluded');
+    expect(blogSlice?.label).toContain('Explicitly excluded by client');
   });
 
   it('rejects malformed optional arrays/strings in persisted storage and renders overlapping highlights without losing slices', () => {

@@ -683,9 +683,15 @@ function formatQuotedTerms(quotes: string[]): string {
 export function buildQuestions(
   items: BriefItem[],
   cards: Record<CardId, ScopeCard>,
+  rawRequest = '',
 ): ClientQuestion[] {
   const projectMode = resolveProjectMode(items);
   const modeProfile = PROJECT_MODE_PROFILES[projectMode];
+  const hasSellingIntent =
+    projectMode !== 'ecommerce' &&
+    /\b(?:to\s+sell|sell\s+(?:my|our|their|handmade|custom|digital|physical)?\s*(?:drawings?|art|prints?|crafts?|goods|products?|merch|items|courses?|ebooks?))\b/i.test(
+      rawRequest,
+    );
   const foundationalQuestionIds = new Set<string>();
   const questions: ClientQuestion[] = [];
   const seenPrompts = new Set<string>();
@@ -777,7 +783,12 @@ export function buildQuestions(
         const featureQuotes = featureOverlapItems.map(
           (i) => i.quote ?? i.key?.replace(/^vague:/, '') ?? i.text,
         );
-        prompt = `You asked for ${formatQuotedTerms(featureQuotes)} — ${MERGED_FEATURE_QUESTION_TAIL[projectMode]}`;
+        prompt = hasSellingIntent
+          ? `You asked for ${formatQuotedTerms(featureQuotes)} — how will buyers pay and receive what you're selling (shipping vs. digital download), and what features can be left out?`
+          : `You asked for ${formatQuotedTerms(featureQuotes)} — ${MERGED_FEATURE_QUESTION_TAIL[projectMode]}`;
+      } else if (item.id === 'missing-features' && hasSellingIntent) {
+        prompt =
+          'How will buyers pay and receive what you’re selling (payments, shipping, or digital downloads), and which features are essential vs. left out?';
       }
       const priority: QuestionPriority =
         item.cardId === 'done' ? 'Medium' : 'High';
@@ -1240,7 +1251,8 @@ export function recomputeAnalysis(analysis: BriefAnalysis): BriefAnalysis {
     analysis.checklist,
     analysis.dismissedChecklistSourceIds,
   );
-  const questions = buildQuestions(items, cards);
+  const combinedMessageText = analysis.messages.map((m) => m.text).join('\n');
+  const questions = buildQuestions(items, cards, combinedMessageText);
   const coverage = recomputeCoverage(
     analysis.coverage,
     items,

@@ -96,7 +96,7 @@ export function buildHighlightSlices(
         start: Math.max(0, Math.min(item.span.start, sourceText.length)),
         end: Math.max(0, Math.min(item.span.end, sourceText.length)),
         variant: variantForItem(item),
-        label: item.text,
+        label: item.reason ? `${item.text} — ${item.reason}` : item.text,
       });
     } else if (item.ambiguousMatches?.length) {
       for (const amb of item.ambiguousMatches) {

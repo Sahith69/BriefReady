@@ -717,6 +717,7 @@ describe('Audit Bug Reproduction Suite (RED -> GREEN)', () => {
     expect(featureQuestions).toHaveLength(1);
     expect(featureQuestions[0].prompt).toContain('easy to navigate');
     expect(featureQuestions[0].prompt).toContain('without unnecessary complexity');
+    expect(featureQuestions[0].prompt).toContain('pay and receive');
     expect(featureQuestions[0].prompt).toContain('left out');
     expect(featureQuestions[0].prompt.toLowerCase()).not.toContain('pages');
 
