@@ -437,7 +437,7 @@ export function extractClaimsFromSegment(
     }
     const beforeVague = segText.slice(Math.max(0, hit.index - 32), hit.index);
     if (
-      /\b(?:not|no|never|isn't|aren't|is\s+not|are\s+not|doesn't\s+need\s+to\s+be|don't\s+need(?:\s+(?:it|anything))?\s+to\s+be|nothing)\s*$/i.test(
+      /\b(?:not|no|never|nothing|isn't|aren't|is\s+not|are\s+not|doesn't\s+need\s+to\s+be|don't\s+need(?:\s+(?:it|anything))?\s+to\s+be)(?:\s+(?:too|very|overly))?\s*$/i.test(
         beforeVague,
       )
     ) {

@@ -175,8 +175,9 @@ function pushTrimmedSegment(
 }
 
 const GREETING_PATTERNS = [
-  /^(?:hi|hello|hey|dear\s+[a-z]{1,25}|good\s+(?:morning|afternoon|evening))(?:[,.!\s]+(?:team|there|all|hope\s+you(?:'re|\s+are)\s+(?:doing\s+)?well|how\s+are\s+you))?[,.!\s]*$/i,
-  /^(?:hope\s+you(?:'re|\s+are)\s+(?:doing\s+)?well|hope\s+this\s+finds\s+you\s+well)[.!,\s]*$/i,
+  /^(?:hi|hello|hey|dear\s+[a-z]{1,25}|good\s+(?:morning|afternoon|evening))(?:[,.!\s]+(?:team|there|all|hope\s+you(?:'re|\s+are)\s+(?:all\s+)?(?:doing\s+)?well|how\s+are\s+you)){1,3}[,.!\s]*$/i,
+  /^(?:hi|hello|hey|dear\s+[a-z]{1,25}|good\s+(?:morning|afternoon|evening))[,.!\s]*$/i,
+  /^(?:hope\s+you(?:'re|\s+are)\s+(?:all\s+)?(?:doing\s+)?well|hope\s+this\s+finds\s+you\s+well)[.!,\s]*$/i,
   /^(?:thanks|thank\s+you|best|regards|cheers|warm\s+regards|sincerely)(?:\s+(?:again|all|so\s+much|in\s+advance))?(?:[,.!\s]+[a-z]{1,20})?[.!\s]*$/i,
   /^(?:let\s+me\s+know(?:\s+(?:what\s+you\s+think|if\s+you\s+have\s+questions))?|looking\s+forward\s+to\s+hearing\s+from\s+you)[.!,\s]*$/i,
 ];
@@ -236,8 +237,43 @@ function extractLocalClause(
     }
   }
 
+  const parensRe = /\(([^()]{1,120})\)/g;
+  const additiveAsideSpans: Array<{ start: number; end: number }> = [];
+  let pm: RegExpExecArray | null;
+  while ((pm = parensRe.exec(segmentText)) !== null) {
+    const pStart = pm.index;
+    const pEnd = pStart + pm[0].length;
+    const inner = pm[1];
+    if (matchIndex > pStart && matchIndex < pEnd) {
+      clauseStart = Math.max(clauseStart, pStart + 1);
+      clauseEnd = Math.min(clauseEnd, pEnd - 1);
+      break;
+    }
+    if (
+      pStart >= clauseStart &&
+      pEnd <= clauseEnd &&
+      (/\b(?:too|also)\b/i.test(inner) ||
+        /^\s*(?:maybe|perhaps|or|also|plus|and)\s+(?:a|an|the)\b/i.test(inner))
+    ) {
+      additiveAsideSpans.push({ start: pStart, end: pEnd });
+    }
+  }
+
+  let clause = segmentText.slice(clauseStart, clauseEnd);
+  if (additiveAsideSpans.length > 0) {
+    const chars = clause.split('');
+    for (const span of additiveAsideSpans) {
+      const relStart = Math.max(0, span.start - clauseStart);
+      const relEnd = Math.min(clause.length, span.end - clauseStart);
+      for (let i = relStart; i < relEnd; i += 1) {
+        chars[i] = ' ';
+      }
+    }
+    clause = chars.join('');
+  }
+
   return {
-    clause: segmentText.slice(clauseStart, clauseEnd),
+    clause,
     clauseStart,
   };
 }
@@ -337,7 +373,12 @@ const NEGATION_PATTERN =
   /\b(?:don't|do\s+not|doesn't|does\s+not|didn't|won't|will\s+not|can't|cannot|never|no\s+thanks\s+to|no\s+need(?:\s+for)?|not\s+need(?:ing)?|not\s+require[sd]?|not\s+include[sd]?|not\s+(?:a|an|the|any|for)|instead\s+of|rather\s+than|forget\s+(?:about\s+)?(?:the|a|an|this|that)\b|never\s+mind(?:\s+about)?|without|skip(?:ping)?|exclude(?:d|ing)?|drop(?:ping)?|omit(?:ted|ting)?)\b|\bnot\s*$/i;
 
 const CONTEXTUAL_NO_NEGATION =
-  /(?:^|\b(?:with|have|want|need|and|or)\s+)\bno\s+(?:[a-z]+\s+){0,2}(?:(?:or|and)\s+(?:a|an|the)?\s*(?:[a-z]+\s+){0,2})?$|\bno\s+(?:extra\s+)?(?:a|an|the)?\s*$/i;
+  /(?:^|\s|\b(?:with|have|want|need|and|or)\s+)\bno\s+(?:[a-z]+\s+){0,2}(?:(?:or|and)\s+(?:a|an|the)?\s*(?:[a-z]+\s+){0,2})?$|\bno\s+(?:extra\s+)?(?:a|an|the)?\s*$/i;
+
+const APPROXIMATE_WORDING_PATTERN = new RegExp(
+  `\\b(?:roughly|approx(?:imately)?)\\b|\\baround\\s+(?:(?:\\$|₹|€|£)\\s*)?(?:\\d+|one|two|three|four|five|six|seven|eight|nine|ten|${WEEKDAY_PATTERN}|${MONTH_PATTERN}|next|this)\\b|\\b\\d+\\s*(?:-|to|or)\\s*\\d+\\s+pages?\\b`,
+  'i',
+);
 
 const POST_NEGATION_PATTERN =
   /\b(?:not\s+needed|not\s+required|excluded|out\s+of\s+scope|skipped|not\s+ready)\b/i;
@@ -357,9 +398,16 @@ export function classifyPolarity(segmentText: string, matchStart: number): Polar
     UNCERTAINTY_PATTERN.test(subClause) ||
     (segmentText.trim().endsWith('?') && ADVISORY_QUESTION_PATTERN.test(subClause))
   ) {
+    const isApproxOnly =
+      APPROXIMATE_WORDING_PATTERN.test(subClause) &&
+      !/\b(?:maybe|perhaps|possibly|probably|might|unsure|not\s+sure|tbd|if\s+possible|thinking\s+about|optionally)\b/i.test(
+        subClause,
+      );
     return {
       status: 'Unclear',
-      reason: 'Tentative wording ("maybe" / "might" / "if possible")',
+      reason: isApproxOnly
+        ? 'Approximate wording (exact value to confirm)'
+        : 'Tentative wording ("maybe" / "might" / "if possible")',
     };
   }
 
@@ -771,7 +819,7 @@ export const FEATURE_DEFS: FeatureDef[] = [
 ];
 
 const SINGLE_PAGE_WORDS =
-  /\b(home\s*page|home|about\s+us|about|services?|pricing|contact(?:\s+us)?|faq|testimonials?|menu|catalog|products?|team|careers?)\b(?:\s+pages?)?/gi;
+  /\b(home\s*page|home|about\s+us|about|services?|pricing|contact(?:\s+us)?|faq|testimonials?|events?|menu|catalog|products?|team|careers?)\b(?:\s+pages?)?/gi;
 
 /**
  * Extracts page names only when context clearly indicates website pages

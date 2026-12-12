@@ -507,4 +507,38 @@ describe('Audit Bug Reproduction Suite (RED -> GREEN)', () => {
     expect(webapp.questions.find((q) => q.cardId === 'pages')?.prompt.toLowerCase()).toContain('views');
     expect(webapp.questions.find((q) => q.cardId === 'done')?.prompt).toContain('deployed app');
   });
+
+  it('handles team greetings, negated vague adverbs, trailing parentheticals, shared "no X or Y" exclusions, events page, and "work on mobile"', () => {
+    const res = analyzeBriefRequest(
+      [
+        "Hi team, hope you're all doing well!",
+        'Need a modern website, nothing too fancy.',
+        'Home, About, Menu and Contact pages (maybe a Gallery too?)',
+        "We don't need a blog, and no login or user accounts",
+        'Not only a menu page, we also want an events page',
+        'Our budget is around ₹40,000.',
+        'Also, the site must work on mobile.',
+      ].join('\n'),
+    );
+
+    expect(res.coverage[0].status).toBe('No requirement found');
+    expect(res.items.some((i) => i.key === 'vague:fancy')).toBe(false);
+    expect(res.items.find((i) => i.key === 'vague:modern')?.status).toBe('Unclear');
+
+    expect(res.items.find((i) => i.key === 'page:menu')?.status).toBe('Confirmed');
+    expect(res.items.find((i) => i.key === 'page:contact')?.status).toBe('Confirmed');
+    expect(res.items.find((i) => i.key === 'page:events')?.status).toBe('Confirmed');
+    expect(res.items.find((i) => i.key === 'gallery')?.status).toBe('Unclear');
+
+    const authItems = res.items.filter((i) => i.key === 'auth');
+    expect(authItems).toHaveLength(1);
+    expect(authItems[0].status).toBe('Confirmed');
+    expect(authItems[0].scopeTag).toBe('Excluded');
+
+    expect(res.items.find((i) => i.key === 'mobile_friendly')?.status).toBe('Confirmed');
+
+    const budgetItem = res.items.find((i) => i.key === 'budget');
+    expect(budgetItem?.status).toBe('Unclear');
+    expect(budgetItem?.reason).not.toContain('"maybe" / "might"');
+  });
 });
