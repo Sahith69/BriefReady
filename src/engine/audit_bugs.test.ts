@@ -512,28 +512,37 @@ describe('Audit Bug Reproduction Suite (RED -> GREEN)', () => {
     const res = analyzeBriefRequest(
       [
         "Hi team, hope you're all doing well!",
+        'What we need:',
         'Need a modern website, nothing too fancy.',
         'Home, About, Menu and Contact pages (maybe a Gallery too?)',
         "We don't need a blog, and no login or user accounts",
         'Not only a menu page, we also want an events page',
+        "We're launching on 20 January, so everything has to be live no later than 15 January.",
         'Our budget is around ₹40,000.',
         'Also, the site must work on mobile.',
       ].join('\n'),
     );
 
     expect(res.coverage[0].status).toBe('No requirement found');
+    expect(res.coverage[1].status).toBe('No requirement found');
     expect(res.items.some((i) => i.key === 'vague:fancy')).toBe(false);
     expect(res.items.find((i) => i.key === 'vague:modern')?.status).toBe('Unclear');
 
     expect(res.items.find((i) => i.key === 'page:menu')?.status).toBe('Confirmed');
     expect(res.items.find((i) => i.key === 'page:contact')?.status).toBe('Confirmed');
     expect(res.items.find((i) => i.key === 'page:events')?.status).toBe('Confirmed');
+    expect(res.items.find((i) => i.key === 'page:events')?.span).toBeDefined();
     expect(res.items.find((i) => i.key === 'gallery')?.status).toBe('Unclear');
 
     const authItems = res.items.filter((i) => i.key === 'auth');
     expect(authItems).toHaveLength(1);
     expect(authItems[0].status).toBe('Confirmed');
     expect(authItems[0].scopeTag).toBe('Excluded');
+
+    expect(res.cards.deadline.blockerReasons).toContain('two different dates stated');
+    const dateItems = res.items.filter((i) => i.key === 'deadline_date');
+    expect(dateItems).toHaveLength(2);
+    expect(dateItems.every((d) => d.reason?.includes('Two different dates stated'))).toBe(true);
 
     expect(res.items.find((i) => i.key === 'mobile_friendly')?.status).toBe('Confirmed');
 

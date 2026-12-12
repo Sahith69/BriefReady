@@ -12,6 +12,7 @@ import {
   CLIENT_CONTENT_OWNER_PATTERN,
   PASSIVE_MISSING_OWNER_PATTERN,
   isGreetingOrFiller,
+  isSectionHeading,
   segmentMessage,
 } from './rules.ts';
 import type { TextSegment } from './rules.ts';
@@ -89,7 +90,7 @@ export function analyzeBriefRequest(
         isBullet: seg.isBullet,
         status: 'No requirement found',
         linkedItemIds: [],
-        note: 'Greeting or closing',
+        note: isSectionHeading(seg.text) ? 'Section heading' : 'Greeting or closing',
       });
       return;
     }
@@ -378,6 +379,7 @@ function reconcileInitialContradictions(items: BriefItem[]): BriefItem[] {
   }
 
   const conflictingIds = new Set<string>();
+  const conflictingDatesByGroup = new Map<string, string>();
   for (const group of confirmedByKey.values()) {
     if (group.length <= 1) {
       continue;
@@ -392,8 +394,18 @@ function reconcileInitialContradictions(items: BriefItem[]): BriefItem[] {
       }
     }
     if (hasConflict) {
+      const distinctDates = Array.from(
+        new Set(group.map((item) => item.quote ?? item.text)),
+      );
+      const conflictNote =
+        group[0].key === 'deadline_date' && distinctDates.length >= 2
+          ? `Two different dates stated (${distinctDates.join(' vs. ')}) — confirm which launch date applies`
+          : undefined;
       for (const item of group) {
         conflictingIds.add(item.id);
+        if (conflictNote) {
+          conflictingDatesByGroup.set(item.id, conflictNote);
+        }
       }
     }
   }
@@ -408,7 +420,9 @@ function reconcileInitialContradictions(items: BriefItem[]): BriefItem[] {
           ...item,
           status: 'Unclear',
           scopeTag: undefined,
-          reason: `Conflicting statements in initial request ("${item.quote ?? item.text}") — confirm which applies`,
+          reason:
+            conflictingDatesByGroup.get(item.id) ??
+            `Conflicting statements in initial request ("${item.quote ?? item.text}") — confirm which applies`,
         }
       : item,
   );

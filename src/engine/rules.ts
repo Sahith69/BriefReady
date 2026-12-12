@@ -185,9 +185,19 @@ const GREETING_PATTERNS = [
 const REQUIREMENT_HINT_GUARD =
   /\b(?:need|want|build|create|make|website|site|page|pages|blog|shop|store|form|logo|payment|login|deadline|friday|monday|tuesday|wednesday|thursday|saturday|sunday|asap|quickly|modern|simple|bakery|portfolio)\b/i;
 
+const SECTION_HEADING_PATTERN =
+  /^(?:what\s+we\s+(?:need|want)|(?:project\s+)?requirements|(?:key\s+)?features|pages(?:\s+(?:we\s+)?needed?)?|overview|summary|timeline|budget|notes|details|deliverables|goals?)\s*:\s*$/i;
+
+export function isSectionHeading(text: string): boolean {
+  return SECTION_HEADING_PATTERN.test(text.trim());
+}
+
 export function isGreetingOrFiller(text: string): boolean {
   const cleaned = text.trim();
   if (!cleaned) {
+    return true;
+  }
+  if (isSectionHeading(cleaned)) {
     return true;
   }
   if (REQUIREMENT_HINT_GUARD.test(cleaned)) {

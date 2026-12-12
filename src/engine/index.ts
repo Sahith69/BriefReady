@@ -42,6 +42,7 @@ export {
   extractNamedPages,
   inspectExplicitDate,
   isGreetingOrFiller,
+  isSectionHeading,
   matchEcommerceGoal,
   segmentMessage,
   trimPunctuation,

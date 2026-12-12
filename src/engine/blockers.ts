@@ -380,8 +380,17 @@ export function buildScopeCards(
         }
         readiness = blockerReasons.length > 0 ? 'Stated, not ready' : 'Settled';
       } else if (hasUnclear('deadline')) {
+        const hasConflictingDates =
+          deadlineItems.filter(
+            (i) =>
+              i.key === 'deadline_date' &&
+              i.status === 'Unclear' &&
+              i.reason?.startsWith('Two different dates stated'),
+          ).length >= 2;
         readiness = 'Stated, not ready';
-        blockerReasons.push('needs concrete date');
+        blockerReasons.push(
+          hasConflictingDates ? 'two different dates stated' : 'needs concrete date',
+        );
         if (!contentConfirmed) {
           blockedBy.push('content');
           blockerReasons.push('needs content owner');
@@ -697,17 +706,22 @@ export function buildQuestions(
         options = PROJECT_TYPE_OPTIONS;
       } else if (item.key === 'deadline_date') {
         const quoted = item.quote ?? '';
+        const hasTwoDatesReason = Boolean(
+          item.reason?.startsWith('Two different dates stated'),
+        );
         const hasDateValidationReason = Boolean(
           item.reason &&
             (item.reason.includes('not a valid calendar date') ||
               item.reason.includes('in the past') ||
               item.reason.includes('ambiguous')),
         );
-        prompt = hasDateValidationReason
-          ? `Please clarify "${quoted}" (${item.reason}) — what exact upcoming launch date should we target?`
-          : quoted && EXPLICIT_DATE_PATTERN.test(quoted)
-            ? `Confirm whether "${quoted}" is your firm launch date.`
-            : `Which exact calendar date do you mean for "${quoted || 'your target deadline'}"?`;
+        prompt = hasTwoDatesReason
+          ? `Two different dates were stated — confirm whether "${quoted}" is your firm launch date (or specify one final date).`
+          : hasDateValidationReason
+            ? `Please clarify "${quoted}" (${item.reason}) — what exact upcoming launch date should we target?`
+            : quoted && EXPLICIT_DATE_PATTERN.test(quoted)
+              ? `Confirm whether "${quoted}" is your firm launch date.`
+              : `Which exact calendar date do you mean for "${quoted || 'your target deadline'}"?`;
         priority = 'High';
       } else if (item.key?.startsWith('vague:')) {
         prompt = item.reason ?? prompt;
