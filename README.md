@@ -42,6 +42,8 @@ BriefReady turns a vague client email or chat message into a structured project 
   - **[Ashutosh4343/specbench](https://huggingface.co/datasets/Ashutosh4343/specbench)** (MIT license — all 50 proposals mined; 20 manually labelled in [`src/engine/specbench_eval.test.ts`](src/engine/specbench_eval.test.ts))
   - **[Dalpiaz / RELabUU User Stories](https://zenodo.org/records/13880060)** (CC-BY — 1,680 agile user stories mined offline)
   - **[PROMISE_exp](https://github.com/AleksandarMitrevski/se-requirements-classification)** (969 labelled software requirements mined offline)
+  - **[FNFC (`Software-Requirements-Classification`)](https://github.com/mahdikabootari/Software-Requirements-Classification)** (7,034 labelled functional/non-functional requirements mined offline)
+  - **[`giseldo/neodataset`](https://huggingface.co/datasets/giseldo/neodataset)** (1,500 agile GitLab user stories sampled and mined offline)
 - **Libraries & Tools:** **React (`19.3.1`)**, **React DOM (`19.3.1`)**, **TypeScript (`~7.0.2`)**, **Vite (`8.4.0`)**, **`@vitejs/plugin-react` (`6.3.0`)**, **Vitest (`5.1.2`)**, **Oxlint (`1.94.0`)**.
 - **AI Development Disclosure:** AI coding and planning assistants (Antigravity / Gemini, alongside external AI review checks during Round 1–2 planning) helped draft planning documents, generate TypeScript/React code and Vitest test suites, and run static/browser audits under team direction, review, and manual testing.
 
