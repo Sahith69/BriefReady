@@ -19,10 +19,12 @@ export {
 } from './context.ts';
 export type { MorphologicalClaim, TokenWindow } from './context.ts';
 export {
+  DEFAULT_QUESTION_EXPORT_LIMIT,
   formatBriefForCopy,
   formatChecklistForCopy,
   formatQuestionsForCopy,
 } from './export.ts';
+export type { FormatQuestionsOptions } from './export.ts';
 export { extractClaimsFromSegment } from './extract.ts';
 export type { ExtractOptions, ExtractedClaim } from './extract.ts';
 export {

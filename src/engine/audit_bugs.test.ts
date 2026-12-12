@@ -5,6 +5,7 @@ import {
   applyClientReply,
   editChecklistItem,
   formatBriefForCopy,
+  formatQuestionsForCopy,
   getLexiconStats,
   removeChecklistItem,
   resolveAmbiguousMatch,
@@ -710,5 +711,23 @@ describe('Audit Bug Reproduction Suite (RED -> GREEN)', () => {
     expect(styleQuestions[0].prompt).toContain('"clean"');
     expect(styleQuestions[0].prompt).toContain('"creative"');
     expect(styleQuestions[0].prompt).toContain('"artistic"');
+
+    // Overlapping feature/complexity/usability questions merge with missing-features into one question
+    const featureQuestions = brief.questions.filter((q) => q.cardId === 'features');
+    expect(featureQuestions).toHaveLength(1);
+    expect(featureQuestions[0].prompt).toContain('easy to navigate');
+    expect(featureQuestions[0].prompt).toContain('without unnecessary complexity');
+    expect(featureQuestions[0].prompt).toContain('left out');
+    expect(featureQuestions[0].prompt.toLowerCase()).not.toContain('pages');
+
+    expect(brief.questions.length).toBeLessThanOrEqual(7);
+
+    // Copy Questions defaults to top 5 priority items, while limit: null returns all
+    const topFiveCopy = formatQuestionsForCopy(brief);
+    expect(topFiveCopy).toContain('5. ');
+    expect(topFiveCopy).not.toContain('6. ');
+
+    const allCopy = formatQuestionsForCopy(brief, { limit: null });
+    expect(allCopy).toContain(`${brief.questions.length}. `);
   });
 });

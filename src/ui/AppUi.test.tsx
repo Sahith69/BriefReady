@@ -307,6 +307,23 @@ describe('BriefReady production UI rendering, persistence, and XSS safety', () =
     expect(repliesHtml).toContain('(C) Mobile app (iOS / Android)');
     expect(repliesHtml).toContain('Unlocks 1 area');
     expect(repliesHtml).not.toContain('main goal of the website');
+
+    // When > 5 questions exist, RepliesTab renders both Copy Questions (top 5 default) and Copy all
+    const manyQuestionsBrief = analyzeBriefRequest(
+      'I need a simple and clean, creative, artistic website that is easy to navigate and without unnecessary complexity, to sell drawings.',
+    );
+    const manyRepliesHtml = renderToStaticMarkup(
+      <RepliesTab
+        hasInput
+        analysis={manyQuestionsBrief}
+        onApplyReply={() => {}}
+        onResolveConflict={() => {}}
+        onCopyText={() => {}}
+        onSwitchTab={() => {}}
+      />,
+    );
+    expect(manyRepliesHtml).toContain('Copy Questions');
+    expect(manyRepliesHtml).toContain('Copy all');
   });
 
   it('rejects malformed optional arrays/strings in persisted storage and renders overlapping highlights without losing slices', () => {

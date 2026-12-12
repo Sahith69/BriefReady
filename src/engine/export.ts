@@ -181,20 +181,37 @@ export function formatChecklistForCopy(analysis: BriefAnalysis): string {
   return lines.join('\n');
 }
 
+export const DEFAULT_QUESTION_EXPORT_LIMIT = 5;
+
+export interface FormatQuestionsOptions {
+  /** Maximum questions to include in clipboard copy (defaults to 5; pass `null` for all). */
+  limit?: number | null;
+}
+
 /**
- * Formats prioritized client questions ready to paste into email or chat.
+ * Formats prioritized client questions ready to paste into email or chat
+ * (defaults to top 5 highest-leverage questions unless `limit: null` is passed).
  */
-export function formatQuestionsForCopy(analysis: BriefAnalysis): string {
+export function formatQuestionsForCopy(
+  analysis: BriefAnalysis,
+  options?: FormatQuestionsOptions,
+): string {
   if (analysis.questions.length === 0) {
     return 'No open questions — scope is confirmed.';
   }
+
+  const resolvedLimit =
+    options?.limit === null
+      ? analysis.questions.length
+      : Math.max(1, options?.limit ?? DEFAULT_QUESTION_EXPORT_LIMIT);
+  const selected = analysis.questions.slice(0, resolvedLimit);
 
   const lines: string[] = [
     'Before we finalize scope and timeline, could you confirm these quick details?',
     '',
   ];
 
-  analysis.questions.forEach((q, idx) => {
+  selected.forEach((q, idx) => {
     const unlocksNote =
       q.unlocksCards.length > 1
         ? ` (unlocks ${q.unlocksCards.length} scope areas)`
@@ -204,6 +221,13 @@ export function formatQuestionsForCopy(analysis: BriefAnalysis): string {
       lines.push(`   ${q.options.map(sanitizeExportField).join('  ')}`);
     }
   });
+
+  if (selected.length < analysis.questions.length) {
+    lines.push('');
+    lines.push(
+      `(Showing top ${selected.length} of ${analysis.questions.length} priority questions; remaining items can follow after your reply.)`,
+    );
+  }
 
   return lines.join('\n');
 }

@@ -1,5 +1,9 @@
 import { useRef, useState } from 'react';
-import { CARD_TITLES, formatQuestionsForCopy } from '../engine/index.ts';
+import {
+  CARD_TITLES,
+  DEFAULT_QUESTION_EXPORT_LIMIT,
+  formatQuestionsForCopy,
+} from '../engine/index.ts';
 import type { BriefAnalysis } from '../engine/index.ts';
 import { downloadTextFile } from './clipboardExport.ts';
 import { CopyIcon, DownloadIcon, SendIcon } from './Icons.tsx';
@@ -33,7 +37,10 @@ export function RepliesTab({
   const effectiveTargetItemId = openItems.some((i) => i.id === targetItemId)
     ? targetItemId
     : '';
-  const questionsCopy = formatQuestionsForCopy(analysis);
+  const topQuestionsCopy = formatQuestionsForCopy(analysis);
+  const allQuestionsCopy = formatQuestionsForCopy(analysis, { limit: null });
+  const hasMoreThanDefaultLimit =
+    hasInput && analysis.questions.length > DEFAULT_QUESTION_EXPORT_LIMIT;
   const outcome = analysis.lastReplyOutcome;
 
   const messageLabel = (id: string): string =>
@@ -72,16 +79,38 @@ export function RepliesTab({
                 type="button"
                 className="btn-secondary btn-sm"
                 disabled={!hasInput}
-                onClick={() => downloadTextFile('client-questions.txt', questionsCopy)}
+                onClick={() => downloadTextFile('client-questions.txt', allQuestionsCopy)}
               >
                 <DownloadIcon />
                 <span>Export .txt</span>
               </button>
+              {hasMoreThanDefaultLimit && (
+                <button
+                  type="button"
+                  className="btn-secondary btn-sm"
+                  onClick={() => onCopyText('All Client Questions', allQuestionsCopy)}
+                >
+                  <CopyIcon />
+                  <span>Copy all ({analysis.questions.length})</span>
+                </button>
+              )}
               <button
                 type="button"
                 className="btn-primary btn-sm"
                 disabled={!hasInput}
-                onClick={() => onCopyText('Client Questions', questionsCopy)}
+                title={
+                  hasMoreThanDefaultLimit
+                    ? `Copy top ${DEFAULT_QUESTION_EXPORT_LIMIT} of ${analysis.questions.length} priority questions`
+                    : 'Copy prioritized questions'
+                }
+                onClick={() =>
+                  onCopyText(
+                    hasMoreThanDefaultLimit
+                      ? `Top ${DEFAULT_QUESTION_EXPORT_LIMIT} Questions`
+                      : 'Client Questions',
+                    topQuestionsCopy,
+                  )
+                }
               >
                 <CopyIcon />
                 <span>Copy Questions</span>

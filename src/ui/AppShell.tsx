@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   CARD_ORDER,
+  DEFAULT_QUESTION_EXPORT_LIMIT,
   addChecklistItem,
   analyzeBriefRequest,
   applyClientReply,
@@ -383,12 +384,40 @@ export function AppShell() {
                   </p>
                 </div>
                 <div className="kn-row-wrap">
+                  {hasActiveWorkspace &&
+                    analysis.questions.length > DEFAULT_QUESTION_EXPORT_LIMIT && (
+                      <button
+                        type="button"
+                        className="btn-secondary btn-sm"
+                        onClick={() =>
+                          handleCopyText(
+                            'All Client Questions',
+                            formatQuestionsForCopy(analysis, { limit: null }),
+                          )
+                        }
+                      >
+                        <CopyIcon />
+                        <span>Copy all ({analysis.questions.length})</span>
+                      </button>
+                    )}
                   <button
                     type="button"
                     className="btn-secondary btn-sm"
                     disabled={!hasActiveWorkspace}
+                    title={
+                      hasActiveWorkspace &&
+                      analysis.questions.length > DEFAULT_QUESTION_EXPORT_LIMIT
+                        ? `Copy top ${DEFAULT_QUESTION_EXPORT_LIMIT} of ${analysis.questions.length} priority questions`
+                        : 'Copy prioritized questions'
+                    }
                     onClick={() =>
-                      handleCopyText('Client Questions', formatQuestionsForCopy(analysis))
+                      handleCopyText(
+                        hasActiveWorkspace &&
+                          analysis.questions.length > DEFAULT_QUESTION_EXPORT_LIMIT
+                          ? `Top ${DEFAULT_QUESTION_EXPORT_LIMIT} Questions`
+                          : 'Client Questions',
+                        formatQuestionsForCopy(analysis),
+                      )
                     }
                   >
                     <CopyIcon />

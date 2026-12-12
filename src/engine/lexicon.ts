@@ -1724,7 +1724,7 @@ export const LEXICON_VAGUE_DEFS: readonly LexiconVagueDef[] = [
   {
     term: 'complexity',
     cardId: 'features',
-    questionPrompt: 'Which exact features or pages are essential vs. unnecessary complexity to leave out?',
+    questionPrompt: 'Which exact features or interactions are essential vs. unnecessary to leave out?',
     phrases: [
       'without unnecessary complexity',
       'unnecessary complexity',

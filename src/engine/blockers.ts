@@ -639,6 +639,28 @@ const VISUAL_STYLE_VAGUE_KEYS = new Set([
   'vague:artistic',
 ]);
 
+const FEATURE_OVERLAP_VAGUE_KEYS = new Set([
+  'vague:user-friendly',
+  'vague:complexity',
+  'vague:basic',
+  'vague:intuitive',
+  'vague:lightweight',
+  'vague:all-in-one',
+]);
+
+const MERGED_FEATURE_QUESTION_TAIL: Record<ProjectMode, string> = {
+  unknown:
+    'what core features or actions must users be able to complete (e.g., signup, booking, payments), and what can be left out?',
+  website:
+    'what must visitors be able to do (e.g., browse, contact form, booking, payments), and what can be left out?',
+  ecommerce:
+    'what must shoppers be able to do (e.g., search, cart, payment methods, order tracking), and what can be left out?',
+  webapp:
+    'what must users be able to do in the web app (e.g., authentication, roles, payments, exports), and what can be left out?',
+  mobile_app:
+    'what must users be able to do in the app (e.g., login, push notifications, maps, payments), and what can be left out?',
+};
+
 function formatQuotedTerms(quotes: string[]): string {
   const unique = Array.from(new Set(quotes.map((q) => q.trim()).filter(Boolean)));
   const wrapped = unique.map((q) => `"${q}"`);
@@ -707,6 +729,40 @@ export function buildQuestions(
     });
   }
 
+  const featureOverlapItems = items.filter(
+    (i) =>
+      i.status === 'Unclear' &&
+      i.cardId === 'features' &&
+      i.key !== undefined &&
+      FEATURE_OVERLAP_VAGUE_KEYS.has(i.key) &&
+      !(i.ambiguousMatches && i.ambiguousMatches.length > 1),
+  );
+  const hasMissingFeatures = items.some(
+    (i) => i.status === 'Missing' && i.id === 'missing-features',
+  );
+  const mergeFeaturesIntoGap = hasMissingFeatures && featureOverlapItems.length > 0;
+  const mergeFeaturesStandalone = !hasMissingFeatures && featureOverlapItems.length >= 2;
+  const consolidatedFeatureIds = new Set<string>(
+    mergeFeaturesIntoGap || mergeFeaturesStandalone
+      ? featureOverlapItems.map((i) => i.id)
+      : [],
+  );
+
+  if (mergeFeaturesStandalone) {
+    const featureQuotes = featureOverlapItems.map(
+      (i) => i.quote ?? i.key?.replace(/^vague:/, '') ?? i.text,
+    );
+    pushQuestion({
+      id: 'q-unc-feature-scope',
+      cardId: 'features',
+      prompt: `You asked for ${formatQuotedTerms(featureQuotes)} — which exact interactions must stay easiest, and what features can be left out?`,
+      priority: 'High',
+      unlocksCards: computeUnlocksCards('features', cards),
+      source: 'unclear',
+      relatedItemId: featureOverlapItems[0].id,
+    });
+  }
+
   for (const item of items) {
     if (item.status === 'Missing') {
       const isFoundationalGoal = item.id === 'missing-goal';
@@ -715,8 +771,14 @@ export function buildQuestions(
         cards,
         isFoundationalGoal,
       );
-      const prompt =
+      let prompt =
         modeProfile.questions[item.cardId] ?? `Can you confirm: ${item.text}?`;
+      if (item.id === 'missing-features' && mergeFeaturesIntoGap) {
+        const featureQuotes = featureOverlapItems.map(
+          (i) => i.quote ?? i.key?.replace(/^vague:/, '') ?? i.text,
+        );
+        prompt = `You asked for ${formatQuotedTerms(featureQuotes)} — ${MERGED_FEATURE_QUESTION_TAIL[projectMode]}`;
+      }
       const priority: QuestionPriority =
         item.cardId === 'done' ? 'Medium' : 'High';
       let options: string[] | undefined;
@@ -741,7 +803,7 @@ export function buildQuestions(
         isFoundationalGoal,
       );
     } else if (item.status === 'Unclear') {
-      if (consolidatedVisualIds.has(item.id)) {
+      if (consolidatedVisualIds.has(item.id) || consolidatedFeatureIds.has(item.id)) {
         continue;
       }
       const isPlatformAmbiguity =
