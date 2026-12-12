@@ -626,6 +626,34 @@ function computeUnlocksCards(
   return Array.from(unlocked);
 }
 
+const VISUAL_STYLE_VAGUE_KEYS = new Set([
+  'vague:modern',
+  'vague:clean',
+  'vague:sleek',
+  'vague:minimal',
+  'vague:premium',
+  'vague:fancy',
+  'vague:attractive',
+  'vague:professional',
+  'vague:creative',
+  'vague:artistic',
+]);
+
+function formatQuotedTerms(quotes: string[]): string {
+  const unique = Array.from(new Set(quotes.map((q) => q.trim()).filter(Boolean)));
+  const wrapped = unique.map((q) => `"${q}"`);
+  if (wrapped.length === 0) {
+    return '';
+  }
+  if (wrapped.length === 1) {
+    return wrapped[0];
+  }
+  if (wrapped.length === 2) {
+    return `${wrapped[0]} and ${wrapped[1]}`;
+  }
+  return `${wrapped.slice(0, -1).join(', ')}, and ${wrapped[wrapped.length - 1]}`;
+}
+
 /**
  * Generates short, prioritized client questions ranked by how many open/blocked
  * cards each answer unlocks, plus priority (High > Medium > Low).
@@ -651,6 +679,33 @@ export function buildQuestions(
     }
     questions.push(q);
   };
+
+  const visualStyleItems = items.filter(
+    (i) =>
+      i.status === 'Unclear' &&
+      i.cardId === 'goal' &&
+      i.key !== undefined &&
+      VISUAL_STYLE_VAGUE_KEYS.has(i.key) &&
+      !(i.ambiguousMatches && i.ambiguousMatches.length > 1),
+  );
+  const consolidatedVisualIds = new Set<string>(
+    visualStyleItems.length >= 2 ? visualStyleItems.map((i) => i.id) : [],
+  );
+
+  if (visualStyleItems.length >= 2) {
+    const styleQuotes = visualStyleItems.map(
+      (i) => i.quote ?? i.key?.replace(/^vague:/, '') ?? i.text,
+    );
+    pushQuestion({
+      id: 'q-unc-visual-style',
+      cardId: 'goal',
+      prompt: `You described the look as ${formatQuotedTerms(styleQuotes)} — can you share 1–2 websites whose look you like?`,
+      priority: 'Medium',
+      unlocksCards: computeUnlocksCards('goal', cards),
+      source: 'unclear',
+      relatedItemId: visualStyleItems[0].id,
+    });
+  }
 
   for (const item of items) {
     if (item.status === 'Missing') {
@@ -686,6 +741,9 @@ export function buildQuestions(
         isFoundationalGoal,
       );
     } else if (item.status === 'Unclear') {
+      if (consolidatedVisualIds.has(item.id)) {
+        continue;
+      }
       const isPlatformAmbiguity =
         item.key === 'site_platform_ambiguous' ||
         (item.cardId === 'goal' && item.key === 'goal');

@@ -305,6 +305,7 @@ describe('BriefReady production UI rendering, persistence, and XSS safety', () =
     expect(repliesHtml).toContain('class="tag-neutral tag-neutral-btn font-mono"');
     expect(repliesHtml).toContain('role="group"');
     expect(repliesHtml).toContain('(C) Mobile app (iOS / Android)');
+    expect(repliesHtml).toContain('Unlocks 1 area');
     expect(repliesHtml).not.toContain('main goal of the website');
   });
 

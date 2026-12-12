@@ -701,5 +701,14 @@ describe('Audit Bug Reproduction Suite (RED -> GREEN)', () => {
     );
     expect(pageQuestions).toHaveLength(1);
     expect(pageQuestions[0].cardId).toBe('pages');
+
+    // Clean, creative, and artistic consolidate into one style-reference question
+    const styleQuestions = brief.questions.filter((q) =>
+      q.cardId === 'goal' && /whose look you like|reference|example websites/i.test(q.prompt),
+    );
+    expect(styleQuestions).toHaveLength(1);
+    expect(styleQuestions[0].prompt).toContain('"clean"');
+    expect(styleQuestions[0].prompt).toContain('"creative"');
+    expect(styleQuestions[0].prompt).toContain('"artistic"');
   });
 });

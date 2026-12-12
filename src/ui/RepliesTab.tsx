@@ -122,11 +122,9 @@ export function RepliesTab({
                       </span>
                       <span className="tag-neutral">{CARD_TITLES[q.cardId]}</span>
                     </span>
-                    {q.unlocksCards.length > 1 && (
-                      <span className="kn-caption font-mono">
-                        Unlocks {q.unlocksCards.length} areas
-                      </span>
-                    )}
+                    <span className="kn-caption font-mono">
+                      Unlocks {q.unlocksCards.length} {q.unlocksCards.length === 1 ? 'area' : 'areas'}
+                    </span>
                   </div>
                   <p style={{ fontSize: '0.88rem', color: '#f7f9fa' }}>{q.prompt}</p>
                   {Boolean(q.options?.length) && (

@@ -101,7 +101,7 @@ npm run preview  # Serve built production bundle locally
 ## Known Limits
 
 - Supports English requests using fixed rules; unpunctuated multi-clause chat (e.g., `"need modern site no blog launch friday"`) and unfamiliar phrasing stay `Unclear` or `Unmapped: Review` rather than guessing.
-- Goal statements that imply commerce without explicit store/feature keywords (e.g., `"to sell drawings"` without `"online store"` or `"checkout"`) do not yet infer domain-specific questions on payments, shipping vs. digital downloads, or artwork photography — planned for Round 3 project-type templates.
+- Goal statements that imply commerce without explicit store/feature keywords (e.g., `"to sell drawings"` without `"online store"` or `"checkout"`) do not yet infer project-type questions on payments, printed and shipped vs. digital downloads, or artwork photography — planned for Round 3 project-type templates.
 
 ---
 
