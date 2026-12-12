@@ -769,6 +769,39 @@ export function buildQuestions(
     });
   }
 
+  const deadlineUnclearItems = items.filter(
+    (i) =>
+      i.status === 'Unclear' &&
+      i.cardId === 'deadline' &&
+      !(i.ambiguousMatches && i.ambiguousMatches.length > 1),
+  );
+  const consolidatedDeadlineIds = new Set<string>(
+    deadlineUnclearItems.length >= 2 ? deadlineUnclearItems.map((i) => i.id) : [],
+  );
+
+  if (deadlineUnclearItems.length >= 2) {
+    const twoDatesItem = deadlineUnclearItems.find((i) =>
+      i.reason?.startsWith('Two different dates stated'),
+    );
+    const otherQuotes = deadlineUnclearItems
+      .filter((i) => i !== twoDatesItem)
+      .map((i) => i.quote ?? i.text);
+    const allQuotes = deadlineUnclearItems.map((i) => i.quote ?? i.text);
+    const prompt = twoDatesItem
+      ? `${twoDatesItem.reason} (plus ${formatQuotedTerms(otherQuotes)}) — what exact target launch date should we lock in?`
+      : `You mentioned ${formatQuotedTerms(allQuotes)} — what exact target launch date should we lock in, and is there any hard cutoff?`;
+
+    pushQuestion({
+      id: 'q-unc-deadline-consolidated',
+      cardId: 'deadline',
+      prompt,
+      priority: 'High',
+      unlocksCards: computeUnlocksCards('deadline', cards),
+      source: 'unclear',
+      relatedItemId: (twoDatesItem ?? deadlineUnclearItems[0]).id,
+    });
+  }
+
   for (const item of items) {
     if (item.status === 'Missing') {
       const isFoundationalGoal = item.id === 'missing-goal';
@@ -814,7 +847,11 @@ export function buildQuestions(
         isFoundationalGoal,
       );
     } else if (item.status === 'Unclear') {
-      if (consolidatedVisualIds.has(item.id) || consolidatedFeatureIds.has(item.id)) {
+      if (
+        consolidatedVisualIds.has(item.id) ||
+        consolidatedFeatureIds.has(item.id) ||
+        consolidatedDeadlineIds.has(item.id)
+      ) {
         continue;
       }
       const isPlatformAmbiguity =
@@ -825,15 +862,16 @@ export function buildQuestions(
         cards,
         isPlatformAmbiguity,
       );
+      const quoted = item.quote ?? item.text;
       let prompt = item.reason
-        ? `Please clarify "${item.quote ?? item.text}" (${item.reason}).`
-        : `Please clarify what you mean by "${item.quote ?? item.text}".`;
+        ? `Could you clarify "${quoted}" — ${item.reason.charAt(0).toLowerCase()}${item.reason.slice(1)}?`
+        : `Could you clarify what you mean by "${quoted}"?`;
       let priority: QuestionPriority = item.cardId === 'deadline' || item.cardId === 'features' ? 'High' : 'Medium';
       let options: string[] | undefined;
 
       if (item.ambiguousMatches && item.ambiguousMatches.length > 1) {
-        prompt = `Phrase "${item.quote}" appears ${item.ambiguousMatches.length} times — pick which match this item refers to before sending.`;
-        priority = 'High';
+        prompt = `You mentioned "${item.quote}" ${item.ambiguousMatches.length} times — pick which match this item refers to before sending.`;
+        priority = isPlatformAmbiguity ? 'High' : 'Low';
         pushQuestion(
           {
             id: `q-amb-${item.id}`,
@@ -850,15 +888,15 @@ export function buildQuestions(
       }
 
       if (isPlatformAmbiguity) {
-        const quoted = item.quote ?? 'project type';
+        const platformQuote = item.quote ?? 'project type';
         prompt =
           item.key === 'goal'
-            ? `You noted "${quoted}" — which platform are we building (website, web app, mobile app, or something else), and who is it for?`
-            : `You mentioned "${quoted}" — which platform are we building (website, web app, mobile app, or something else), and who is it for?`;
+            ? `You noted "${platformQuote}" — which platform are we building (website, web app, mobile app, or something else), and who is it for?`
+            : `You mentioned "${platformQuote}" — which platform are we building (website, web app, mobile app, or something else), and who is it for?`;
         priority = 'High';
         options = PROJECT_TYPE_OPTIONS;
       } else if (item.key === 'deadline_date') {
-        const quoted = item.quote ?? '';
+        const dateQuote = item.quote ?? '';
         const hasTwoDatesReason = Boolean(
           item.reason?.startsWith('Two different dates stated'),
         );
@@ -871,14 +909,29 @@ export function buildQuestions(
         prompt = hasTwoDatesReason
           ? (item.reason as string)
           : hasDateValidationReason
-            ? `Please clarify "${quoted}" (${item.reason}) — what exact upcoming launch date should we target?`
-            : quoted && EXPLICIT_DATE_PATTERN.test(quoted)
-              ? `Confirm whether "${quoted}" is your firm launch date.`
-              : `Which exact calendar date do you mean for "${quoted || 'your target deadline'}"?`;
+            ? `"${dateQuote}" appears ${item.reason} — what exact upcoming launch date should we target?`
+            : dateQuote && EXPLICIT_DATE_PATTERN.test(dateQuote)
+              ? `Can you confirm whether "${dateQuote}" is your firm launch date?`
+              : `Which exact calendar date do you mean for "${dateQuote || 'your target deadline'}"?`;
         priority = 'High';
+      } else if (item.reason?.includes('Tentative wording')) {
+        prompt = `Should we include "${quoted}" in v1, or leave it out for later?`;
+        priority = 'Medium';
+        options = ['(A) Include in v1', '(B) Save for Phase 2 / later', '(C) Leave out'];
+      } else if (item.key === 'budget' || item.reason?.includes('Approximate wording')) {
+        prompt = `Is "${quoted}" a firm budget cap, or a rough target range?`;
+        priority = 'Medium';
+        options = ['(A) Firm cap', '(B) Flexible target range', '(C) Not decided yet'];
       } else if (item.key?.startsWith('vague:')) {
         prompt = item.reason ?? prompt;
         priority = item.cardId === 'deadline' || item.cardId === 'pages' || item.cardId === 'features' ? 'High' : 'Medium';
+        if (item.key === 'vague:simple') {
+          options = [
+            '(A) Clean / minimal visual look',
+            '(B) Fewer features / simpler flow',
+            '(C) Smaller starter scope',
+          ];
+        }
       }
 
       pushQuestion(
