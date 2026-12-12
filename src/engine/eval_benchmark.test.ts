@@ -236,7 +236,13 @@ const BENCHMARK_CASES: BenchmarkCase[] = [
     ].join('\n'),
     expected: {
       includedKeys: ['site_website', 'page:home', 'gallery', 'page:contact'],
-      unclearKeys: ['vague:creative', 'vague:artistic', 'vague:user-friendly', 'vague:complexity'],
+      unclearKeys: [
+        'selling_intent',
+        'vague:creative',
+        'vague:artistic',
+        'vague:user-friendly',
+        'vague:complexity',
+      ],
       projectMode: 'website',
     },
   },

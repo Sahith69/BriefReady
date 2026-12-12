@@ -252,7 +252,16 @@ export function analyzeBriefRequest(
   const dedupedItems = mergeRepeatedQuotes(verifiedItems, sourceIndex, coverage);
 
   // Flag self-contradictory statements inside the initial message as Unclear instead of Settled.
-  const reconciledItems = reconcileInitialContradictions(dedupedItems);
+  const hasIncludedPaymentOrStore = dedupedItems.some(
+    (i) =>
+      (i.key === 'payments' || i.key === 'site_ecommerce') &&
+      i.status === 'Confirmed' &&
+      i.scopeTag === 'Included',
+  );
+  const filteredDeduped = hasIncludedPaymentOrStore
+    ? dedupedItems.filter((i) => !(i.key === 'selling_intent' && i.status === 'Unclear'))
+    : dedupedItems;
+  const reconciledItems = reconcileInitialContradictions(filteredDeduped);
 
   const emptyCards = {} as Record<CardId, ScopeCard>;
   for (const cardId of Object.keys(CARD_TITLES) as CardId[]) {

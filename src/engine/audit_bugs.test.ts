@@ -745,4 +745,27 @@ describe('Audit Bug Reproduction Suite (RED -> GREEN)', () => {
     expect(updatedBlog?.status).toBe('Confirmed');
     expect(updatedBlog?.scopeTag).toBe('Excluded');
   });
+
+  it('flags implied selling/monetization verbs as Unclear unless payments or online store are Confirmed · Included', () => {
+    const sellBrief = analyzeBriefRequest(
+      'I need a website to sell drawings. It should have a creative, artistic look while keeping the design simple, clean, and easy to navigate without unnecessary complexity. no paypal',
+    );
+    const sellItem = sellBrief.items.find((i) => i.key === 'selling_intent');
+    expect(sellItem?.status).toBe('Unclear');
+    expect(sellItem?.quote?.toLowerCase()).toContain('sell drawings');
+    expect(sellBrief.items.find((i) => i.key === 'payments')?.scopeTag).toBe('Excluded');
+
+    const donations = analyzeBriefRequest('Build a charity website to accept donations.');
+    expect(donations.items.find((i) => i.key === 'selling_intent')?.status).toBe('Unclear');
+
+    const orders = analyzeBriefRequest('Build a bakery website to take online orders.');
+    expect(orders.items.find((i) => i.key === 'selling_intent')?.status).toBe('Unclear');
+
+    const negatedSell = analyzeBriefRequest("Build a brochure website. We don't sell anything online.");
+    expect(negatedSell.items.find((i) => i.key === 'selling_intent')?.scopeTag).toBe('Excluded');
+
+    const confirmedStore = analyzeBriefRequest('Build a website to sell drawings with UPI payments.');
+    expect(confirmedStore.items.some((i) => i.key === 'selling_intent')).toBe(false);
+    expect(confirmedStore.items.find((i) => i.key === 'payments')?.scopeTag).toBe('Included');
+  });
 });

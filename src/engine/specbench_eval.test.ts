@@ -65,7 +65,7 @@ const MANUAL_LABELS: Record<string, ManualLabels> = {
   'startup-scheduling': {
     includedKeys: ['booking', 'notifications'],
     deferredKeys: ['payments'],
-    unclearKeys: ['vague:all-in-one', 'vague:simple', 'vague:fast'],
+    unclearKeys: ['selling_intent', 'vague:all-in-one', 'vague:simple', 'vague:fast'],
   },
   'startup-socialtools': {
     includedKeys: ['analytics', 'subscription_billing'],

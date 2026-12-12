@@ -19,6 +19,7 @@ import {
   FEATURE_DEFS,
   PAGE_COUNT_PATTERN,
   RELATIVE_DEADLINE_PATTERN,
+  SELLING_INTENT_PATTERN,
   SITE_GOAL_DEFS,
   UNCLEAR_ASSET_PATTERN,
   WEEKDAY_ONLY_PATTERN,
@@ -497,6 +498,43 @@ export function extractClaimsFromSegment(
       reason: polarity.reason,
       resolvesKeys: ['budget'],
     });
+  }
+
+  // 7b. Implied selling / monetization verbs ("to sell drawings", "accept donations", "take orders")
+  const sellMatch = SELLING_INTENT_PATTERN.exec(segText);
+  if (
+    sellMatch &&
+    !claims.some(
+      (c) =>
+        (c.key === 'site_ecommerce' || c.key === 'payments') &&
+        c.status === 'Confirmed' &&
+        c.scopeTag === 'Included',
+    )
+  ) {
+    const polarity = classifyPolarity(segText, sellMatch.index);
+    const sellQuote = trimPunctuation(sellMatch[0]);
+    if (polarity.scopeTag === 'Excluded') {
+      claims.push({
+        cardId: 'features',
+        key: 'selling_intent',
+        text: 'No online selling / monetization',
+        status: 'Confirmed',
+        scopeTag: 'Excluded',
+        quote: sellQuote,
+        reason: polarity.reason ?? 'Explicitly excluded by client',
+        resolvesKeys: ['selling_intent'],
+      });
+    } else {
+      claims.push({
+        cardId: 'features',
+        key: 'selling_intent',
+        text: 'Selling / monetization flow (payment & delivery unclear)',
+        status: 'Unclear',
+        quote: sellQuote,
+        reason: `Implies selling ("${sellQuote}"), but payment method and delivery (shipping vs. digital download) are not specified`,
+        resolvesKeys: ['selling_intent', 'payments'],
+      });
+    }
   }
 
   // 8. Vague Terms (skip negated or phrasal/non-style prev/next-word uses)

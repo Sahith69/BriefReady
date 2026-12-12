@@ -509,6 +509,9 @@ export const EXPLICIT_ECOMMERCE_PATTERN =
 const STANDALONE_STORE_ACTION_PATTERN =
   /\b(?:add|build|create|need|want|include|launch|open)\s+(?:(?:a|an|the)\s+)?(?:store|shop)\b/i;
 
+export const SELLING_INTENT_PATTERN =
+  /\b(?:to\s+sell(?:\s+(?:my|our|their|handmade|custom|digital|physical|used|vintage|art|original)?\s*[a-z]+)?|sell(?:ing)?\s+(?:my|our|their|handmade|custom|digital|physical|used|vintage|original)?\s*(?:drawings?|art(?:work)?|prints?|paintings?|crafts?|goods|products?|merch(?:andise)?|items?|courses?|ebooks?|templates?|presets?|tickets?|subscriptions?|memberships?|services?|clothes|apparel|jewelry|food|baked\s+goods|cakes?|anything|nothing)|(?:take|accept)\s+(?:online\s+)?orders?|(?:accept|collect)\s+donations?|raise\s+funds?|crowdfund(?:ing)?|monetize|charge\s+(?:users?|members?|visitors?|customers?)|rent\s+out|for\s+rent)\b/i;
+
 const PHYSICAL_BUSINESS_MODIFIERS =
   /\b(?:coffee|pizza|bakery|flower|barber|cake|auto|repair|bike|book|gift|print|pet|ice\s+cream|tea|wine|shoe|candy|sweet|donut|sandwich|taco|burger|deli|hardware|thrift|local|corner|carpentry|repair|beauty|smoke|pawn|tailor|grocery)\s+(?:store|shop)\b|\bfor\s+(?:my|our|the|a)\s+(?:[a-z]+\s+){0,2}(?:store|shop)\b|\b(?:store|shop)\s+(?:website|site|page|hours|address|location|locations)\b|\b(?:i|we|you|they|people|customers|users)\s+shop\b/i;
 

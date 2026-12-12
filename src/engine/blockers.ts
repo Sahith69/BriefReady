@@ -689,9 +689,10 @@ export function buildQuestions(
   const modeProfile = PROJECT_MODE_PROFILES[projectMode];
   const hasSellingIntent =
     projectMode !== 'ecommerce' &&
-    /\b(?:to\s+sell|sell\s+(?:my|our|their|handmade|custom|digital|physical)?\s*(?:drawings?|art|prints?|crafts?|goods|products?|merch|items|courses?|ebooks?))\b/i.test(
-      rawRequest,
-    );
+    (items.some((i) => i.key === 'selling_intent' && i.status !== 'Confirmed') ||
+      /\b(?:to\s+sell|sell\s+(?:my|our|their|handmade|custom|digital|physical)?\s*(?:drawings?|art|prints?|crafts?|goods|products?|merch|items|courses?|ebooks?))\b/i.test(
+        rawRequest,
+      ));
   const foundationalQuestionIds = new Set<string>();
   const questions: ClientQuestion[] = [];
   const seenPrompts = new Set<string>();
@@ -753,6 +754,13 @@ export function buildQuestions(
       ? featureOverlapItems.map((i) => i.id)
       : [],
   );
+  if (mergeFeaturesIntoGap || mergeFeaturesStandalone) {
+    for (const item of items) {
+      if (item.key === 'selling_intent' && item.status === 'Unclear') {
+        consolidatedFeatureIds.add(item.id);
+      }
+    }
+  }
 
   if (mergeFeaturesStandalone) {
     const featureQuotes = featureOverlapItems.map(
@@ -922,6 +930,14 @@ export function buildQuestions(
         prompt = `Is "${quoted}" a firm budget cap, or a rough target range?`;
         priority = 'Medium';
         options = ['(A) Firm cap', '(B) Flexible target range', '(C) Not decided yet'];
+      } else if (item.key === 'selling_intent') {
+        prompt = `You mentioned "${quoted}" — how will buyers pay and receive what you're selling (shipping vs. digital download)?`;
+        priority = 'High';
+        options = [
+          '(A) Digital download',
+          '(B) Physical shipping',
+          '(C) Both / not decided yet',
+        ];
       } else if (item.key?.startsWith('vague:')) {
         prompt = item.reason ?? prompt;
         priority = item.cardId === 'deadline' || item.cardId === 'pages' || item.cardId === 'features' ? 'High' : 'Medium';
