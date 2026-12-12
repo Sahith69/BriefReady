@@ -470,7 +470,14 @@ export function classifyPolarity(segmentText: string, matchStart: number): Polar
         };
   }
 
+  const segmentPrefixBeforeSub = segmentText.slice(0, clauseStart + subClauseStart);
+  const hasListLevelExclusionIntro =
+    /^\s*(?:excluded(?:\s+(?:features?|items?|pages?|modules?|scope))?\s*(?:include|are|:)|out\s+of\s+scope\s*(?:includes?|are|:)|exclusions?\s*:|do\s+not\s+include\s*:|not\s+included\s*:|skip\s*:)/i.test(
+      segmentPrefixBeforeSub,
+    ) && !/\b(?:but|however|except)\b/i.test(segmentPrefixBeforeSub);
+
   if (
+    hasListLevelExclusionIntro ||
     NEGATION_PATTERN.test(beforeClean) ||
     CONTEXTUAL_NO_NEGATION.test(beforeClean) ||
     POST_NEGATION_PATTERN.test(afterMatch)
@@ -1423,7 +1430,7 @@ const CLIENT_PROVIDE_VERB =
   '(?:be\\s+responsible\\s+for\\s+(?:providing|sending|supplying|sharing|writing|uploading|preparing)|responsible\\s+for\\s+(?:providing|sending|supplying|sharing|writing|uploading|preparing)|(?:providing|sending|supplying|sharing|writing|giving|uploading|preparing)|(?:provide|send|supply|share|write|give|upload|prepare|handle))';
 
 export const CLIENT_CONTENT_OWNER_PATTERN = new RegExp(
-  `\\b(?:(?:we|i)(?:'ll|'m|'re|\\s+(?:will|can|am|are))?\\s+${CLIENT_PROVIDE_VERB}(?=\\s*:|\\s+(?:(?:all|the|our|some|my|existing|required|product|company|official|business|brand|website|site|remaining|final|original|necessary|needed)\\s+)*(?:own\\s+)?${CONTENT_OBJECT_PATTERN}\\b)|${CONTENT_OBJECT_PATTERN}\\b[^.!?;\\n]{0,60}?\\b(?:will\\s+be|are)\\s+(?:provided|sent|supplied|uploaded|shared)\\s+by\\s+(?:us|me|the\\s+client)|client\\s+(?:provides?|sends?|supplies|writes?|uploads?|is\\s+responsible\\s+for\\s+(?:providing|content|assets))|we\\s+(?:already\\s+)?have\\s+(?:the\\s+)?${CONTENT_OBJECT_PATTERN}|all\\s+${CONTENT_OBJECT_PATTERN}\\s+(?:are\\s+)?ready)\\b`,
+  `\\b(?:(?:we|i)(?:'ll|'m|'re|\\s+(?:will|can|am|are))?\\s+${CLIENT_PROVIDE_VERB}(?=\\s*:|\\s+(?:(?:all|the|our|some|my|existing|required)\\s+)*(?:[a-z]+\\s+){0,3}${CONTENT_OBJECT_PATTERN}\\b)|${CONTENT_OBJECT_PATTERN}\\b[^.!?;\\n]{0,60}?\\b(?:will\\s+be|are)\\s+(?:provided|sent|supplied|uploaded|shared)\\s+by\\s+(?:us|me|the\\s+client)|client\\s+(?:provides?|sends?|supplies|writes?|uploads?|is\\s+responsible\\s+for\\s+(?:providing|content|assets))|we\\s+(?:already\\s+)?have\\s+(?:the\\s+)?(?:[a-z]+\\s+){0,2}${CONTENT_OBJECT_PATTERN}|all\\s+(?:[a-z]+\\s+){0,2}${CONTENT_OBJECT_PATTERN}\\s+(?:are\\s+)?ready)\\b`,
   'i',
 );
 

@@ -820,4 +820,19 @@ describe('Audit Bug Reproduction Suite (RED -> GREEN)', () => {
     const nonContentEmail = analyzeBriefRequest('Build a website. I will send an email tomorrow.');
     expect(nonContentEmail.items.find((i) => i.key === 'content_owner')?.status).toBe('Missing');
   });
+
+  it('handles FreshBite-style list exclusions ("Excluded features include ... and AI chatbot") and restaurant logo content ownership', () => {
+    const freshBite = analyzeBriefRequest(
+      [
+        'Excluded features include a mobile application, multi-restaurant marketplace, and AI chatbot.',
+        'I will provide the restaurant logo, food photographs, menu details, pricing, business information, and contact details.',
+        'I expect the project to be completed within 40 days.',
+      ].join('\n'),
+    );
+    expect(freshBite.items.find((i) => i.key === 'site_mobile_app')?.scopeTag).toBe('Excluded');
+    expect(freshBite.items.find((i) => i.key === 'live_chat')?.scopeTag).toBe('Excluded');
+    expect(freshBite.items.find((i) => i.key === 'content_owner')?.scopeTag).toBe('Included');
+    expect(freshBite.cards.content.readiness).toBe('Settled');
+    expect(freshBite.items.find((i) => i.key === 'deadline_cap')?.scopeTag).toBe('Included');
+  });
 });
