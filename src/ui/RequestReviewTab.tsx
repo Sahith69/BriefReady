@@ -124,9 +124,9 @@ export function RequestReviewTab({
 
   return (
     <div className="kn-stack">
-      <div className="kn-split-grid">
+      <div className="kn-split-grid kn-split-grid--stretch">
         <div className="kn-stack">
-          <div className="linear-card kn-card-pad kn-stack-sm">
+          <div className="linear-card kn-card-pad kn-stack-sm kn-request-card">
             <div className="kn-row-between">
               <h2 className="kn-eyebrow">
                 <label htmlFor="br-request-input">Client Request</label>
@@ -148,7 +148,7 @@ export function RequestReviewTab({
             <textarea
               ref={requestInputRef}
               id="br-request-input"
-              className="kn-textarea"
+              className="kn-textarea kn-request-textarea"
               value={rawText}
               onChange={(e) => onChangeRawText(e.target.value)}
               placeholder="Paste a client project request, email, or chat message here..."
