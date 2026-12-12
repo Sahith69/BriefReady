@@ -56,7 +56,7 @@ const MANUAL_LABELS: Record<string, ManualLabels> = {
     unclearKeys: ['vague:sleek', 'vague:quickly', 'vague:intuitive'],
   },
   'startup-feedback': {
-    includedKeys: ['site_webapp', 'deadline_cap'],
+    includedKeys: ['site_webapp', 'analytics', 'deadline_cap'],
     unclearKeys: ['vague:lightweight', 'deadline_date'],
   },
   'startup-marketplace': {
