@@ -962,7 +962,7 @@ export function extractNamedPages(segmentText: string): ExtractedPageMatch[] {
     if (/^contact\s+us$/i.test(word) && /^\s+(?:at|on|by)\b/i.test(after)) {
       continue;
     }
-    if (/^about$/i.test(word) && /^\s+(?:our|the|my|your|this|that|it|\d+)\b/i.test(after)) {
+    if (/^about$/i.test(word) && /^\s+(?:a|an|our|the|my|your|this|that|it|some|any|\d+)\b/i.test(after)) {
       continue;
     }
     if (/^team$/i.test(word) && /\b(?:our|my|the|small|a)\s+$/i.test(before)) {

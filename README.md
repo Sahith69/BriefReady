@@ -46,14 +46,14 @@ BriefReady turns a vague client email or chat message into a structured project 
 
 ## Project Layout
 
-Total automated test suite: **`8` Vitest test files (`114` tests total)** — `7` engine test files (`104` tests) in `src/engine/` plus `1` UI test file (`10` tests) in `src/ui/`.
+Total automated test suite: **`9` Vitest test files (`115` tests total)** — `8` engine test files (`105` tests) in `src/engine/` plus `1` UI test file (`10` tests) in `src/ui/`.
 
 ```text
 src/
 ├── App.tsx                     # Root WorkspaceErrorBoundary + AppShell mount
 ├── App.css                     # Workspace layout, responsive grid, focus/contrast styles
 ├── index.css                   # Theme tokens, typography, reduced-motion defaults
-├── engine/                     # Deterministic rule & verification engine (7 test files, 104 tests)
+├── engine/                     # Deterministic rule & verification engine (8 test files, 105 tests)
 │   ├── types.ts                # BriefAnalysis, ScopeCard, Coverage, Conflict & Checklist types
 │   ├── lexicon.ts              # Compiled 1,200+ phrase goal, feature & vague-wording lexicon
 │   ├── context.ts              # Prefix/suffix morphology and prev/next-word window disambiguator
@@ -66,7 +66,7 @@ src/
 │   ├── reply.ts                # Follow-up reply parser, vague-reply guard & conflict detection
 │   ├── export.ts               # Sanitized plain-text brief, checklist & question formatters
 │   ├── samples.ts              # Sample client request fixtures used in engine test suites
-│   └── *.test.ts               # Engine unit, regression, blind, spec-audit & bug suites (7 files)
+│   └── *.test.ts               # Engine unit, regression, blind, spec-audit, bug & 60-case eval suites (8 files)
 └── ui/                         # React UI components & browser adapters (1 test file, 10 tests)
     ├── AppShell.tsx            # Sidebar/mobile nav, counts, keyboard modal & localStorage sync
     ├── RequestReviewTab.tsx    # Request editor, highlights, duplicate picker & sentence coverage
@@ -90,7 +90,7 @@ src/
 ```bash
 npm install      # Install dependencies
 npm run dev      # Start local Vite dev server
-npm test         # Run all 8 Vitest test files (114 tests total)
+npm test         # Run all 9 Vitest test files (115 tests total)
 npm run lint     # Lint all TypeScript/TSX files with Oxlint
 npm run build    # Type-check and build production bundle into dist/
 npm run preview  # Serve built production bundle locally
