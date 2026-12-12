@@ -865,4 +865,17 @@ describe('Audit Bug Reproduction Suite (RED -> GREEN)', () => {
     const noLoginOnly = analyzeBriefRequest('Access records without logging in.');
     expect(noLoginOnly.items.find((i) => i.key === 'auth')?.scopeTag).toBe('Excluded');
   });
+
+  it('asks start-date clarification for duration windows, flags tight budget feasibility, and clarifies generic payments, order tracking, and catalog size', () => {
+    const tightStore = analyzeBriefRequest(
+      'Need an online store with login, search, cart, online payments, order tracking, and admin panel within 10 days. Budget is ₹5,000.',
+    );
+    const prompts = tightStore.questions.map((q) => q.prompt).join('\n');
+    expect(prompts).toContain('When does "within 10 days" start');
+    expect(prompts).toContain('Feasibility review:');
+    expect(prompts).toContain('₹5,000');
+    expect(prompts).toContain('Which payment methods do you need');
+    expect(prompts).toContain('simple status updates');
+    expect(prompts).toContain('how many products and categories');
+  });
 });

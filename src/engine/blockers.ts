@@ -914,14 +914,26 @@ export function buildQuestions(
               item.reason.includes('in the past') ||
               item.reason.includes('ambiguous')),
         );
+        const isDurationWindow =
+          /\b(?:within|in|under|over)\b[^.!?;,\n]*\b(?:days?|weeks?|months?)\b/i.test(dateQuote) ||
+          /\b\d+-(?:day|week|month)\b/i.test(dateQuote);
         prompt = hasTwoDatesReason
           ? (item.reason as string)
           : hasDateValidationReason
             ? `"${dateQuote}" appears ${item.reason} — what exact upcoming launch date should we target?`
             : dateQuote && EXPLICIT_DATE_PATTERN.test(dateQuote)
               ? `Can you confirm whether "${dateQuote}" is your firm launch date?`
-              : `Which exact calendar date do you mean for "${dateQuote || 'your target deadline'}"?`;
+              : isDurationWindow
+                ? `When does "${dateQuote}" start (from today, kickoff, or content handoff), and what exact calendar date should we target?`
+                : `Which exact calendar date do you mean for "${dateQuote || 'your target deadline'}"?`;
         priority = 'High';
+        if (isDurationWindow && !hasTwoDatesReason && !hasDateValidationReason) {
+          options = [
+            '(A) Starts from today',
+            '(B) Starts after kickoff & content handoff',
+            '(C) Target a fixed calendar date instead',
+          ];
+        }
       } else if (item.reason?.includes('Tentative wording')) {
         prompt = `Should we include "${quoted}" in v1, or leave it out for later?`;
         priority = 'Medium';
@@ -964,6 +976,115 @@ export function buildQuestions(
         isPlatformAmbiguity,
       );
     }
+  }
+
+  // Targeted feasibility & specification follow-ups for tight budgets, generic payments, order tracking, and store catalog size
+  const budgetItem = items.find((i) => i.key === 'budget');
+  const confirmedFeatureCount = items.filter(
+    (i) => i.cardId === 'features' && i.status === 'Confirmed' && i.scopeTag === 'Included',
+  ).length;
+  const deadlineCapItem = items.find(
+    (i) => i.key === 'deadline_cap' && i.status === 'Confirmed' && i.scopeTag === 'Included',
+  );
+  const daysMatch = /\b(\d+)\s+(?:working\s+|business\s+|calendar\s+)?days?\b/i.exec(
+    deadlineCapItem?.quote ?? '',
+  );
+  const shortDeadlineDays = daysMatch ? Number(daysMatch[1]) : null;
+  if (budgetItem?.quote) {
+    const numMatch = /(₹|\$|€|£|rs\.?|inr|usd|eur|gbp)?\s*(\d+(?:,\d+)*(?:\.\d+)?)\s*([kKmM])?/i.exec(
+      budgetItem.quote,
+    );
+    if (numMatch) {
+      let amount = Number(numMatch[2].replace(/,/g, ''));
+      if (numMatch[3]?.toLowerCase() === 'k') amount *= 1000;
+      if (numMatch[3]?.toLowerCase() === 'm') amount *= 1_000_000;
+      const isInr =
+        /₹|\brs\b|\binr\b|\brupees\b/i.test(budgetItem.quote) ||
+        (!numMatch[1] && amount >= 1000 && /₹/i.test(rawRequest));
+      const isTightBudget = isInr ? amount <= 15000 : amount <= 250;
+      const isTightTimeline = shortDeadlineDays !== null && shortDeadlineDays <= 14;
+      if (isTightBudget && (confirmedFeatureCount >= 4 || isTightTimeline)) {
+        pushQuestion({
+          id: 'q-feasibility-budget',
+          cardId: 'goal',
+          prompt: `Feasibility review: "${budgetItem.quote}" for ${confirmedFeatureCount} features${isTightTimeline ? ` within ${shortDeadlineDays} days` : ''} is very tight — should we trim v1 to core MVP scope, or adjust the budget/timeline?`,
+          priority: 'High',
+          unlocksCards: computeUnlocksCards('goal', cards),
+          options: [
+            '(A) Trim v1 to core MVP features',
+            '(B) Adjust budget / timeline',
+            '(C) Discuss scope options',
+          ],
+          source: 'unclear',
+          relatedItemId: budgetItem.id,
+        });
+      }
+    }
+  }
+
+  const hasConfirmedPayments = items.some(
+    (i) => i.key === 'payments' && i.status === 'Confirmed' && i.scopeTag === 'Included',
+  );
+  if (
+    hasConfirmedPayments &&
+    rawRequest.trim().length > 0 &&
+    !/\b(?:upi|gpay|google\s+pay|phonepe|paytm|stripe|razorpay|paypal|cash\s+on\s+delivery|cash-on-delivery|cod|credit\s+card|debit\s+card|cards?|net\s*banking)\b/i.test(
+      rawRequest,
+    )
+  ) {
+    pushQuestion({
+      id: 'q-spec-payments',
+      cardId: 'features',
+      prompt:
+        'Which payment methods do you need (e.g., UPI, cards, Razorpay, Stripe, or cash on delivery)?',
+      priority: 'Medium',
+      unlocksCards: computeUnlocksCards('features', cards),
+      source: 'gap',
+    });
+  }
+
+  const hasConfirmedOrderTracking = items.some(
+    (i) => i.key === 'order_tracking' && i.status === 'Confirmed' && i.scopeTag === 'Included',
+  );
+  if (
+    hasConfirmedOrderTracking &&
+    rawRequest.trim().length > 0 &&
+    !/\b(?:shiprocket|delhivery|courier|live|real[\s-]?time|status\s+updates?|simple\s+status)\b/i.test(
+      rawRequest,
+    )
+  ) {
+    pushQuestion({
+      id: 'q-spec-order-tracking',
+      cardId: 'features',
+      prompt:
+        'For order tracking, do you expect simple status updates (Placed / Shipped / Delivered) or live courier tracking?',
+      priority: 'Low',
+      unlocksCards: computeUnlocksCards('features', cards),
+      options: [
+        '(A) Simple status updates',
+        '(B) Live courier tracking',
+        '(C) Not decided yet',
+      ],
+      source: 'gap',
+    });
+  }
+
+  const hasCatalogFeature = items.some(
+    (i) => i.key === 'inventory_catalog' && i.status === 'Confirmed' && i.scopeTag === 'Included',
+  );
+  if (
+    (projectMode === 'ecommerce' || hasCatalogFeature) &&
+    rawRequest.trim().length > 0 &&
+    !/\b\d+\s*(?:\+)?\s*(?:products?|items?|skus?|categories)\b/i.test(rawRequest)
+  ) {
+    pushQuestion({
+      id: 'q-spec-catalog-size',
+      cardId: 'pages',
+      prompt: 'Roughly how many products and categories will you launch with?',
+      priority: 'Medium',
+      unlocksCards: computeUnlocksCards('pages', cards),
+      source: 'gap',
+    });
   }
 
   for (const cardId of CARD_ORDER) {
