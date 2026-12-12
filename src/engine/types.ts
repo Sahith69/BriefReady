@@ -1,5 +1,7 @@
 export type CardId = 'goal' | 'pages' | 'features' | 'content' | 'deadline' | 'done';
 
+export type ProjectMode = 'unknown' | 'website' | 'ecommerce' | 'webapp' | 'mobile_app';
+
 export type PointStatus = 'Confirmed' | 'Unclear' | 'Missing';
 
 export type ScopeTag = 'Included' | 'Excluded' | 'Deferred';

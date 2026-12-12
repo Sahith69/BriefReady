@@ -7,6 +7,7 @@ import type {
   ChecklistItem,
   ClientMessage,
   ClientQuestion,
+  ProjectMode,
   QuestionPriority,
   ScopeCard,
   ScopeConflict,
@@ -32,6 +33,244 @@ export const CARD_TITLES: Record<CardId, string> = {
   deadline: 'Timeline & Deadline',
   done: 'Definition of Done',
 };
+
+const PROJECT_TYPE_OPTIONS = [
+  '(A) Website / marketing site',
+  '(B) Web app / SaaS',
+  '(C) Mobile app (iOS / Android)',
+  '(D) Something else / not decided yet',
+];
+
+const CONTENT_OWNER_OPTIONS = [
+  '(A) Client provides all content',
+  '(B) Builder writes/sources content',
+  '(C) Not decided yet',
+];
+
+interface ProjectModeProfile {
+  missingTexts: Record<CardId, string>;
+  questions: Record<CardId, string>;
+  cardHints: Record<CardId, string>;
+  goalNeedsStructureBlocker: string;
+  pagesConfirmedUnclear: string;
+  pagesOnlyUnclear: string;
+}
+
+const PROJECT_MODE_PROFILES: Record<ProjectMode, ProjectModeProfile> = {
+  unknown: {
+    missingTexts: {
+      goal: 'Project type, main goal & target audience',
+      pages: 'Scope & structure (key pages, screens, or deliverables)',
+      features: 'Core features (what users must be able to do)',
+      content: 'Content & asset owner (who provides text, media & branding)',
+      deadline: 'Target launch date / timeline',
+      done: 'What "finished" means (launch/delivery, source files, revisions)',
+    },
+    questions: {
+      goal: 'What type of project is this (website, web app, mobile app, or something else), what is its main goal, and who is the target audience?',
+      pages: 'Roughly how many pages, screens, or deliverables do you need, and what are the main ones?',
+      features: 'What core features or actions must users be able to complete (e.g., signup, booking, payments)?',
+      content: 'Who provides the text/copy, images, and branding assets?',
+      deadline: 'What target launch date are you aiming for?',
+      done: 'What counts as "finished" (live link or app build, source files, handoff, revision rounds)?',
+    },
+    cardHints: {
+      goal: 'Missing: project type, main goal, and audience?',
+      pages: 'Missing: main pages, screens, or deliverables?',
+      features: 'Missing: core features and user actions?',
+      content: 'Missing: who provides text, media, and branding?',
+      deadline: 'Missing: target launch calendar date?',
+      done: 'Missing: what counts as finished and delivered?',
+    },
+    goalNeedsStructureBlocker: 'needs scope',
+    pagesConfirmedUnclear: 'clarify structure scope',
+    pagesOnlyUnclear: 'clarify scope size',
+  },
+  website: {
+    missingTexts: {
+      goal: 'Website goal & target audience',
+      pages: 'Pages & page count',
+      features: 'Core features (what the site must do)',
+      content: 'Content & asset owner (who provides text & photos)',
+      deadline: 'Target launch date / timeline',
+      done: 'What "finished" means (live URL, handoff, revisions)',
+    },
+    questions: {
+      goal: 'What is the main goal of the website and who is the target audience?',
+      pages: 'How many pages do you need, and which ones (e.g., Home, About, Contact)?',
+      features: 'What must visitors be able to do on the site (e.g., contact form, booking, payments)?',
+      content: 'Who writes the text and sends photos/branding?',
+      deadline: 'What target launch date are you aiming for?',
+      done: 'What counts as "finished" (live on your domain, source files, revision rounds)?',
+    },
+    cardHints: {
+      goal: 'Missing: website goal and target audience?',
+      pages: 'Missing: which pages and how many?',
+      features: 'Missing: core features and what visitors can do?',
+      content: 'Missing: who provides text, photos, and logo?',
+      deadline: 'Missing: target launch calendar date?',
+      done: 'Missing: what counts as finished and live?',
+    },
+    goalNeedsStructureBlocker: 'needs pages',
+    pagesConfirmedUnclear: 'clarify page scope',
+    pagesOnlyUnclear: 'clarify page count',
+  },
+  ecommerce: {
+    missingTexts: {
+      goal: 'Store goal & target audience',
+      pages: 'Store pages & catalog scope',
+      features: 'Core store features (cart, checkout, payments)',
+      content: 'Content & asset owner (product photos, descriptions, logo)',
+      deadline: 'Target launch date / timeline',
+      done: 'What "finished" means (live store, test checkout, handoff)',
+    },
+    questions: {
+      goal: 'What are you selling in the online store, and who is the target audience?',
+      pages: 'Which store pages do you need (e.g., Home, Catalog, Product details, Cart, Checkout), and roughly how many?',
+      features: 'What must shoppers be able to do (e.g., search, cart, payment methods, order tracking)?',
+      content: 'Who provides product photos, descriptions, pricing, and branding?',
+      deadline: 'What target launch date are you aiming for?',
+      done: 'What counts as "finished" (live store on your domain, test checkout, source files, revisions)?',
+    },
+    cardHints: {
+      goal: 'Missing: store goal and target shoppers?',
+      pages: 'Missing: which store pages and catalog depth?',
+      features: 'Missing: shopping, cart, and checkout features?',
+      content: 'Missing: who provides product photos, copy, and logo?',
+      deadline: 'Missing: target launch calendar date?',
+      done: 'Missing: live store and checkout handoff criteria?',
+    },
+    goalNeedsStructureBlocker: 'needs pages',
+    pagesConfirmedUnclear: 'clarify page scope',
+    pagesOnlyUnclear: 'clarify page count',
+  },
+  webapp: {
+    missingTexts: {
+      goal: 'Web app goal & target users',
+      pages: 'App views, workflows & scope',
+      features: 'Core app features & user roles',
+      content: 'Content & asset owner (copy, UI assets, branding)',
+      deadline: 'Target launch date / timeline',
+      done: 'What "finished" means (live deployed app, repo, revisions)',
+    },
+    questions: {
+      goal: 'What is the main goal of the web app and who are its primary users?',
+      pages: 'Which main views or workflows do you need (e.g., Dashboard, Login, Settings, Billing), and roughly how many screens?',
+      features: 'What must users be able to do in the web app (e.g., authentication, roles, payments, exports)?',
+      content: 'Who provides product copy, UI text, and branding assets?',
+      deadline: 'What target launch date are you aiming for?',
+      done: 'What counts as "finished" (live deployed app, source repo, handoff, revision rounds)?',
+    },
+    cardHints: {
+      goal: 'Missing: web app goal and target users?',
+      pages: 'Missing: which app views and workflows?',
+      features: 'Missing: core workflows, roles, and features?',
+      content: 'Missing: who provides copy, UI assets, and logo?',
+      deadline: 'Missing: target launch calendar date?',
+      done: 'Missing: live deployed app and repo criteria?',
+    },
+    goalNeedsStructureBlocker: 'needs screens',
+    pagesConfirmedUnclear: 'clarify view scope',
+    pagesOnlyUnclear: 'clarify screen count',
+  },
+  mobile_app: {
+    missingTexts: {
+      goal: 'Mobile app goal & target users',
+      pages: 'App screens & user flows',
+      features: 'Core app features & device integrations',
+      content: 'Content & brand asset owner (app copy, icon, store media)',
+      deadline: 'Target launch date / timeline',
+      done: 'What "finished" means (App Store / Play Store release, build files, revisions)',
+    },
+    questions: {
+      goal: 'What is the main goal of the mobile app and who is the target audience?',
+      pages: 'Which core screens or user flows do you need (e.g., Onboarding, Home, Profile, Settings), and roughly how many?',
+      features: 'What must users be able to do in the app (e.g., login, push notifications, maps, payments)?',
+      content: 'Who provides app copy, icons, screenshots, and branding assets?',
+      deadline: 'What target launch date are you aiming for?',
+      done: 'What counts as "finished" (App Store / Play Store submission, test build, source code, revision rounds)?',
+    },
+    cardHints: {
+      goal: 'Missing: mobile app goal and target users?',
+      pages: 'Missing: which app screens and user flows?',
+      features: 'Missing: core mobile features and integrations?',
+      content: 'Missing: who provides app copy, icon, and brand assets?',
+      deadline: 'Missing: target release calendar date?',
+      done: 'Missing: store release or test build handoff criteria?',
+    },
+    goalNeedsStructureBlocker: 'needs screens',
+    pagesConfirmedUnclear: 'clarify screen scope',
+    pagesOnlyUnclear: 'clarify screen count',
+  },
+};
+
+/**
+ * Infers the project category from confirmed non-excluded goal items so questions
+ * and missing-scope hints never assume a marketing website prematurely.
+ */
+export function resolveProjectMode(items: readonly BriefItem[]): ProjectMode {
+  const activeGoals = items.filter(
+    (i) =>
+      i.cardId === 'goal' &&
+      i.status !== 'Missing' &&
+      i.scopeTag !== 'Excluded' &&
+      i.scopeTag !== 'Deferred',
+  );
+
+  const hasAmbiguousPlatform = activeGoals.some(
+    (i) => i.key === 'site_platform_ambiguous' && i.status === 'Unclear',
+  );
+  const confirmedTypes = activeGoals.filter(
+    (i) =>
+      i.status === 'Confirmed' &&
+      i.key !== 'budget' &&
+      !i.key?.startsWith('vague:'),
+  );
+
+  if (hasAmbiguousPlatform && confirmedTypes.length === 0) {
+    return 'unknown';
+  }
+
+  for (const item of confirmedTypes) {
+    if (
+      item.key === 'site_mobile_app' ||
+      /\b(?:mobile\s+app|ios\s+app|android\s+app|ios\b|android\b)/i.test(item.text)
+    ) {
+      return 'mobile_app';
+    }
+    if (
+      item.key === 'site_ecommerce' ||
+      /\b(?:online\s+store|e-?commerce|storefront)/i.test(item.text)
+    ) {
+      return 'ecommerce';
+    }
+    if (
+      item.key === 'site_webapp' ||
+      /\b(?:web\s*app(?:lication)?|saas|dashboard|portal|crm|erp)/i.test(item.text)
+    ) {
+      return 'webapp';
+    }
+    if (
+      item.key === 'site_website' ||
+      item.key === 'site_portfolio' ||
+      item.key === 'site_landing' ||
+      (item.key === 'goal' && /\b(?:web\s*site|website|site|landing\s+page|portfolio)\b/i.test(item.text))
+    ) {
+      return 'website';
+    }
+  }
+
+  return 'unknown';
+}
+
+/**
+ * Returns adaptive collapsed-card missing-decision hints tailored to the current ProjectMode.
+ */
+export function getCardNextActionHints(
+  items: readonly BriefItem[],
+): Record<CardId, string> {
+  return PROJECT_MODE_PROFILES[resolveProjectMode(items)].cardHints;
+}
 
 const STANDARD_CARD_MESSAGES: Record<
   Exclude<CardId, 'deadline'>,
@@ -116,6 +355,7 @@ export function buildScopeCards(
   const pagesConfirmed = hasConfirmedIncluded('pages');
   const featuresConfirmed = hasConfirmedIncluded('features');
   const contentConfirmed = hasConfirmedIncluded('content');
+  const modeProfile = PROJECT_MODE_PROFILES[resolveProjectMode(items)];
 
   const result = {} as Record<CardId, ScopeCard>;
 
@@ -152,12 +392,26 @@ export function buildScopeCards(
         readiness = 'Empty';
       }
     } else {
-      const messages = STANDARD_CARD_MESSAGES[id];
+      const messages =
+        id === 'pages'
+          ? {
+              confirmedUnclear: modeProfile.pagesConfirmedUnclear,
+              onlyUnclear: modeProfile.pagesOnlyUnclear,
+            }
+          : id === 'goal' &&
+              cardItems.some(
+                (i) => i.key === 'site_platform_ambiguous' && i.status === 'Unclear',
+              )
+            ? {
+                confirmedUnclear: 'confirm platform type',
+                onlyUnclear: 'confirm platform type',
+              }
+            : STANDARD_CARD_MESSAGES[id];
       if (hasConfirmedIncluded(id)) {
         if (id === 'goal') {
           if (!pagesConfirmed) {
             blockedBy.push('pages');
-            blockerReasons.push('needs pages');
+            blockerReasons.push(modeProfile.goalNeedsStructureBlocker);
           }
           if (!featuresConfirmed) {
             blockedBy.push('features');
@@ -312,8 +566,21 @@ const PRIORITY_RANK: Record<QuestionPriority, number> = {
 function computeUnlocksCards(
   cardId: CardId,
   cards: Record<CardId, ScopeCard>,
+  unlocksFromGoal = false,
 ): CardId[] {
   const unlocked = new Set<CardId>([cardId]);
+
+  if (cardId === 'goal' && unlocksFromGoal) {
+    if (cards.pages.readiness === 'Empty') {
+      unlocked.add('pages');
+    }
+    if (cards.content.readiness === 'Empty') {
+      unlocked.add('content');
+    }
+    if (cards.done.readiness === 'Empty') {
+      unlocked.add('done');
+    }
+  }
 
   if (cardId === 'content') {
     if (cards.deadline.readiness !== 'Empty') {
@@ -341,79 +608,94 @@ export function buildQuestions(
   items: BriefItem[],
   cards: Record<CardId, ScopeCard>,
 ): ClientQuestion[] {
+  const projectMode = resolveProjectMode(items);
+  const modeProfile = PROJECT_MODE_PROFILES[projectMode];
+  const foundationalQuestionIds = new Set<string>();
   const questions: ClientQuestion[] = [];
   const seenPrompts = new Set<string>();
 
-  const pushQuestion = (q: ClientQuestion): void => {
+  const pushQuestion = (q: ClientQuestion, isFoundational = false): void => {
     const normalized = q.prompt.toLowerCase();
     if (seenPrompts.has(normalized)) {
       return;
     }
     seenPrompts.add(normalized);
+    if (isFoundational) {
+      foundationalQuestionIds.add(q.id);
+    }
     questions.push(q);
   };
 
   for (const item of items) {
     if (item.status === 'Missing') {
-      const unlocksCards = computeUnlocksCards(item.cardId, cards);
-      let prompt = `Can you confirm: ${item.text}?`;
-      let priority: QuestionPriority = 'High';
+      const isFoundationalGoal = item.id === 'missing-goal';
+      const unlocksCards = computeUnlocksCards(
+        item.cardId,
+        cards,
+        isFoundationalGoal,
+      );
+      const prompt =
+        modeProfile.questions[item.cardId] ?? `Can you confirm: ${item.text}?`;
+      const priority: QuestionPriority =
+        item.cardId === 'done' ? 'Medium' : 'High';
       let options: string[] | undefined;
 
       if (item.cardId === 'content') {
-        prompt = 'Who writes the text and sends photos/branding?';
-        options = ['(A) Client provides all content', '(B) Builder writes/sources content', '(C) Not decided yet'];
-        priority = 'High';
-      } else if (item.cardId === 'pages') {
-        prompt = 'How many pages do you need, and which ones (e.g., Home, About, Contact)?';
-        priority = 'High';
-      } else if (item.cardId === 'features') {
-        prompt = 'What must visitors be able to do on the site (e.g., contact form, booking, payments)?';
-        priority = 'High';
-      } else if (item.cardId === 'done') {
-        prompt = 'What counts as "finished" (live on your domain, source files, revision rounds)?';
-        priority = 'Medium';
-      } else if (item.cardId === 'deadline') {
-        prompt = 'What target launch date are you aiming for?';
-        priority = 'High';
-      } else if (item.cardId === 'goal') {
-        prompt = 'What is the main goal of the website and who is the target audience?';
-        priority = 'High';
+        options = CONTENT_OWNER_OPTIONS;
+      } else if (isFoundationalGoal && projectMode === 'unknown') {
+        options = PROJECT_TYPE_OPTIONS;
       }
 
-      pushQuestion({
-        id: `q-gap-${item.id}`,
-        cardId: item.cardId,
-        prompt,
-        priority,
-        unlocksCards,
-        options,
-        source: 'gap',
-        relatedItemId: item.id,
-      });
-    } else if (item.status === 'Unclear') {
-      const unlocksCards = computeUnlocksCards(item.cardId, cards);
-      let prompt = item.reason
-        ? `Please clarify "${item.quote ?? item.text}" (${item.reason}).`
-        : `Please clarify what you mean by "${item.quote ?? item.text}".`;
-      let priority: QuestionPriority = item.cardId === 'deadline' || item.cardId === 'features' ? 'High' : 'Medium';
-
-      if (item.ambiguousMatches && item.ambiguousMatches.length > 1) {
-        prompt = `Phrase "${item.quote}" appears ${item.ambiguousMatches.length} times — pick which match this item refers to before sending.`;
-        priority = 'High';
-        pushQuestion({
-          id: `q-amb-${item.id}`,
+      pushQuestion(
+        {
+          id: `q-gap-${item.id}`,
           cardId: item.cardId,
           prompt,
           priority,
           unlocksCards,
-          source: 'ambiguous_quote',
+          options,
+          source: 'gap',
           relatedItemId: item.id,
-        });
+        },
+        isFoundationalGoal,
+      );
+    } else if (item.status === 'Unclear') {
+      const isPlatformAmbiguity = item.key === 'site_platform_ambiguous';
+      const unlocksCards = computeUnlocksCards(
+        item.cardId,
+        cards,
+        isPlatformAmbiguity,
+      );
+      let prompt = item.reason
+        ? `Please clarify "${item.quote ?? item.text}" (${item.reason}).`
+        : `Please clarify what you mean by "${item.quote ?? item.text}".`;
+      let priority: QuestionPriority = item.cardId === 'deadline' || item.cardId === 'features' ? 'High' : 'Medium';
+      let options: string[] | undefined;
+
+      if (item.ambiguousMatches && item.ambiguousMatches.length > 1) {
+        prompt = `Phrase "${item.quote}" appears ${item.ambiguousMatches.length} times — pick which match this item refers to before sending.`;
+        priority = 'High';
+        pushQuestion(
+          {
+            id: `q-amb-${item.id}`,
+            cardId: item.cardId,
+            prompt,
+            priority,
+            unlocksCards,
+            source: 'ambiguous_quote',
+            relatedItemId: item.id,
+          },
+          isPlatformAmbiguity,
+        );
         continue;
       }
 
-      if (item.key === 'deadline_date') {
+      if (isPlatformAmbiguity) {
+        const quoted = item.quote ?? 'website/app';
+        prompt = `You mentioned "${quoted}" — which platform are we building (website, web app, mobile app, or something else), and who is it for?`;
+        priority = 'High';
+        options = PROJECT_TYPE_OPTIONS;
+      } else if (item.key === 'deadline_date') {
         const quoted = item.quote ?? '';
         const hasDateValidationReason = Boolean(
           item.reason &&
@@ -432,15 +714,19 @@ export function buildQuestions(
         priority = item.cardId === 'deadline' || item.cardId === 'pages' || item.cardId === 'features' ? 'High' : 'Medium';
       }
 
-      pushQuestion({
-        id: `q-unc-${item.id}`,
-        cardId: item.cardId,
-        prompt,
-        priority,
-        unlocksCards,
-        source: 'unclear',
-        relatedItemId: item.id,
-      });
+      pushQuestion(
+        {
+          id: `q-unc-${item.id}`,
+          cardId: item.cardId,
+          prompt,
+          priority,
+          unlocksCards,
+          options,
+          source: 'unclear',
+          relatedItemId: item.id,
+        },
+        isPlatformAmbiguity,
+      );
     }
   }
 
@@ -462,6 +748,11 @@ export function buildQuestions(
   }
 
   questions.sort((a, b) => {
+    const aFoundational = foundationalQuestionIds.has(a.id) ? 1 : 0;
+    const bFoundational = foundationalQuestionIds.has(b.id) ? 1 : 0;
+    if (bFoundational !== aFoundational) {
+      return bFoundational - aFoundational;
+    }
     if (b.unlocksCards.length !== a.unlocksCards.length) {
       return b.unlocksCards.length - a.unlocksCards.length;
     }
@@ -701,6 +992,8 @@ export function syncMissingDecisions(items: BriefItem[]): BriefItem[] {
         (i.status === 'Confirmed' && i.scopeTag !== 'Excluded')),
   );
 
+  const modeProfile = PROJECT_MODE_PROFILES[resolveProjectMode(activeItems)];
+
   const missingDefs: Array<{
     needed: boolean;
     id: string;
@@ -712,42 +1005,42 @@ export function syncMissingDecisions(items: BriefItem[]): BriefItem[] {
       needed: !hasConfirmedIncluded('goal') && !hasUnclear('goal'),
       id: 'missing-goal',
       cardId: 'goal',
-      text: 'Website goal & target audience',
+      text: modeProfile.missingTexts.goal,
       key: 'goal',
     },
     {
       needed: !hasConfirmedIncluded('pages'),
       id: 'missing-pages',
       cardId: 'pages',
-      text: 'Pages & page count',
+      text: modeProfile.missingTexts.pages,
       key: 'pages',
     },
     {
       needed: !hasConfirmedIncluded('features'),
       id: 'missing-features',
       cardId: 'features',
-      text: 'Core features (what the site must do)',
+      text: modeProfile.missingTexts.features,
       key: 'features',
     },
     {
       needed: !hasConfirmedIncluded('content'),
       id: 'missing-content',
       cardId: 'content',
-      text: 'Content & asset owner (who provides text & photos)',
+      text: modeProfile.missingTexts.content,
       key: 'content_owner',
     },
     {
       needed: !hasActiveOrUnclearDeadline,
       id: 'missing-deadline',
       cardId: 'deadline',
-      text: 'Target launch date / timeline',
+      text: modeProfile.missingTexts.deadline,
       key: 'deadline',
     },
     {
       needed: !hasConfirmedIncluded('done'),
       id: 'missing-done',
       cardId: 'done',
-      text: 'What "finished" means (live URL, handoff, revisions)',
+      text: modeProfile.missingTexts.done,
       key: 'done',
     },
   ];
@@ -757,16 +1050,22 @@ export function syncMissingDecisions(items: BriefItem[]): BriefItem[] {
     if (!def.needed || activeItems.some((i) => i.id === def.id)) {
       continue;
     }
+    const existing = existingMissingById.get(def.id);
     missingItems.push(
-      existingMissingById.get(def.id) ?? {
-        id: def.id,
-        cardId: def.cardId,
-        text: def.text,
-        status: 'Missing',
-        provenance: 'client',
-        key: def.key,
-        sourceMessageId: 'original',
-      },
+      existing
+        ? {
+            ...existing,
+            text: existing.provenance === 'client' ? def.text : existing.text,
+          }
+        : {
+            id: def.id,
+            cardId: def.cardId,
+            text: def.text,
+            status: 'Missing',
+            provenance: 'client',
+            key: def.key,
+            sourceMessageId: 'original',
+          },
     );
   }
 

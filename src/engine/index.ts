@@ -5,8 +5,10 @@ export {
   buildChecklist,
   buildQuestions,
   buildScopeCards,
+  getCardNextActionHints,
   recomputeAnalysis,
   recomputeCoverage,
+  resolveProjectMode,
   syncMissingDecisions,
 } from './blockers.ts';
 export {
@@ -67,6 +69,7 @@ export type {
   ClientMessage,
   ClientQuestion,
   PointStatus,
+  ProjectMode,
   Provenance,
   QuestionPriority,
   QuoteSpan,

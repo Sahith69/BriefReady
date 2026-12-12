@@ -29,15 +29,79 @@ const LEADING_NON_ANSWER_PREFIX =
   /^(?:(?:hi|hello|hey|thanks|thank\s+you|sounds\s+good|looks\s+good|works\s+for\s+me|ok(?:ay)?|sure|cool|great|fine)[!.,\s]+)+/i;
 
 const OPTION_A_CLIENT_CONTENT =
-  /(?:^|[\s,;])(\(a\)|option\s*a|1\s*a(?=$|[\s,.;:!?])|a\s*[-–:]\s*(?:we|client|i))(?=$|[\s,.;:!?])/i;
+  /(?:^|[\s,;])(\(a\)|option\s*a|[12]\s*a(?=$|[\s,.;:!?])|a\s*[-–:]\s*(?:we|client|i))(?=$|[\s,.;:!?])/i;
 
 const OPTION_B_BUILDER_CONTENT =
-  /(?:^|[\s,;])(\(b\)|option\s*b|1\s*b(?=$|[\s,.;:!?])|b\s*[-–:]\s*(?:you|builder))(?=$|[\s,.;:!?])/i;
+  /(?:^|[\s,;])(\(b\)|option\s*b|[12]\s*b(?=$|[\s,.;:!?])|b\s*[-–:]\s*(?:you|builder))(?=$|[\s,.;:!?])/i;
 
 const OPTION_C_UNDECIDED_CONTENT =
-  /(?:^|[\s,;])(\(c\)|option\s*c|1\s*c(?=$|[\s,.;:!?])|c\s*[-–:]\s*not\s+decided(?:\s+yet)?|not\s+decided(?:\s+yet)?)(?=$|[\s,.;:!?])/i;
+  /(?:^|[\s,;])(\(c\)|option\s*c|[12]\s*c(?=$|[\s,.;:!?])|c\s*[-–:]\s*not\s+decided(?:\s+yet)?|not\s+decided(?:\s+yet)?)(?=$|[\s,.;:!?])/i;
 
-const STANDALONE_OPTION_CODE = /^(?:\(?[abc]\)|option\s*[abc]|1\s*[abc])$/i;
+const OPTION_2_A_CLIENT_CONTENT =
+  /(?:^|[\s,;])(2\s*a(?=$|[\s,.;:!?])|a\s*[-–:]\s*(?:we|client|i))(?=$|[\s,.;:!?])/i;
+
+const OPTION_2_B_BUILDER_CONTENT =
+  /(?:^|[\s,;])(2\s*b(?=$|[\s,.;:!?])|b\s*[-–:]\s*(?:you|builder))(?=$|[\s,.;:!?])/i;
+
+const OPTION_2_C_UNDECIDED_CONTENT =
+  /(?:^|[\s,;])(2\s*c(?=$|[\s,.;:!?])|c\s*[-–:]\s*not\s+decided(?:\s+yet)?)(?=$|[\s,.;:!?])/i;
+
+const EXPLICIT_GOAL_1_OPTION_PATTERN = /\b1\s*[abcd]\b/i;
+
+const STANDALONE_OPTION_CODE = /^(?:\(?[abcd]\)|option\s*[abcd]|[12]\s*[abcd])$/i;
+
+const EXPLICIT_CONTENT_CUE =
+  /\b(?:content|copy|text|photos?|images?|branding|assets?|client\s+provides|builder\s+writes|we\s+(?:write|provide|send)|i\s+(?:provide|write|send)|you\s+(?:write|provide|source)|2\s*[abc])\b/i;
+
+const GOAL_OPTION_SPECS: ReadonlyArray<{
+  letter: 'a' | 'b' | 'c' | 'd';
+  pattern: RegExp;
+  key: string;
+  text: string;
+  status: PointStatus;
+  scopeTag?: ScopeTag;
+  reason?: string;
+  resolvesKeys: string[];
+}> = [
+  {
+    letter: 'a',
+    pattern: /(?:^|[\s,;])(\(a\)|option\s*a|1\s*a(?=$|[\s,.;:!?]))/i,
+    key: 'site_website',
+    text: 'Website',
+    status: 'Confirmed',
+    scopeTag: 'Included',
+    resolvesKeys: ['goal', 'site_platform_ambiguous', 'site_website'],
+  },
+  {
+    letter: 'b',
+    pattern: /(?:^|[\s,;])(\(b\)|option\s*b|1\s*b(?=$|[\s,.;:!?]))/i,
+    key: 'site_webapp',
+    text: 'Web application / SaaS platform',
+    status: 'Confirmed',
+    scopeTag: 'Included',
+    resolvesKeys: ['goal', 'site_platform_ambiguous', 'site_webapp'],
+  },
+  {
+    letter: 'c',
+    pattern: /(?:^|[\s,;])(\(c\)|option\s*c|1\s*c(?=$|[\s,.;:!?]))/i,
+    key: 'site_mobile_app',
+    text: 'Mobile app (iOS / Android)',
+    status: 'Confirmed',
+    scopeTag: 'Included',
+    resolvesKeys: ['goal', 'site_platform_ambiguous', 'site_mobile_app'],
+  },
+  {
+    letter: 'd',
+    pattern: /(?:^|[\s,;])(\(d\)|option\s*d|1\s*d(?=$|[\s,.;:!?])|something\s+else|not\s+decided(?:\s+yet)?)/i,
+    key: 'goal',
+    text: 'Project type not decided yet',
+    status: 'Unclear',
+    reason: 'Client marked project type undecided',
+    resolvesKeys: [],
+  },
+];
+
+const OPTION_D_GOAL_PATTERN = /(?:^|[\s,;])(\(d\)|option\s*d|1\s*d(?=$|[\s,.;:!?]))/i;
 const MAX_REPLY_CHARS = 100_000;
 
 interface ExtractedReplyClaim {
@@ -182,6 +246,13 @@ export function applyClientReply(
     ? analysis.items.find((i) => i.id === options.targetItemId)
     : undefined;
   const targetIsContent = targetItem?.cardId === 'content';
+  const targetIsGoal = targetItem?.cardId === 'goal';
+  const hasOpenGoalPlatform = analysis.items.some(
+    (i) =>
+      i.cardId === 'goal' &&
+      (i.id === 'missing-goal' ||
+        (i.key === 'site_platform_ambiguous' && i.status === 'Unclear')),
+  );
   const allowContentOptionShortcut =
     !contentOwnerConfirmed && (!targetItem || targetIsContent);
 
@@ -190,7 +261,7 @@ export function applyClientReply(
     effectiveSeg: string;
     rawSegSpan: { start: number; end: number };
     claims: ExtractedClaim[];
-    optionClaim?: ExtractedReplyClaim;
+    optionClaims: ExtractedReplyClaim[];
   }> = [];
   const unmatchedSegments: Array<{
     text: string;
@@ -215,27 +286,73 @@ export function applyClientReply(
       referenceDate: options?.referenceDate,
     });
 
-    let optionClaim: ExtractedReplyClaim | undefined;
+    const optionClaims: ExtractedReplyClaim[] = [];
+    const cleanedSeg = trimPunctuation(effectiveSeg);
+    const hasMultiListPattern =
+      /\(a\)/i.test(cleanedSeg) && /\(b\)/i.test(cleanedSeg);
+    const hasExplicitGoalCode = EXPLICIT_GOAL_1_OPTION_PATTERN.test(cleanedSeg);
+
+    const shouldTryGoalOptions =
+      !hasMultiListPattern &&
+      !baseClaims.some((c) => c.cardId === 'goal') &&
+      (targetIsGoal ||
+        (!targetItem &&
+          hasOpenGoalPlatform &&
+          (hasExplicitGoalCode ||
+            !EXPLICIT_CONTENT_CUE.test(cleanedSeg) ||
+            OPTION_D_GOAL_PATTERN.test(effectiveSeg))));
+
+    if (shouldTryGoalOptions) {
+      for (const spec of GOAL_OPTION_SPECS) {
+        const matchedOpt = spec.pattern.exec(effectiveSeg);
+        if (matchedOpt) {
+          optionClaims.push({
+            cardId: 'goal',
+            key: spec.key,
+            text: spec.text,
+            status: spec.status,
+            scopeTag: spec.scopeTag,
+            quote: trimPunctuation(matchedOpt[1]),
+            reason: spec.reason,
+            segmentText: seg.text,
+            segmentRawSpan: rawSegSpan,
+            resolvesKeys: spec.resolvesKeys,
+          });
+          break;
+        }
+      }
+    }
+
+    const useExplicitQuestion2Content =
+      hasOpenGoalPlatform && !targetIsContent && !targetItem;
+
     if (
       allowContentOptionShortcut &&
-      !baseClaims.some((c) => c.key === 'content_owner')
+      !baseClaims.some((c) => c.key === 'content_owner') &&
+      (!useExplicitQuestion2Content || EXPLICIT_CONTENT_CUE.test(cleanedSeg))
     ) {
-      const cleanedSeg = trimPunctuation(effectiveSeg);
       const isOptionEligible =
         targetIsContent ||
         STANDALONE_OPTION_CODE.test(cleanedSeg) ||
-        /\b(?:option\s*[abc]|1\s*[abc])\b/i.test(cleanedSeg) ||
+        /\b(?:option\s*[abc]|[12]\s*[abc])\b/i.test(cleanedSeg) ||
         (/\b(?:content|copy|text|photos?|images?|branding)\b/i.test(cleanedSeg) &&
           !/\bpages?:/i.test(cleanedSeg));
-      const hasMultiListPattern =
-        /\(a\)/i.test(cleanedSeg) && /\(b\)/i.test(cleanedSeg);
 
       if ((isOptionEligible || targetIsContent) && !hasMultiListPattern) {
-        const matchA = OPTION_A_CLIENT_CONTENT.exec(effectiveSeg);
-        const matchB = OPTION_B_BUILDER_CONTENT.exec(effectiveSeg);
-        const matchC = OPTION_C_UNDECIDED_CONTENT.exec(effectiveSeg);
+        const patA = useExplicitQuestion2Content
+          ? OPTION_2_A_CLIENT_CONTENT
+          : OPTION_A_CLIENT_CONTENT;
+        const patB = useExplicitQuestion2Content
+          ? OPTION_2_B_BUILDER_CONTENT
+          : OPTION_B_BUILDER_CONTENT;
+        const patC = useExplicitQuestion2Content
+          ? OPTION_2_C_UNDECIDED_CONTENT
+          : OPTION_C_UNDECIDED_CONTENT;
+        const matchA = patA.exec(effectiveSeg);
+        const matchB = patB.exec(effectiveSeg);
+        const matchC = patC.exec(effectiveSeg);
         if (matchA) {
-          optionClaim = {
+          optionClaims.push({
             cardId: 'content',
             key: 'content_owner',
             text: 'Client provides copy/content or assets',
@@ -245,9 +362,9 @@ export function applyClientReply(
             segmentText: seg.text,
             segmentRawSpan: rawSegSpan,
             resolvesKeys: ['content_owner'],
-          };
+          });
         } else if (matchB) {
-          optionClaim = {
+          optionClaims.push({
             cardId: 'content',
             key: 'content_owner',
             text: 'Builder writes or sources content',
@@ -257,9 +374,9 @@ export function applyClientReply(
             segmentText: seg.text,
             segmentRawSpan: rawSegSpan,
             resolvesKeys: ['content_owner'],
-          };
+          });
         } else if (matchC) {
-          optionClaim = {
+          optionClaims.push({
             cardId: 'content',
             key: 'content_owner',
             text: 'Content ownership not decided yet',
@@ -269,12 +386,12 @@ export function applyClientReply(
             segmentText: seg.text,
             segmentRawSpan: rawSegSpan,
             resolvesKeys: [],
-          };
+          });
         }
       }
     }
 
-    if (baseClaims.length === 0 && !optionClaim) {
+    if (baseClaims.length === 0 && optionClaims.length === 0) {
       unmatchedSegments.push({ text: seg.text, rawSpan: rawSegSpan });
       continue;
     }
@@ -284,7 +401,7 @@ export function applyClientReply(
       effectiveSeg,
       rawSegSpan,
       claims: baseClaims,
-      optionClaim,
+      optionClaims,
     });
   }
 
@@ -333,8 +450,8 @@ export function applyClientReply(
         isExplicitDate: c.isExplicitDate,
       });
     }
-    if (entry.optionClaim) {
-      claims.push(entry.optionClaim);
+    for (const opt of entry.optionClaims) {
+      claims.push(opt);
     }
   }
 
@@ -345,12 +462,15 @@ export function applyClientReply(
       const firstUnmatched = unmatchedSegments.shift()!;
       const candidateQuote = trimPunctuation(firstUnmatched.text);
       const polarity = classifyPolarity(candidateQuote, 0);
-      const baseLabel = targetItem.key?.startsWith('vague:')
-        ? 'Clarification'
-        : targetItem.text.split(':')[0];
+      const isGoalTarget = targetItem.cardId === 'goal';
+      const baseLabel = isGoalTarget
+        ? 'Project goal'
+        : targetItem.key?.startsWith('vague:')
+          ? 'Clarification'
+          : targetItem.text.split(':')[0];
       claims.push({
         cardId: targetItem.cardId,
-        key: targetItem.key ?? targetItem.id,
+        key: isGoalTarget ? 'goal' : (targetItem.key ?? targetItem.id),
         text: `${baseLabel}: ${candidateQuote}`,
         status: polarity.status,
         scopeTag: polarity.scopeTag,
@@ -358,7 +478,11 @@ export function applyClientReply(
         reason: polarity.reason,
         segmentText: firstUnmatched.text,
         segmentRawSpan: firstUnmatched.rawSpan,
-        resolvesKeys: targetItem.key ? [targetItem.key] : [],
+        resolvesKeys: isGoalTarget
+          ? ['goal', 'site_platform_ambiguous']
+          : targetItem.key
+            ? [targetItem.key]
+            : [],
         fromTargetFallback: true,
       });
     }
@@ -503,11 +627,27 @@ export function applyClientReply(
         }
         return true;
       });
+    } else if (effectiveStatus === 'Unclear' && claim.key === 'content_owner') {
+      nextItems = nextItems.filter((existing) => existing.id !== 'missing-content');
     } else if (
       effectiveStatus === 'Unclear' &&
-      claim.key === 'content_owner'
+      claim.cardId === 'goal' &&
+      (options?.targetItemId || claim.key === 'goal')
     ) {
-      nextItems = nextItems.filter((existing) => existing.id !== 'missing-content');
+      nextItems = nextItems.filter((existing) => {
+        const shouldReplace =
+          existing.id === 'missing-goal' ||
+          (existing.status === 'Unclear' &&
+            (existing.id === options?.targetItemId ||
+              existing.key === 'site_platform_ambiguous'));
+        if (shouldReplace) {
+          if (existing.id !== 'missing-goal') {
+            replacedIds.push(existing.id);
+          }
+          return false;
+        }
+        return true;
+      });
     }
 
     for (const oldId of replacedIds) {

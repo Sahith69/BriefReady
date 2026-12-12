@@ -438,4 +438,73 @@ describe('Audit Bug Reproduction Suite (RED -> GREEN)', () => {
     );
     expect(plainEnglish.items.some((i) => i.cardId === 'features' && i.status === 'Confirmed')).toBe(false);
   });
+
+  it('keeps questions and gaps platform-neutral and prioritizes Goal #1 when project type is unspecified', () => {
+    const dec11 = new Date(2026, 11, 11);
+    const analysis = analyzeBriefRequest(
+      'hey need a project  by 13/12/2026 need upi feature',
+      { referenceDate: dec11 },
+    );
+
+    expect(analysis.questions[0].cardId).toBe('goal');
+    expect(analysis.questions[0].unlocksCards.length).toBeGreaterThanOrEqual(4);
+    expect(analysis.questions[0].options).toEqual([
+      '(A) Website / marketing site',
+      '(B) Web app / SaaS',
+      '(C) Mobile app (iOS / Android)',
+      '(D) Something else / not decided yet',
+    ]);
+
+    const allQuestionText = analysis.questions.map((q) => q.prompt).join('\n');
+    expect(allQuestionText).not.toContain('main goal of the website');
+    expect(allQuestionText).not.toContain('Home, About, Contact');
+    expect(allQuestionText).not.toContain('live on your domain');
+
+    const missingGoal = analysis.items.find((i) => i.id === 'missing-goal')!;
+    expect(missingGoal.text).toContain('Project type');
+
+    // Replying (C) specifically for missing-goal resolves Mobile app without hijacking Content Owner
+    const afterMobileChoice = applyClientReply(analysis, '(C)', {
+      targetItemId: missingGoal.id,
+      referenceDate: dec11,
+    });
+    expect(afterMobileChoice.items.find((i) => i.key === 'site_mobile_app')?.status).toBe('Confirmed');
+    expect(afterMobileChoice.items.find((i) => i.key === 'content_owner')?.status).toBe('Missing');
+    const mobilePagesGap = afterMobileChoice.items.find((i) => i.id === 'missing-pages');
+    expect(mobilePagesGap?.text.toLowerCase()).toContain('screens');
+    const mobileDoneQ = afterMobileChoice.questions.find((q) => q.cardId === 'done');
+    expect(mobileDoneQ?.prompt).toContain('App Store / Play Store');
+
+    // Auto-match "1B, 2A" settles Goal (Web app) AND Content Owner without cross-hijacking
+    const afterCombo = applyClientReply(analysis, '1B, 2A', { referenceDate: dec11 });
+    expect(afterCombo.items.find((i) => i.key === 'site_webapp')?.status).toBe('Confirmed');
+    expect(afterCombo.items.find((i) => i.key === 'content_owner')?.text).toContain('Client provides');
+  });
+
+  it('tailors questions, options, and blocker hints across website/app, mobile app, and web app briefs', () => {
+    const ambiguous = analyzeBriefRequest('it is a website/app. need upi.');
+    expect(ambiguous.questions[0].cardId).toBe('goal');
+    expect(ambiguous.questions[0].prompt).toContain('website/app');
+    expect(ambiguous.questions[0].options?.length).toBe(4);
+    expect(ambiguous.cards.goal.blockerReasons).toContain('confirm platform type');
+
+    // Auto-match (D) cleanly replaces site_platform_ambiguous without duplicating Goal items
+    const afterOptD = applyClientReply(ambiguous, '(D)');
+    expect(afterOptD.items.filter((i) => i.cardId === 'goal')).toHaveLength(1);
+    expect(afterOptD.items.find((i) => i.cardId === 'goal')?.status).toBe('Unclear');
+
+    // Repeated ambiguous "website/app" still ranks Goal #1
+    const repeatedAmbiguous = analyzeBriefRequest('it is a website/app. confirm website/app.');
+    expect(repeatedAmbiguous.questions[0].cardId).toBe('goal');
+
+    const mobile = analyzeBriefRequest('Build an iOS and Android mobile app with UPI.');
+    expect(mobile.cards.goal.blockerReasons).toContain('needs screens');
+    expect(mobile.questions.find((q) => q.cardId === 'pages')?.prompt.toLowerCase()).toContain('screens');
+    expect(mobile.questions.find((q) => q.cardId === 'done')?.prompt).toContain('App Store / Play Store');
+    expect(mobile.questions.map((q) => q.prompt).join('\n')).not.toContain('main goal of the website');
+
+    const webapp = analyzeBriefRequest('Build a SaaS web app with login.');
+    expect(webapp.questions.find((q) => q.cardId === 'pages')?.prompt.toLowerCase()).toContain('views');
+    expect(webapp.questions.find((q) => q.cardId === 'done')?.prompt).toContain('deployed app');
+  });
 });

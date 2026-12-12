@@ -1,5 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { CARD_ORDER, formatBriefForCopy } from '../engine/index.ts';
+import {
+  CARD_ORDER,
+  formatBriefForCopy,
+  getCardNextActionHints,
+} from '../engine/index.ts';
 import type {
   BriefAnalysis,
   BriefItem,
@@ -31,15 +35,6 @@ interface EditingItemState {
   scopeTag: ScopeTag;
   error: string | null;
 }
-
-const CARD_NEXT_ACTION_HINT: Record<CardId, string> = {
-  goal: 'Missing: website/app type and main goal?',
-  pages: 'Missing: which pages and how many?',
-  features: 'Missing: core features and what visitors can do?',
-  content: 'Missing: who provides text, photos, and logo?',
-  deadline: 'Missing: target launch calendar date?',
-  done: 'Missing: what counts as finished and live?',
-};
 
 function formatCardStatusCounts(
   confirmedCount: number,
@@ -83,6 +78,7 @@ export function BriefCardsTab({
   const restoreFocusIdRef = useRef<string | null>(null);
 
   const briefText = formatBriefForCopy(analysis);
+  const nextActionHints = getCardNextActionHints(analysis.items);
   const allExpanded = CARD_ORDER.every((id) => Boolean(expandedCards[id]));
 
   const toggleAllCards = () => {
@@ -306,7 +302,7 @@ export function BriefCardsTab({
                           </span>
                         </span>
                         {card.readiness === 'Empty' && (
-                          <span className="br-box-hint">{CARD_NEXT_ACTION_HINT[cardId]}</span>
+                          <span className="br-box-hint">{nextActionHints[cardId]}</span>
                         )}
                         {card.blockerReasons.length > 0 && (
                           <span className="br-blocker-row">

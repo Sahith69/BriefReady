@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { CARD_TITLES, formatQuestionsForCopy } from '../engine/index.ts';
 import type { BriefAnalysis } from '../engine/index.ts';
 import { downloadTextFile } from './clipboardExport.ts';
@@ -27,6 +27,7 @@ export function RepliesTab({
 }: RepliesTabProps) {
   const [replyText, setReplyText] = useState('');
   const [targetItemId, setTargetItemId] = useState('');
+  const replyInputRef = useRef<HTMLTextAreaElement | null>(null);
 
   const openItems = analysis.items.filter((i) => i.status !== 'Confirmed');
   const questionsCopy = formatQuestionsForCopy(analysis);
@@ -34,6 +35,12 @@ export function RepliesTab({
 
   const messageLabel = (id: string): string =>
     analysis.messages.find((m) => m.id === id)?.label ?? id;
+
+  const selectQuestionOption = (optionText: string, relatedItemId?: string) => {
+    setTargetItemId(relatedItemId ?? '');
+    setReplyText(optionText);
+    replyInputRef.current?.focus();
+  };
 
   const submitReply = () => {
     if (!replyText.trim() || !hasInput) {
@@ -125,11 +132,23 @@ export function RepliesTab({
                       style={{ marginTop: '8px' }}
                       aria-label="Multiple-choice reply options"
                     >
-                      {q.options?.map((opt) => (
-                        <span key={opt} className="tag-neutral font-mono">
-                          {opt}
-                        </span>
-                      ))}
+                      {q.options?.map((opt) =>
+                        q.relatedItemId ? (
+                          <button
+                            key={opt}
+                            type="button"
+                            className="tag-neutral tag-neutral-btn font-mono"
+                            title="Prefill this reply option in Client Reply"
+                            onClick={() => selectQuestionOption(opt, q.relatedItemId)}
+                          >
+                            {opt}
+                          </button>
+                        ) : (
+                          <span key={opt} className="tag-neutral font-mono">
+                            {opt}
+                          </span>
+                        ),
+                      )}
                     </div>
                   )}
                 </div>
@@ -170,6 +189,7 @@ export function RepliesTab({
               Paste Client Follow-Up
             </label>
             <textarea
+              ref={replyInputRef}
               id="kn-reply-input"
               className="kn-textarea"
               style={{ minHeight: '130px' }}

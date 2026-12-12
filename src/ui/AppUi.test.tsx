@@ -261,4 +261,49 @@ describe('BriefReady production UI rendering, persistence, and XSS safety', () =
     const preserved = resolveInitialWorkspace(withEdit);
     expect(preserved.analysis.checklist.some((c) => c.id === 'chk-user-1')).toBe(true);
   });
+
+  it('renders platform-neutral Next Step, card hints, and interactive project-type options when project type is missing', () => {
+    const raw = 'hey need a project  by 13/12/2026 need upi feature';
+    const analysis = analyzeBriefRequest(raw);
+
+    const reviewHtml = renderToStaticMarkup(
+      <RequestReviewTab
+        rawText={raw}
+        hasInput
+        analysis={analysis}
+        onChangeRawText={() => {}}
+        onPickAmbiguousMatch={() => {}}
+        onSwitchTab={() => {}}
+      />,
+    );
+    expect(reviewHtml).toContain('What type of project is this');
+    expect(reviewHtml).not.toContain('Who writes the text');
+
+    const cardsHtml = renderToStaticMarkup(
+      <BriefCardsTab
+        hasInput
+        analysis={analysis}
+        onUpdateItem={() => {}}
+        onSetBuilderGuess={() => {}}
+        onCopyText={() => {}}
+        onSwitchTab={() => {}}
+      />,
+    );
+    expect(cardsHtml).toContain('Missing: project type, main goal, and audience?');
+    expect(cardsHtml).not.toContain('Missing: which pages and how many?');
+
+    const repliesHtml = renderToStaticMarkup(
+      <RepliesTab
+        hasInput
+        analysis={analysis}
+        onApplyReply={() => {}}
+        onResolveConflict={() => {}}
+        onCopyText={() => {}}
+        onSwitchTab={() => {}}
+      />,
+    );
+    expect(repliesHtml).toContain('<button type="button"');
+    expect(repliesHtml).toContain('(C) Mobile app (iOS / Android)');
+    expect(repliesHtml).not.toContain('main goal of the website');
+  });
 });
