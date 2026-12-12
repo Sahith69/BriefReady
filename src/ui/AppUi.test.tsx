@@ -414,6 +414,7 @@ describe('BriefReady production UI rendering, persistence, and XSS safety', () =
     expect(longHtml).toContain('Expand');
     expect(longHtml).toContain('Collapsed for long brief');
     expect(longHtml).toContain('Showing 1–5 of 12 · Page 1 of 3');
-    expect(longHtml).toContain('Needs review');
+    expect(longHtml).toContain('Confirmed (12)');
+    expect(longHtml).toContain('Unclear (1)');
   });
 });

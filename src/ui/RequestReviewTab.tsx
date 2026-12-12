@@ -18,6 +18,25 @@ const LONG_HIGHLIGHTS_CHAR_LIMIT = 450;
 const LONG_HIGHLIGHTS_LINE_LIMIT = 6;
 const COVERAGE_PAGE_SIZE = 5;
 
+type ReviewFilter = 'all' | 'confirmed' | 'unclear' | 'excluded' | 'review';
+
+function matchesReviewFilter(
+  status: BriefAnalysis['coverage'][number]['status'],
+  filter: ReviewFilter,
+): boolean {
+  if (filter === 'all') return true;
+  if (filter === 'confirmed') {
+    return status === 'Confirmed' || status === 'Confirmed + Unclear wording' || status === 'Deferred';
+  }
+  if (filter === 'unclear') {
+    return status === 'Unclear' || status === 'Confirmed + Unclear wording';
+  }
+  if (filter === 'excluded') {
+    return status === 'Excluded';
+  }
+  return status === 'Unmapped: Review';
+}
+
 export function RequestReviewTab({
   rawText,
   hasInput,
@@ -36,7 +55,7 @@ export function RequestReviewTab({
   } | null>(null);
   const [reviewState, setReviewState] = useState<{
     origText: string;
-    filter: 'all' | 'attention';
+    filter: ReviewFilter;
     page: number;
   }>({ origText: '', filter: 'all', page: 1 });
   const reviewHeadingRef = useRef<HTMLHeadingElement | null>(null);
@@ -67,16 +86,25 @@ export function RequestReviewTab({
       (Boolean(item.span) || Boolean(item.ambiguousMatches?.length)),
   ).length;
 
-  const reviewFilter =
+  const reviewFilter: ReviewFilter =
     reviewState.origText === currentOrigText ? reviewState.filter : 'all';
-  const attentionCoverage = analysis.coverage.filter(
-    (seg) =>
-      seg.status === 'Unclear' ||
-      seg.status === 'Unmapped: Review' ||
-      seg.status === 'Excluded',
+  const filterOptions: Array<{ id: ReviewFilter; label: string; count: number }> = (
+    [
+      { id: 'all', label: 'All' },
+      { id: 'confirmed', label: 'Confirmed' },
+      { id: 'unclear', label: 'Unclear' },
+      { id: 'excluded', label: 'Excluded' },
+      { id: 'review', label: 'Review' },
+    ] as const
+  )
+    .map((opt) => ({
+      ...opt,
+      count: analysis.coverage.filter((seg) => matchesReviewFilter(seg.status, opt.id)).length,
+    }))
+    .filter((opt) => opt.id === 'all' || opt.count > 0);
+  const filteredCoverage = analysis.coverage.filter((seg) =>
+    matchesReviewFilter(seg.status, reviewFilter),
   );
-  const filteredCoverage =
-    reviewFilter === 'attention' ? attentionCoverage : analysis.coverage;
   const totalPages = Math.max(
     1,
     Math.ceil(filteredCoverage.length / COVERAGE_PAGE_SIZE),
@@ -261,34 +289,23 @@ export function RequestReviewTab({
               <span className="kn-row-wrap">
                 {analysis.coverage.length > COVERAGE_PAGE_SIZE && (
                   <div className="kn-seg-bar" role="group" aria-label="Filter reviewed sentences">
-                    <button
-                      type="button"
-                      className={`kn-seg-btn${reviewFilter === 'all' ? ' is-active' : ''}`}
-                      aria-pressed={reviewFilter === 'all'}
-                      onClick={() =>
-                        setReviewState({
-                          origText: currentOrigText,
-                          filter: 'all',
-                          page: 1,
-                        })
-                      }
-                    >
-                      All ({analysis.coverage.length})
-                    </button>
-                    <button
-                      type="button"
-                      className={`kn-seg-btn${reviewFilter === 'attention' ? ' is-active' : ''}`}
-                      aria-pressed={reviewFilter === 'attention'}
-                      onClick={() =>
-                        setReviewState({
-                          origText: currentOrigText,
-                          filter: 'attention',
-                          page: 1,
-                        })
-                      }
-                    >
-                      Needs review ({attentionCoverage.length})
-                    </button>
+                    {filterOptions.map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        className={`kn-seg-btn${reviewFilter === opt.id ? ' is-active' : ''}`}
+                        aria-pressed={reviewFilter === opt.id}
+                        onClick={() =>
+                          setReviewState({
+                            origText: currentOrigText,
+                            filter: opt.id,
+                            page: 1,
+                          })
+                        }
+                      >
+                        {opt.label} ({opt.count})
+                      </button>
+                    ))}
                   </div>
                 )}
                 <span className="kn-caption">Every sentence accounted for</span>
