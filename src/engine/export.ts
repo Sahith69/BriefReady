@@ -186,6 +186,8 @@ export const DEFAULT_QUESTION_EXPORT_LIMIT = 5;
 export interface FormatQuestionsOptions {
   /** Maximum questions to include in clipboard copy (defaults to 5; pass `null` for all). */
   limit?: number | null;
+  /** Output style: structured email (default) or concise WhatsApp-friendly markdown. */
+  format?: 'email' | 'whatsapp';
 }
 
 /**
@@ -200,11 +202,32 @@ export function formatQuestionsForCopy(
     return 'No open questions — scope is confirmed.';
   }
 
+  const format = options?.format ?? 'email';
   const resolvedLimit =
     options?.limit === null
       ? analysis.questions.length
       : Math.max(1, options?.limit ?? DEFAULT_QUESTION_EXPORT_LIMIT);
   const selected = analysis.questions.slice(0, resolvedLimit);
+
+  if (format === 'whatsapp') {
+    const waLines: string[] = [
+      '*Quick questions before we finalize scope & timeline:*',
+      '',
+    ];
+    selected.forEach((q, idx) => {
+      waLines.push(`*${idx + 1}.* ${sanitizeExportField(q.prompt)}`);
+      if (q.options?.length) {
+        waLines.push(`   ${q.options.map(sanitizeExportField).join(' | ')}`);
+      }
+    });
+    if (selected.length < analysis.questions.length) {
+      waLines.push('');
+      waLines.push(
+        `_Showing top ${selected.length} of ${analysis.questions.length} priority questions — we can cover the rest next._`,
+      );
+    }
+    return waLines.join('\n');
+  }
 
   const lines: string[] = [
     'Before we finalize scope and timeline, could you confirm these quick details?',

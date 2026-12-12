@@ -31,16 +31,25 @@ export function RepliesTab({
 }: RepliesTabProps) {
   const [replyText, setReplyText] = useState('');
   const [targetItemId, setTargetItemId] = useState('');
+  const [showAllQuestions, setShowAllQuestions] = useState(false);
+  const [copyFormat, setCopyFormat] = useState<'email' | 'whatsapp'>('email');
   const replyInputRef = useRef<HTMLTextAreaElement | null>(null);
 
   const openItems = analysis.items.filter((i) => i.status !== 'Confirmed');
   const effectiveTargetItemId = openItems.some((i) => i.id === targetItemId)
     ? targetItemId
     : '';
-  const topQuestionsCopy = formatQuestionsForCopy(analysis);
-  const allQuestionsCopy = formatQuestionsForCopy(analysis, { limit: null });
+  const topQuestionsCopy = formatQuestionsForCopy(analysis, { format: copyFormat });
+  const allQuestionsCopy = formatQuestionsForCopy(analysis, {
+    limit: null,
+    format: copyFormat,
+  });
   const hasMoreThanDefaultLimit =
     hasInput && analysis.questions.length > DEFAULT_QUESTION_EXPORT_LIMIT;
+  const visibleQuestions =
+    hasMoreThanDefaultLimit && !showAllQuestions
+      ? analysis.questions.slice(0, DEFAULT_QUESTION_EXPORT_LIMIT)
+      : analysis.questions;
   const outcome = analysis.lastReplyOutcome;
 
   const messageLabel = (id: string): string =>
@@ -49,6 +58,11 @@ export function RepliesTab({
   const selectQuestionOption = (optionText: string, relatedItemId?: string) => {
     setTargetItemId(relatedItemId ?? '');
     setReplyText(optionText);
+    replyInputRef.current?.focus();
+  };
+
+  const focusReplyForItem = (relatedItemId?: string) => {
+    setTargetItemId(relatedItemId ?? '');
     replyInputRef.current?.focus();
   };
 
@@ -75,6 +89,24 @@ export function RepliesTab({
               Client Questions ({hasInput ? analysis.questions.length : 0})
             </h2>
             <div className="kn-row-wrap">
+              <div className="kn-seg-bar" role="group" aria-label="Question copy format">
+                <button
+                  type="button"
+                  className={`kn-seg-btn ${copyFormat === 'email' ? 'is-active' : ''}`}
+                  aria-pressed={copyFormat === 'email'}
+                  onClick={() => setCopyFormat('email')}
+                >
+                  Email
+                </button>
+                <button
+                  type="button"
+                  className={`kn-seg-btn ${copyFormat === 'whatsapp' ? 'is-active' : ''}`}
+                  aria-pressed={copyFormat === 'whatsapp'}
+                  onClick={() => setCopyFormat('whatsapp')}
+                >
+                  WhatsApp
+                </button>
+              </div>
               <button
                 type="button"
                 className="btn-secondary btn-sm"
@@ -142,7 +174,7 @@ export function RepliesTab({
             </div>
           ) : (
             <div className="kn-stack-sm">
-              {analysis.questions.map((q, idx) => (
+              {visibleQuestions.map((q, idx) => (
                 <div key={q.id} className="kn-well">
                   <div className="kn-row-between" style={{ marginBottom: '6px' }}>
                     <span className="kn-row-wrap">
@@ -151,8 +183,20 @@ export function RepliesTab({
                       </span>
                       <span className="tag-neutral">{CARD_TITLES[q.cardId]}</span>
                     </span>
-                    <span className="kn-caption font-mono">
-                      Unlocks {q.unlocksCards.length} {q.unlocksCards.length === 1 ? 'area' : 'areas'}
+                    <span className="kn-row-wrap">
+                      <span className="kn-caption font-mono">
+                        Unlocks {q.unlocksCards.length} {q.unlocksCards.length === 1 ? 'area' : 'areas'}
+                      </span>
+                      {q.relatedItemId && (
+                        <button
+                          type="button"
+                          className="tag-neutral tag-neutral-btn"
+                          title="Target this question in Client Reply"
+                          onClick={() => focusReplyForItem(q.relatedItemId)}
+                        >
+                          Reply
+                        </button>
+                      )}
                     </span>
                   </div>
                   <p style={{ fontSize: '0.88rem', color: '#f7f9fa' }}>{q.prompt}</p>
@@ -185,6 +229,19 @@ export function RepliesTab({
                   )}
                 </div>
               ))}
+              {hasMoreThanDefaultLimit && (
+                <div>
+                  <button
+                    type="button"
+                    className="btn-secondary btn-sm"
+                    onClick={() => setShowAllQuestions((prev) => !prev)}
+                  >
+                    {showAllQuestions
+                      ? `Show top ${DEFAULT_QUESTION_EXPORT_LIMIT}`
+                      : `Show all (${analysis.questions.length})`}
+                  </button>
+                </div>
+              )}
             </div>
           )}
         </div>

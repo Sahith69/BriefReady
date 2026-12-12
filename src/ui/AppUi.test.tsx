@@ -324,6 +324,9 @@ describe('BriefReady production UI rendering, persistence, and XSS safety', () =
     );
     expect(manyRepliesHtml).toContain('Copy Questions');
     expect(manyRepliesHtml).toContain('Copy all');
+    expect(manyRepliesHtml).toContain('Show all (7)');
+    expect(manyRepliesHtml).toContain('WhatsApp');
+    expect(manyRepliesHtml).toContain('>Reply<');
 
     const reasonBrief = analyzeBriefRequest('Build a website. No blog.');
     const reasonSlices = buildHighlightSlices(

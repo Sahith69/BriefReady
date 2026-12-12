@@ -730,5 +730,19 @@ describe('Audit Bug Reproduction Suite (RED -> GREEN)', () => {
 
     const allCopy = formatQuestionsForCopy(brief, { limit: null });
     expect(allCopy).toContain(`${brief.questions.length}. `);
+
+    const waCopy = formatQuestionsForCopy(brief, { format: 'whatsapp' });
+    expect(waCopy).toContain('*1.* ');
+    expect(waCopy).not.toContain('[High]');
+
+    // Clicking "(C) Leave out" on a tentative feature excludes it cleanly
+    const blogBrief = analyzeBriefRequest('Build a website. Maybe a blog.');
+    const blogItem = blogBrief.items.find((i) => i.key === 'blog');
+    const afterLeaveOut = applyClientReply(blogBrief, '(C) Leave out', {
+      targetItemId: blogItem?.id,
+    });
+    const updatedBlog = afterLeaveOut.items.find((i) => i.key === 'blog');
+    expect(updatedBlog?.status).toBe('Confirmed');
+    expect(updatedBlog?.scopeTag).toBe('Excluded');
   });
 });

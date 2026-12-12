@@ -373,7 +373,7 @@ const DEFERRAL_PATTERN =
 const SEGMENT_LEADING_DEFERRAL = /^(?:phase\s*(?:2|two)|v2|version\s*2)\s*:/i;
 
 const NEGATION_PATTERN =
-  /\b(?:don't|do\s+not|doesn't|does\s+not|didn't|won't|will\s+not|can't|cannot|never|no\s+thanks\s+to|no\s+need(?:\s+for)?|not\s+need(?:ing)?|not\s+require[sd]?|not\s+include[sd]?|not\s+(?:a|an|the|any|for)|instead\s+of|rather\s+than|forget\s+(?:about\s+)?(?:the|a|an|this|that)\b|never\s+mind(?:\s+about)?|without|skip(?:ping)?|exclude(?:d|ing)?|drop(?:ping)?|omit(?:ted|ting)?)\b|\bnot\s*$/i;
+  /\b(?:don't|do\s+not|doesn't|does\s+not|didn't|won't|will\s+not|can't|cannot|never|no\s+thanks\s+to|no\s+need(?:\s+for)?|not\s+need(?:ing)?|not\s+require[sd]?|not\s+include[sd]?|not\s+(?:a|an|the|any|for)|instead\s+of|rather\s+than|forget\s+(?:about\s+)?(?:the|a|an|this|that)\b|never\s+mind(?:\s+about)?|without|skip(?:ping)?|exclude(?:d|ing)?|drop(?:ping)?|omit(?:ted|ting)?|leave\s+out)\b|\bnot\s*$/i;
 
 const CONTEXTUAL_NO_NEGATION =
   /(?:^|\s|\b(?:with|have|want|need|and|or)\s+)\bno\s+(?:[a-z]+\s+){0,2}(?:(?:or|and)\s+(?:a|an|the)?\s*(?:[a-z]+\s+){0,2})?$|\bno\s+(?:extra\s+)?(?:a|an|the)?\s*$/i;

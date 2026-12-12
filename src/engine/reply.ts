@@ -466,7 +466,7 @@ export function applyClientReply(
     if (targetItem && targetItem.status !== 'Confirmed') {
       const firstUnmatched = unmatchedSegments.shift()!;
       const candidateQuote = trimPunctuation(firstUnmatched.text);
-      const polarity = classifyPolarity(candidateQuote, 0);
+      const polarity = classifyPolarity(candidateQuote, candidateQuote.length);
       const isGoalTarget = targetItem.cardId === 'goal';
       const baseLabel = isGoalTarget
         ? 'Project goal'
