@@ -483,11 +483,34 @@ export const SITE_GOAL_DEFS: FeatureDef[] = [
     pattern: /\blanding\s+page\b/i,
   },
   {
+    key: 'site_platform_ambiguous',
+    label: 'Website or app (platform unclear)',
+    checklistText: 'Confirm target platform (website, web app, or mobile app)',
+    cardId: 'goal',
+    pattern:
+      /\b(?:web\s*sites?|sites?)\s*\/\s*(?:mobile\s+)?apps?\b|\bapps?\s*\/\s*(?:web\s*sites?|sites?)\b/i,
+  },
+  {
+    key: 'site_mobile_app',
+    label: 'Mobile app (iOS / Android)',
+    checklistText: 'Build mobile application',
+    cardId: 'goal',
+    pattern:
+      /\b(?:mobile\s+apps?|android\s+apps?|ios\s+apps?|ios\s*(?:and|\/)\s*android\s+apps?|android\s*(?:and|\/)\s*ios\s+(?:mobile\s+)?apps?)\b/i,
+  },
+  {
+    key: 'site_webapp',
+    label: 'Web application / SaaS platform',
+    checklistText: 'Set up web application architecture',
+    cardId: 'goal',
+    pattern: /\b(?:web\s+app(?:lication)?s?|saas(?:\s+(?:app|platform|product|site))?)\b/i,
+  },
+  {
     key: 'site_website',
     label: 'Website',
     checklistText: 'Build website structure',
     cardId: 'goal',
-    pattern: /\b(?:web\s*site|site|web\s+app|portal)\b/i,
+    pattern: /\b(?:web\s*sites?|sites?|portals?)\b/i,
   },
 ];
 
@@ -525,7 +548,8 @@ export const FEATURE_DEFS: FeatureDef[] = [
     label: 'Online payments / checkout',
     checklistText: 'Integrate checkout & payment flow',
     cardId: 'features',
-    pattern: /\b(?:payments?|checkout|online\s+ordering|stripe|razorpay|paypal|shopping\s+cart|cart)\b/i,
+    pattern:
+      /\b(?:payments?|checkout|online\s+ordering|upi(?:\s+(?:payments?|support))?|gpay|google\s+pay|phonepe|paytm|net\s*banking|cashfree|instamojo|stripe|razorpay|paypal|credit\s*(?:or|\/)?\s*debit\s+cards?|debit\s+cards?|credit\s+cards?|shopping\s+cart|cart)\b/i,
   },
   {
     key: 'booking',
@@ -590,6 +614,159 @@ export const FEATURE_DEFS: FeatureDef[] = [
     checklistText: 'Include logo / brand identity',
     cardId: 'features',
     pattern: /\blogos?\b/i,
+  },
+  {
+    key: 'live_chat',
+    label: 'Live chat / WhatsApp integration',
+    checklistText: 'Add live chat or WhatsApp support widget',
+    cardId: 'features',
+    pattern:
+      /\b(?:whatsapp(?:\s+(?:chat|button|ordering|support|integration))?|live\s+chat|chat\s*bots?|chat\s+widgets?)\b/i,
+  },
+  {
+    key: 'maps',
+    label: 'Google Maps / location map',
+    checklistText: 'Embed interactive map / store locator',
+    cardId: 'features',
+    pattern:
+      /\b(?:google\s+maps?|location\s+maps?|interactive\s+maps?|map\s+embeds?|store\s+locators?)\b/i,
+  },
+  {
+    key: 'reviews',
+    label: 'Customer reviews / ratings',
+    checklistText: 'Add customer reviews & ratings section',
+    cardId: 'features',
+    pattern:
+      /\b(?:(?:customer|client|google|user)\s+(?:reviews?|testimonials?)|reviews?|star\s+ratings?|ratings?\s+&\s+reviews?)\b/i,
+  },
+  {
+    key: 'analytics',
+    label: 'Analytics / visitor tracking',
+    checklistText: 'Configure analytics & event tracking',
+    cardId: 'features',
+    pattern:
+      /\b(?:google\s+analytics|ga4|analytics|meta\s+pixel|facebook\s+pixel|tracking\s+pixels?)\b/i,
+  },
+  {
+    key: 'search_filter',
+    label: 'Search & filtering',
+    checklistText: 'Implement search and category filters',
+    cardId: 'features',
+    pattern:
+      /\b(?:search\s+(?:bar|box|feature|functionality|filters?)|(?:product|site|catalog|advanced)\s+search|(?:product|category|search)\s+filters?|filter(?:ing)?\s+by)\b/i,
+  },
+  {
+    key: 'social_links',
+    label: 'Social media links / feeds',
+    checklistText: 'Connect social media links and feeds',
+    cardId: 'features',
+    pattern:
+      /\b(?:social\s+media(?:\s+(?:links?|icons?|buttons?|feeds?|integration))?|social\s+links?|instagram(?:\s+(?:feed|link|integration))?|youtube(?:\s+(?:embed|video|integration))?|facebook\s+(?:link|feed|integration))\b/i,
+  },
+  {
+    key: 'dark_mode',
+    label: 'Dark mode / theme switcher',
+    checklistText: 'Add dark mode / theme toggle',
+    cardId: 'features',
+    pattern:
+      /\b(?:dark\s+mode|dark\s+theme|theme\s+(?:toggle|switcher)|light\s*\/\s*dark\s+mode)\b/i,
+  },
+  {
+    key: 'notifications',
+    label: 'Email / push / SMS notifications',
+    checklistText: 'Set up email, SMS, or push notifications',
+    cardId: 'features',
+    pattern:
+      /\b(?:(?:email|sms|push|whatsapp)\s+(?:notifications?|alerts?|reminders?)|push\s+notifications?)\b/i,
+  },
+  {
+    key: 'pdf_export',
+    label: 'PDF download / invoice generation',
+    checklistText: 'Add PDF download / invoice export',
+    cardId: 'features',
+    pattern:
+      /\b(?:pdf\s+(?:export|downloads?|invoices?|receipts?)|(?:pdf\s+)?invoice\s+(?:download|generation)|downloadable\s+(?:pdf|brochures?))\b/i,
+  },
+  {
+    key: 'wishlist',
+    label: 'Wishlist / saved items',
+    checklistText: 'Add wishlist / saved items feature',
+    cardId: 'features',
+    pattern: /\b(?:wish\s*lists?|saved\s+items?|favorites?)\b/i,
+  },
+  {
+    key: 'security_compliance',
+    label: 'SSL / GDPR cookie consent',
+    checklistText: 'Add SSL and cookie consent compliance',
+    cardId: 'features',
+    pattern: /\b(?:cookie\s+(?:banner|consent|popup)|gdpr|ssl(?:\s+certificate)?)\b/i,
+  },
+  {
+    key: 'api_integrations',
+    label: 'Third-party / CRM / API integration',
+    checklistText: 'Connect CRM, webhook, or API integrations',
+    cardId: 'features',
+    pattern:
+      /\b(?:(?:api|crm|webhook|zapier|hubspot|zoho|salesforce|mailchimp|google\s+sheets?)\s+integration|connect(?:s|ing)?\s+(?:to|with)\s+(?:our\s+)?(?:crm|api|erp|webhook)|webhooks?)\b/i,
+  },
+  {
+    key: 'file_upload',
+    label: 'File / media upload',
+    checklistText: 'Support file / document uploads',
+    cardId: 'features',
+    pattern: /\b(?:file|image|photo|document|resume|cv)\s+uploads?\b/i,
+  },
+  {
+    key: 'video_media',
+    label: 'Video / media embed',
+    checklistText: 'Integrate video / media player',
+    cardId: 'features',
+    pattern: /\b(?:video|audio)\s+(?:embed|player|streaming|gallery)\b/i,
+  },
+  {
+    key: 'role_permissions',
+    label: 'User roles & permissions',
+    checklistText: 'Implement role-based access & permissions',
+    cardId: 'features',
+    pattern: /\b(?:role[\s-]?based(?:\s+access)?|rbac|user\s+roles?|permissions?|team\s+access)\b/i,
+  },
+  {
+    key: 'inventory_catalog',
+    label: 'Product catalog / inventory management',
+    checklistText: 'Build product catalog & inventory tracking',
+    cardId: 'features',
+    pattern:
+      /\b(?:(?:product\s+)?catalog\s+management|inventory(?:\s+(?:tracking|management))?|stock\s+(?:tracking|management))\b/i,
+  },
+  {
+    key: 'order_tracking',
+    label: 'Order tracking / history',
+    checklistText: 'Add order tracking & history view',
+    cardId: 'features',
+    pattern: /\b(?:order\s+(?:tracking|history|status)|track\s+(?:orders?|delivery))\b/i,
+  },
+  {
+    key: 'coupons_discounts',
+    label: 'Promo codes / discounts',
+    checklistText: 'Support promo codes & discount rules',
+    cardId: 'features',
+    pattern: /\b(?:promo\s+codes?|coupon(?:\s+codes?|s)|discount\s+codes?)\b/i,
+  },
+  {
+    key: 'subscription_billing',
+    label: 'Subscriptions / recurring billing',
+    checklistText: 'Implement subscription & recurring billing flow',
+    cardId: 'features',
+    pattern:
+      /\b(?:subscriptions?|recurring\s+(?:billing|payments?)|monthly\s+plans?|pricing\s+tiers?)\b/i,
+  },
+  {
+    key: 'export_csv_reports',
+    label: 'CSV / Excel export & reports',
+    checklistText: 'Build CSV / Excel report export',
+    cardId: 'features',
+    pattern:
+      /\b(?:(?:csv|excel)\s+export|export\s+(?:to\s+)?(?:csv|excel|reports?)|(?:sales|analytics)\s+reports?)\b/i,
   },
 ];
 
@@ -761,6 +938,48 @@ export const VAGUE_TERMS: VagueTermDef[] = [
     pattern: /\bscalable\b/i,
     cardId: 'features',
     questionPrompt: 'What expected traffic, user count, or future pages should "scalable" cover?',
+  },
+  {
+    term: 'minimal',
+    pattern: /\bminimal(?:ist)?\b/i,
+    cardId: 'goal',
+    questionPrompt: 'Can you share 1–2 reference websites showing the minimal aesthetic you expect?',
+  },
+  {
+    term: 'premium',
+    pattern: /\b(?:premium|luxury)\b/i,
+    cardId: 'goal',
+    questionPrompt: 'What design cues or reference websites represent that premium look to you?',
+  },
+  {
+    term: 'fancy',
+    pattern: /\bfancy\b/i,
+    cardId: 'goal',
+    questionPrompt: 'What specific visual or interactive elements count as "fancy" here?',
+  },
+  {
+    term: 'attractive',
+    pattern: /\b(?:attractive|eye[\s-]?catching)\b/i,
+    cardId: 'goal',
+    questionPrompt: 'Can you share 1–2 visual references showing the style you consider attractive?',
+  },
+  {
+    term: 'seamless',
+    pattern: /\b(?:seamless|smooth)\b/i,
+    cardId: 'features',
+    questionPrompt: 'Which specific user workflow or transition must feel smooth?',
+  },
+  {
+    term: 'lightweight',
+    pattern: /\blightweight\b/i,
+    cardId: 'features',
+    questionPrompt: 'Does "lightweight" mean fewer features, smaller app size, or faster page load speed?',
+  },
+  {
+    term: 'robust',
+    pattern: /\brobust\b/i,
+    cardId: 'features',
+    questionPrompt: 'Which specific concurrency, uptime, or failure cases should "robust" cover?',
   },
 ];
 
@@ -981,7 +1200,7 @@ export function inspectExplicitDate(
 }
 
 export const RELATIVE_DEADLINE_PATTERN = new RegExp(
-  `\\b(?:(?:no\\s+later\\s+than|not\\s+later\\s+than|by|before|on)\\s+(?:(?:this|next)\\s+)?(?:${WEEKDAY_PATTERN}|(?:the\\s+)?(?:[12]?\\d|3[01])(?:st|nd|rd|th))|(?:this|next)\\s+${WEEKDAY_PATTERN}|(?:no\\s+later\\s+than|within|in)\\s+\\d+\\s+(?:days?|weeks?|months?)|end\\s+of\\s+(?:(?:this|next)\\s+)?(?:week|month)|next\\s+week|this\\s+week|tomorrow)\\b`,
+  `\\b(?:(?:no\\s+later\\s+than|not\\s+later\\s+than|by|before|on)\\s+(?:(?:this|next)\\s+)?(?:${WEEKDAY_PATTERN}|(?:the\\s+)?(?:[12]?\\d|3[01])(?:st|nd|rd|th))|(?:this|next)\\s+${WEEKDAY_PATTERN}|(?:no\\s+later\\s+than|within|in)\\s+\\d+\\s+(?:days?|weeks?|months?)|end\\s+of\\s+(?:(?:this|next|the)\\s+)?(?:week|month|quarter)|(?:next|this)\\s+(?:week|month|quarter)|tomorrow)\\b`,
   'i',
 );
 
@@ -991,7 +1210,7 @@ const CONTENT_OBJECT_PATTERN =
   '(?:copy(?:writing)?|text|content|wording|photos?|images?|pictures?|logos?|assets?|branding|materials?|media|files?)';
 
 export const CLIENT_CONTENT_OWNER_PATTERN = new RegExp(
-  `\\b(?:(?:we|i)(?:'ll|\\s+(?:will|can))?\\s+(?:provide|send|supply|share|write|give)(?=\\s+(?:(?:all|the|our|some|my)\\s+(?:own\\s+)?)?${CONTENT_OBJECT_PATTERN}\\b)|client\\s+(?:provides?|sends?|supplies|writes?)|we\\s+(?:already\\s+)?have\\s+(?:the\\s+)?${CONTENT_OBJECT_PATTERN}|all\\s+${CONTENT_OBJECT_PATTERN}\\s+(?:are\\s+)?ready)\\b`,
+  `\\b(?:(?:we|i)(?:'ll|\\s+(?:will|can))?\\s+(?:provide|send|supply|share|write|give|upload|prepare|handle)(?=\\s+(?:(?:all|the|our|some|my)\\s+(?:own\\s+)?)?${CONTENT_OBJECT_PATTERN}\\b)|client\\s+(?:provides?|sends?|supplies|writes?|uploads?)|we\\s+(?:already\\s+)?have\\s+(?:the\\s+)?${CONTENT_OBJECT_PATTERN}|all\\s+${CONTENT_OBJECT_PATTERN}\\s+(?:are\\s+)?ready)\\b`,
   'i',
 );
 
@@ -1007,7 +1226,7 @@ export const PASSIVE_MISSING_OWNER_PATTERN =
   /\b(?:photos?|images?|assets?|text|copy|content|logo|branding)\s+(?:will\s+be|need\s+to\s+be|needs\s+to\s+be|are\s+to\s+be|should\s+be)\s+(?:uploaded|added|provided|sent|written|updated|created|shared)\b|\b(?:photos?|images?|assets?|text|copy|content|logo|branding)\s+(?:is|are)\s+not\s+ready\b/i;
 
 export const DONE_CRITERIA_PATTERN =
-  /\b(?:live\s+on\s+(?:(?:our|your|the|client'?s?)\s+)?(?:domain|server|host|hosting|vercel|netlify|github)|deployed(?:\s+(?:to|on))?|launch(?:ed)?\s+on\s+(?:(?:our|your|the|client'?s?)\s+)?(?:domain|server|host|hosting|vercel|netlify)|hand(?:off|over)|source\s+code|zip\s+file|figma\s+file|revision\s+rounds?|revisions?\s+included|acceptance\s+(?:criteria|testing)|final\s+sign[\s-]?off|definition\s+of\s+done|vercel|netlify|github\s+pages|our\s+domain)\b/i;
+  /\b(?:live\s+on\s+(?:(?:our|your|the|client'?s?)\s+)?(?:domain|server|host|hosting|vercel|netlify|github|aws)|go[\s-]?live\s+on|deployed(?:\s+(?:to|on))?|launch(?:ed)?\s+on\s+(?:(?:our|your|the|client'?s?)\s+)?(?:domain|server|host|hosting|vercel|netlify|aws)|staging\s+(?:link|site|url)|play\s+store|app\s+store|hand(?:off|over)|source\s+code|zip\s+file|figma\s+file|revision\s+rounds?|revisions?\s+included|acceptance\s+(?:criteria|testing)|final\s+sign[\s-]?off|definition\s+of\s+done|vercel|netlify|github\s+(?:pages|repo)|our\s+domain)\b/i;
 
 export const BUDGET_PATTERN =
   /\bbudget(?:\s+(?:is|around|of))?(?:\s+(?:max|under))?\s+(?:\$|₹|€|£)?(?<![\d,])\d+(?:,\d+)*(?:\.\d+)?(?:\s*[kKmM])?|(?:\$|₹|€|£)\s*(?<![\d,])\d+(?:,\d+)*(?:\.\d+)?(?:\s*[kKmM])?|(?<![\d,])\b\d+(?:,\d+)*(?:\.\d+)?\s*(?:usd|inr|eur|gbp|rs|rupees|dollars)\b/i;

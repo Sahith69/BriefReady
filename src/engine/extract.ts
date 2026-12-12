@@ -1,4 +1,9 @@
 import {
+  FEATURE_LEXICON_SCANNER,
+  GOAL_LEXICON_SCANNER,
+  VAGUE_LEXICON_SCANNER,
+} from './lexicon.ts';
+import {
   BUILDER_CONTENT_OWNER_PATTERN,
   BUDGET_PATTERN,
   CLIENT_CONTENT_OWNER_PATTERN,
@@ -9,7 +14,6 @@ import {
   RELATIVE_DEADLINE_PATTERN,
   SITE_GOAL_DEFS,
   UNCLEAR_ASSET_PATTERN,
-  VAGUE_TERMS,
   WEEKDAY_ONLY_PATTERN,
   classifyPolarity,
   extractContextualClause,
@@ -19,6 +23,19 @@ import {
   trimPunctuation,
 } from './rules.ts';
 import type { CardId, PointStatus, ScopeTag } from './types.ts';
+
+const GOAL_PRIORITY: Record<string, number> = {
+  site_platform_ambiguous: 0,
+  site_ecommerce: 1,
+  site_mobile_app: 2,
+  site_webapp: 3,
+  site_portfolio: 4,
+  site_landing: 5,
+  site_website: 6,
+};
+
+const ECOMMERCE_GOAL_DEF = SITE_GOAL_DEFS.find((d) => d.key === 'site_ecommerce');
+const SUPPORT_24_7_DEF = FEATURE_DEFS.find((d) => d.key === 'support_24_7');
 
 export interface ExtractedClaim {
   cardId: CardId;
@@ -48,21 +65,50 @@ export function extractClaimsFromSegment(
 ): ExtractedClaim[] {
   const claims: ExtractedClaim[] = [];
 
-  // 1. Site Goals (with guarded e-commerce matching so physical shops & verbs don't over-trigger)
+  // 1. Site Goals (lexicon phrases + guarded e-commerce shop/store rules)
   const claimedGoalSpans: Array<{ start: number; end: number }> = [];
   let hasIncludedGoal = false;
 
-  for (const def of SITE_GOAL_DEFS) {
-    const m =
-      def.key === 'site_ecommerce'
-        ? matchEcommerceGoal(segText)
-        : def.pattern.exec(segText);
-    if (!m) {
-      continue;
-    }
+  const goalCandidates: Array<{
+    key: string;
+    label: string;
+    cardId: CardId;
+    index: number;
+    end: number;
+    rawMatch: string;
+  }> = GOAL_LEXICON_SCANNER.scan(segText).map((m) => ({
+    key: m.meta.key,
+    label: m.meta.label,
+    cardId: m.meta.cardId,
+    index: m.index,
+    end: m.end,
+    rawMatch: m.matched,
+  }));
 
-    const mStart = m.index;
-    const mEnd = m.index + m[0].length;
+  if (ECOMMERCE_GOAL_DEF) {
+    const ecomMatch = matchEcommerceGoal(segText);
+    if (ecomMatch) {
+      goalCandidates.push({
+        key: ECOMMERCE_GOAL_DEF.key,
+        label: ECOMMERCE_GOAL_DEF.label,
+        cardId: ECOMMERCE_GOAL_DEF.cardId,
+        index: ecomMatch.index,
+        end: ecomMatch.index + ecomMatch[0].length,
+        rawMatch: ecomMatch[0],
+      });
+    }
+  }
+
+  goalCandidates.sort(
+    (a, b) =>
+      (GOAL_PRIORITY[a.key] ?? 99) - (GOAL_PRIORITY[b.key] ?? 99) ||
+      a.index - b.index ||
+      b.end - a.end,
+  );
+
+  for (const def of goalCandidates) {
+    const mStart = def.index;
+    const mEnd = def.end;
     const overlaps = claimedGoalSpans.some(
       (s) => Math.max(s.start, mStart) < Math.min(s.end, mEnd),
     );
@@ -71,7 +117,14 @@ export function extractClaimsFromSegment(
     }
 
     const polarity = classifyPolarity(segText, mStart);
-    const isIncluded = polarity.status === 'Confirmed' && polarity.scopeTag === 'Included';
+    const isAmbiguousPlatform =
+      def.key === 'site_platform_ambiguous' && polarity.scopeTag !== 'Excluded';
+    const status = isAmbiguousPlatform ? 'Unclear' : polarity.status;
+    const scopeTag = isAmbiguousPlatform ? undefined : polarity.scopeTag;
+    const reason = isAmbiguousPlatform
+      ? 'Clarify whether you need a marketing website, web app, or mobile app'
+      : polarity.reason;
+    const isIncluded = status === 'Confirmed' && scopeTag === 'Included';
     if (hasIncludedGoal && isIncluded) {
       continue;
     }
@@ -81,18 +134,18 @@ export function extractClaimsFromSegment(
 
     claimedGoalSpans.push({ start: mStart, end: mEnd });
     const quote =
-      polarity.scopeTag === 'Excluded'
+      scopeTag === 'Excluded'
         ? extractContextualClause(segText, mStart)
-        : trimPunctuation(m[0]);
+        : trimPunctuation(def.rawMatch);
     claims.push({
       cardId: def.cardId,
       key: def.key,
       text: def.label,
-      status: polarity.status,
-      scopeTag: polarity.scopeTag,
+      status,
+      scopeTag,
       quote,
-      reason: polarity.reason,
-      resolvesKeys: ['goal', def.key],
+      reason,
+      resolvesKeys: ['goal', 'site_platform_ambiguous', def.key],
     });
   }
 
@@ -136,26 +189,64 @@ export function extractClaimsFromSegment(
     });
   }
 
-  // 4. Features & Exclusions / Deferrals
-  for (const def of FEATURE_DEFS) {
-    const m = def.pattern.exec(segText);
-    if (!m) {
+  // 4. Features & Exclusions / Deferrals (24/7 special pattern + compiled 880+ feature lexicon)
+  const claimedFeatureSpans: Array<{ start: number; end: number }> = [];
+  const seenFeatureSignatures = new Set<string>();
+
+  if (SUPPORT_24_7_DEF) {
+    const supportMatch = SUPPORT_24_7_DEF.pattern.exec(segText);
+    if (supportMatch) {
+      const mStart = supportMatch.index;
+      const mEnd = mStart + supportMatch[0].length;
+      claimedFeatureSpans.push({ start: mStart, end: mEnd });
+      const polarity = classifyPolarity(segText, mStart);
+      seenFeatureSignatures.add(
+        `${SUPPORT_24_7_DEF.key}|${polarity.status}|${polarity.scopeTag ?? ''}`,
+      );
+      const quote =
+        polarity.scopeTag === 'Excluded' || polarity.scopeTag === 'Deferred'
+          ? extractContextualClause(segText, mStart)
+          : trimPunctuation(supportMatch[0]);
+      claims.push({
+        cardId: SUPPORT_24_7_DEF.cardId,
+        key: SUPPORT_24_7_DEF.key,
+        text: SUPPORT_24_7_DEF.label,
+        status: polarity.status,
+        scopeTag: polarity.scopeTag,
+        quote,
+        reason: polarity.reason,
+        resolvesKeys: ['features', SUPPORT_24_7_DEF.key],
+      });
+    }
+  }
+
+  for (const hit of FEATURE_LEXICON_SCANNER.scan(segText)) {
+    const overlaps = claimedFeatureSpans.some(
+      (s) => Math.max(s.start, hit.index) < Math.min(s.end, hit.end),
+    );
+    if (overlaps) {
       continue;
     }
-    const polarity = classifyPolarity(segText, m.index);
+    const polarity = classifyPolarity(segText, hit.index);
+    const sig = `${hit.meta.key}|${polarity.status}|${polarity.scopeTag ?? ''}`;
+    if (seenFeatureSignatures.has(sig)) {
+      continue;
+    }
+    seenFeatureSignatures.add(sig);
+    claimedFeatureSpans.push({ start: hit.index, end: hit.end });
     const quote =
       polarity.scopeTag === 'Excluded' || polarity.scopeTag === 'Deferred'
-        ? extractContextualClause(segText, m.index)
-        : trimPunctuation(m[0]);
+        ? extractContextualClause(segText, hit.index)
+        : trimPunctuation(hit.matched);
     claims.push({
-      cardId: def.cardId,
-      key: def.key,
-      text: def.label,
+      cardId: hit.meta.cardId,
+      key: hit.meta.key,
+      text: hit.meta.label,
       status: polarity.status,
       scopeTag: polarity.scopeTag,
       quote,
       reason: polarity.reason,
-      resolvesKeys: ['features', def.key],
+      resolvesKeys: ['features', hit.meta.key],
     });
   }
 
@@ -338,12 +429,13 @@ export function extractClaimsFromSegment(
   }
 
   // 8. Vague Terms (skip explicitly negated uses such as "isn't urgent" or "not fancy")
-  for (const vague of VAGUE_TERMS) {
-    const m = vague.pattern.exec(segText);
-    if (!m) {
+  const seenVagueKeys = new Set<string>();
+  for (const hit of VAGUE_LEXICON_SCANNER.scan(segText)) {
+    const vagueKey = `vague:${hit.meta.term.toLowerCase()}`;
+    if (seenVagueKeys.has(vagueKey)) {
       continue;
     }
-    const beforeVague = segText.slice(Math.max(0, m.index - 32), m.index);
+    const beforeVague = segText.slice(Math.max(0, hit.index - 32), hit.index);
     if (
       /\b(?:not|no|never|isn't|aren't|is\s+not|are\s+not|doesn't\s+need\s+to\s+be|don't\s+need(?:\s+(?:it|anything))?\s+to\s+be|nothing)\s*$/i.test(
         beforeVague,
@@ -351,13 +443,14 @@ export function extractClaimsFromSegment(
     ) {
       continue;
     }
+    seenVagueKeys.add(vagueKey);
     claims.push({
-      cardId: vague.cardId,
-      key: `vague:${vague.term.toLowerCase()}`,
-      text: `Vague term: "${m[0]}"`,
+      cardId: hit.meta.cardId,
+      key: vagueKey,
+      text: `Vague term: "${hit.matched}"`,
       status: 'Unclear',
-      quote: m[0],
-      reason: vague.questionPrompt,
+      quote: hit.matched,
+      reason: hit.meta.questionPrompt,
       resolvesKeys: [],
     });
   }

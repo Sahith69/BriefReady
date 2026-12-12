@@ -563,14 +563,66 @@ function normalizeDateTextForCompare(text: string): string {
     .toLowerCase();
 }
 
+const MULTI_PROVIDER_FEATURE_KEYS = new Set([
+  'payments',
+  'cms',
+  'live_chat',
+  'social_links',
+  'notifications',
+  'multilingual',
+  'api_integrations',
+  'analytics',
+  'maps',
+]);
+
+const GENERIC_UMBRELLA_TERMS = new Set([
+  'payment',
+  'payments',
+  'online payment',
+  'online payments',
+  'payment gateway',
+  'payment processing',
+  'checkout',
+  'cms',
+  'chat',
+  'live chat',
+  'analytics',
+  'notifications',
+  'api integration',
+  'api integrations',
+  'social media',
+  'social links',
+  'multilingual',
+  'translations',
+  'map',
+  'maps',
+]);
+
+function extractNormalizedSubFeature(quote?: string): string | null {
+  if (!quote) {
+    return null;
+  }
+  const cleaned = quote
+    .toLowerCase()
+    .replace(
+      /^(?:(?:we|i)\s+)?(?:don't|do\s+not|doesn't|does\s+not|won't|will\s+not)\s+(?:need|want|include|use|add|support)\s+/i,
+      '',
+    )
+    .replace(/^(?:exclude|excluded|skip|without|omit|drop|no|not)\s+(?:the\s+|a\s+|an\s+)?/i, '')
+    .replace(/^(?:need|want|add|include|enable|use|support)\s+(?:the\s+|a\s+|an\s+)?/i, '')
+    .replace(/[.,!?;:]+$/g, '')
+    .trim();
+  return cleaned || null;
+}
+
 /**
  * Checks whether two Confirmed requirements sharing the same semantic key contradict
  * each other (including same-date inclusions vs exclusions, while allowing "Not June 20"
- * alongside "June 10").
+ * alongside "June 10" and distinct providers like "BHIM UPI" alongside "exclude PayPal").
  */
 export function areConflictingRequirements(
-  existing: { key?: string; text: string; scopeTag?: ScopeTag },
-  incoming: { key?: string; text: string; scopeTag?: ScopeTag },
+  existing: { key?: string; text: string; scopeTag?: ScopeTag; quote?: string },
+  incoming: { key?: string; text: string; scopeTag?: ScopeTag; quote?: string },
 ): boolean {
   const existingTag = existing.scopeTag ?? 'Included';
   const incomingTag = incoming.scopeTag ?? 'Included';
@@ -589,6 +641,21 @@ export function areConflictingRequirements(
   }
 
   if (existingTag !== incomingTag) {
+    if (existing.key && MULTI_PROVIDER_FEATURE_KEYS.has(existing.key)) {
+      const subA = extractNormalizedSubFeature(existing.quote);
+      const subB = extractNormalizedSubFeature(incoming.quote);
+      if (
+        subA &&
+        subB &&
+        !GENERIC_UMBRELLA_TERMS.has(subA) &&
+        !GENERIC_UMBRELLA_TERMS.has(subB) &&
+        subA !== subB &&
+        !subA.includes(subB) &&
+        !subB.includes(subA)
+      ) {
+        return false;
+      }
+    }
     return true;
   }
 

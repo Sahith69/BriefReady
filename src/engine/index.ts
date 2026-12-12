@@ -16,6 +16,15 @@ export {
 } from './export.ts';
 export { extractClaimsFromSegment } from './extract.ts';
 export type { ExtractOptions, ExtractedClaim } from './extract.ts';
+export {
+  FEATURE_LEXICON_SCANNER,
+  GOAL_LEXICON_SCANNER,
+  LEXICON_FEATURE_DEFS,
+  LEXICON_GOAL_DEFS,
+  LEXICON_VAGUE_DEFS,
+  VAGUE_LEXICON_SCANNER,
+  getLexiconStats,
+} from './lexicon.ts';
 export { analyzeBriefRequest } from './parser.ts';
 export type { AnalyzeBriefOptions } from './parser.ts';
 export {

@@ -404,6 +404,7 @@ export function applyClientReply(
             key: claim.key,
             text: claim.text,
             scopeTag: effectiveScopeTag,
+            quote: exactQuote,
           }),
       );
 

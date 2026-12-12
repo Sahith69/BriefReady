@@ -1,6 +1,7 @@
 import { recomputeAnalysis } from './blockers.ts';
 import { extractClaimsFromSegment } from './extract.ts';
 import { createSourceIndex, resolveQuoteSpan } from './quotes.ts';
+import { VAGUE_PROMPT_BY_KEY } from './lexicon.ts';
 import {
   EXPLICIT_DATE_PATTERN,
   VAGUE_TERMS,
@@ -160,10 +161,11 @@ export function resolveAmbiguousMatch(
       quoteUnclear ||
       chosenPolarityStatus === 'Unclear';
 
-    const vagueDef = isVagueKey
-      ? VAGUE_TERMS.find(
-          (t) => `vague:${t.term.toLowerCase()}` === item.key?.toLowerCase(),
-        )
+    const vaguePrompt = isVagueKey && item.key
+      ? (VAGUE_PROMPT_BY_KEY.get(item.key.toLowerCase()) ??
+          VAGUE_TERMS.find(
+            (t) => `vague:${t.term.toLowerCase()}` === item.key?.toLowerCase(),
+          )?.questionPrompt)
       : undefined;
 
     return {
@@ -174,7 +176,7 @@ export function resolveAmbiguousMatch(
       status: staysUnclear ? 'Unclear' : 'Confirmed',
       scopeTag: staysUnclear ? undefined : chosenScopeTag,
       reason: staysUnclear
-        ? (vagueDef?.questionPrompt ??
+        ? (vaguePrompt ??
             (chosenPolarityStatus === 'Unclear'
               ? chosenReason
               : item.reason?.startsWith('Repeated phrase')

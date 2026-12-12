@@ -5,6 +5,7 @@ import {
   applyClientReply,
   editChecklistItem,
   formatBriefForCopy,
+  getLexiconStats,
   removeChecklistItem,
   resolveAmbiguousMatch,
   resolveScopeConflict,
@@ -298,5 +299,143 @@ describe('Audit Bug Reproduction Suite (RED -> GREEN)', () => {
     const fixedDate = fixedReply.items.find((i) => i.key === 'deadline_date');
     expect(fixedDate?.status).toBe('Confirmed');
     expect(fixedDate?.quote).toBe('December 20, 2027');
+  });
+
+  it('extracts UPI and digital payments under Features, flags "website/app" as Unclear, and deduplicates follow-up "the site"', () => {
+    const dec11 = new Date(2026, 11, 11);
+    const screenshotInput = [
+      'Hey need a project by 20/12/2026',
+      'it is a website/app.',
+      'the site should enable need upi support too.',
+    ].join('\n');
+
+    const res = analyzeBriefRequest(screenshotInput, { referenceDate: dec11 });
+
+    // "upi support" must extract under Features & Exclusions (not ignored behind "site" in Goal)
+    const upiFeature = res.items.find((i) => i.key === 'payments' && i.cardId === 'features');
+    expect(upiFeature?.status).toBe('Confirmed');
+    expect(upiFeature?.scopeTag).toBe('Included');
+    expect(upiFeature?.quote).toBe('upi support');
+    expect(res.cards.features.readiness).toBe('Settled');
+
+    // "website/app" stays Unclear under Goal, and follow-up "the site" does not duplicate/override Goal
+    const goalItems = res.items.filter((i) => i.cardId === 'goal');
+    expect(goalItems).toHaveLength(1);
+    expect(goalItems[0].status).toBe('Unclear');
+    expect(goalItems[0].quote).toBe('website/app');
+
+    // Deduplicates repeated Website goals across sentences ("website" + "the site")
+    const twoLineSite = analyzeBriefRequest(
+      'It is a website.\nThe site should support upi, gpay, or phonepe.',
+    );
+    expect(twoLineSite.items.filter((i) => i.cardId === 'goal')).toHaveLength(1);
+    expect(twoLineSite.items.find((i) => i.key === 'payments')?.cardId).toBe('features');
+
+    // Exclusion & standalone single-sentence site + feature work consistently
+    const noUpi = analyzeBriefRequest("We don't need upi.");
+    expect(noUpi.items.find((i) => i.key === 'payments')?.scopeTag).toBe('Excluded');
+
+    const singleSiteFeature = analyzeBriefRequest('The site needs a contact form.');
+    expect(singleSiteFeature.items.find((i) => i.key === 'site_website')?.status).toBe('Confirmed');
+    expect(singleSiteFeature.items.find((i) => i.key === 'contact_form')?.status).toBe('Confirmed');
+  });
+
+  it('extracts common web and app features (WhatsApp chat, maps, reviews, analytics, search, dark mode, notifications, CRM, PDF, wishlist, mobile app)', () => {
+    const mobileApp = analyzeBriefRequest(
+      'Build an Android and iOS mobile app with push notifications, Google Maps, and UPI payments.',
+    );
+    expect(mobileApp.items.find((i) => i.key === 'site_mobile_app')?.status).toBe('Confirmed');
+    expect(mobileApp.items.find((i) => i.key === 'notifications')?.status).toBe('Confirmed');
+    expect(mobileApp.items.find((i) => i.key === 'maps')?.status).toBe('Confirmed');
+    expect(mobileApp.items.find((i) => i.key === 'payments')?.status).toBe('Confirmed');
+
+    const richStore = analyzeBriefRequest(
+      'E-commerce store with WhatsApp chat, customer reviews, dark mode, product search, Google Analytics, Instagram feed, wishlist, cookie banner, CRM integration, file upload, and PDF invoice download. No live video embed.',
+    );
+    for (const featureKey of [
+      'live_chat',
+      'reviews',
+      'dark_mode',
+      'search_filter',
+      'analytics',
+      'social_links',
+      'wishlist',
+      'security_compliance',
+      'api_integrations',
+      'file_upload',
+      'pdf_export',
+    ]) {
+      const item = richStore.items.find((i) => i.key === featureKey);
+      expect(item?.cardId, `missing feature cardId for ${featureKey}`).toBe('features');
+      expect(item?.status, `expected Confirmed for ${featureKey}`).toBe('Confirmed');
+      expect(item?.scopeTag).toBe('Included');
+    }
+    const excludedVideo = richStore.items.find((i) => i.key === 'video_media');
+    expect(excludedVideo?.scopeTag).toBe('Excluded');
+
+    // "Testimonials page" stays a Page, not misclassified as a review feature
+    const pagesOnly = analyzeBriefRequest('Pages: Home, Testimonials, Contact.');
+    expect(pagesOnly.items.some((i) => i.cardId === 'pages' && i.text === 'Testimonials page')).toBe(true);
+    expect(pagesOnly.items.some((i) => i.key === 'reviews')).toBe(false);
+  });
+
+  it('extracts SaaS/B2B features, extended vague terms, upload content ownership, and mobile/cloud launch done criteria', () => {
+    const req = analyzeBriefRequest(
+      'Build a SaaS platform with role-based access, subscription billing, inventory tracking, order tracking, promo codes, and CSV export. Make it minimal and premium. Launch next month, we will upload all photos, deployed on AWS and Play Store.',
+    );
+
+    expect(req.items.find((i) => i.key === 'site_webapp')?.status).toBe('Confirmed');
+    for (const key of [
+      'role_permissions',
+      'subscription_billing',
+      'inventory_catalog',
+      'order_tracking',
+      'coupons_discounts',
+      'export_csv_reports',
+    ]) {
+      expect(req.items.find((i) => i.key === key)?.status, `missing ${key}`).toBe('Confirmed');
+    }
+
+    expect(req.items.find((i) => i.key === 'vague:minimal')?.status).toBe('Unclear');
+    expect(req.items.find((i) => i.key === 'vague:premium')?.status).toBe('Unclear');
+    expect(req.items.find((i) => i.key === 'content_owner')?.status).toBe('Confirmed');
+    expect(req.items.find((i) => i.key === 'deadline_cap')?.status).toBe('Confirmed');
+    expect(req.items.find((i) => i.key === 'deadline_date')?.status).toBe('Unclear');
+    expect(req.cards.done.readiness).toBe('Settled');
+  });
+
+  it('ships 1,000+ curated lexicon phrases covering niche web, e-commerce, auth, logistics, compliance, and vague wording without false positives', () => {
+    const stats = getLexiconStats();
+    expect(stats.totalPhrases).toBeGreaterThanOrEqual(1000);
+
+    const industryBrief = analyzeBriefRequest(
+      [
+        'Need a progressive web app for our D2C brand.',
+        'Support mobile OTP login, 2FA, Shiprocket delivery tracking, GST invoice PDF, BHIM UPI, Razorpay, Google Tag Manager, reCAPTCHA, Shiprocket sync, and WCAG AA accessibility.',
+        'Also add course modules and quiz builder with e-signature, plus eye-catching and future-proof design, rush job.',
+        'In order to launch cleanly, do not push back testing or ship broken links — exclude PayPal.',
+      ].join(' '),
+    );
+
+    expect(industryBrief.items.find((i) => i.key === 'site_webapp')?.status).toBe('Confirmed');
+    expect(industryBrief.items.find((i) => i.key === 'auth')?.status).toBe('Confirmed');
+    expect(industryBrief.items.find((i) => i.key === 'order_tracking')?.status).toBe('Confirmed');
+    expect(industryBrief.items.find((i) => i.key === 'pdf_export')?.status).toBe('Confirmed');
+    expect(industryBrief.items.find((i) => i.key === 'analytics')?.status).toBe('Confirmed');
+    expect(industryBrief.items.find((i) => i.key === 'security_compliance')?.status).toBe('Confirmed');
+    expect(industryBrief.items.find((i) => i.key === 'accessibility_a11y')?.status).toBe('Confirmed');
+    expect(industryBrief.items.find((i) => i.key === 'edtech_lms')?.status).toBe('Confirmed');
+    expect(industryBrief.items.find((i) => i.key === 'digital_signatures')?.status).toBe('Confirmed');
+    expect(industryBrief.items.find((i) => i.key === 'vague:attractive')?.status).toBe('Unclear');
+    expect(industryBrief.items.find((i) => i.key === 'vague:scalable')?.status).toBe('Unclear');
+    expect(industryBrief.items.find((i) => i.key === 'vague:urgent')?.status).toBe('Unclear');
+    expect(industryBrief.items.some((i) => i.key === 'payments' && i.scopeTag === 'Included')).toBe(true);
+    expect(industryBrief.items.some((i) => i.key === 'payments' && i.scopeTag === 'Excluded')).toBe(true);
+
+    // Everyday English words ("in order to", "push back", "share our goals") must not over-trigger features
+    const plainEnglish = analyzeBriefRequest(
+      'Hi! In order to save costs, we will push back launch and share our thoughts tomorrow.',
+    );
+    expect(plainEnglish.items.some((i) => i.cardId === 'features' && i.status === 'Confirmed')).toBe(false);
   });
 });

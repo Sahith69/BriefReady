@@ -133,6 +133,9 @@ export function analyzeBriefRequest(
   );
 
   const candidates: CandidatePoint[] = [];
+  let hasPriorNonExcludedGoal = false;
+  let hasPriorConfirmedWebsite = false;
+
   for (const entry of extractedSegments) {
     const finalClaims = hasConfirmedExplicitDate
       ? extractClaimsFromSegment(entry.seg.text, {
@@ -142,7 +145,34 @@ export function analyzeBriefRequest(
         })
       : entry.claims;
 
+    const hasOtherClaimsInSegment = finalClaims.some((c) => c.cardId !== 'goal');
+    const startsWithAnaphoricSite = /^\s*(?:the|this|our)\s+(?:web\s*site|site)\b/i.test(
+      entry.seg.text,
+    );
+
+    let addedWebsiteInSeg = false;
+    let addedGoalInSeg = false;
+
     for (const claim of finalClaims) {
+      const isIncludedWebsiteFollowup =
+        claim.cardId === 'goal' &&
+        claim.key === 'site_website' &&
+        claim.status === 'Confirmed' &&
+        claim.scopeTag === 'Included' &&
+        (hasPriorConfirmedWebsite ||
+          (hasPriorNonExcludedGoal &&
+            (hasOtherClaimsInSegment || startsWithAnaphoricSite)));
+      if (isIncludedWebsiteFollowup) {
+        continue;
+      }
+
+      if (claim.cardId === 'goal' && claim.scopeTag !== 'Excluded') {
+        addedGoalInSeg = true;
+        if (claim.key === 'site_website' && claim.status === 'Confirmed') {
+          addedWebsiteInSeg = true;
+        }
+      }
+
       candidates.push({
         cardId: claim.cardId,
         text: claim.text,
@@ -155,6 +185,13 @@ export function analyzeBriefRequest(
         segmentRawSpan: entry.rawSegSpan,
         segmentIndex: entry.segIdx,
       });
+    }
+
+    if (addedGoalInSeg) {
+      hasPriorNonExcludedGoal = true;
+    }
+    if (addedWebsiteInSeg) {
+      hasPriorConfirmedWebsite = true;
     }
   }
 
