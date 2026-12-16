@@ -116,6 +116,52 @@ export interface ReplyUpdateOutcome {
   unmatchedSegments: string[];
 }
 
+export type EditLintKind =
+  | 'readds_excluded'
+  | 'drops_constraint'
+  | 'unquoted_scope'
+  | 'adds_vague_wording';
+
+export type EditLintSeverity = 'danger' | 'warning' | 'info';
+
+export interface EditLintWarning {
+  id: string;
+  kind: EditLintKind;
+  severity: EditLintSeverity;
+  title: string;
+  message: string;
+  matchedKey?: string;
+  matchedConcept?: string;
+  clientQuote?: string;
+  sourceMessageLabel?: string;
+}
+
+export interface ReplyLedgerSettledItem {
+  itemId: string;
+  text: string;
+  cardId: CardId;
+  scopeTag?: ScopeTag;
+  quote?: string;
+}
+
+export interface ReplyLedgerConflict {
+  conflictId: string;
+  summary: string;
+  resolvedAction?: 'kept_original' | 'adopted_reply' | 'marked_unclear';
+}
+
+export interface ReplyLedgerEntry {
+  id: string;
+  replyNumber: number;
+  messageId: string;
+  label: string;
+  quoteSnippet: string;
+  ignoredAsVague: boolean;
+  ignoreReason?: string;
+  settledItems: ReplyLedgerSettledItem[];
+  conflictsOpened: ReplyLedgerConflict[];
+}
+
 export interface BriefAnalysis {
   messages: ClientMessage[];
   cards: Record<CardId, ScopeCard>;
@@ -126,4 +172,5 @@ export interface BriefAnalysis {
   conflicts: ScopeConflict[];
   lastReplyOutcome?: ReplyUpdateOutcome;
   dismissedChecklistSourceIds?: string[];
+  replyLedger?: ReplyLedgerEntry[];
 }

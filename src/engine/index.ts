@@ -36,6 +36,12 @@ export {
   VAGUE_LEXICON_SCANNER,
   getLexiconStats,
 } from './lexicon.ts';
+export {
+  SUPPORTED_LINT_CONCEPT_GROUPS,
+  lintChecklistDismissal,
+  lintScopeEdit,
+} from './linter.ts';
+export type { LintEditOptions, SupportedConceptGroup } from './linter.ts';
 export { analyzeBriefRequest } from './parser.ts';
 export type { AnalyzeBriefOptions } from './parser.ts';
 export {
@@ -78,11 +84,17 @@ export type {
   ChecklistItem,
   ClientMessage,
   ClientQuestion,
+  EditLintKind,
+  EditLintSeverity,
+  EditLintWarning,
   PointStatus,
   ProjectMode,
   Provenance,
   QuestionPriority,
   QuoteSpan,
+  ReplyLedgerConflict,
+  ReplyLedgerEntry,
+  ReplyLedgerSettledItem,
   ReplyUpdateOutcome,
   ScopeCard,
   ScopeConflict,

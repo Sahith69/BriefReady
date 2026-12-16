@@ -230,6 +230,22 @@ export function setCardBuilderGuess(
   return recomputeAnalysis({ ...analysis, cards });
 }
 
+function syncLedgerConflictResolution(
+  ledger: BriefAnalysis['replyLedger'],
+  conflictId: string,
+  action: 'kept_original' | 'adopted_reply' | 'marked_unclear',
+): BriefAnalysis['replyLedger'] {
+  if (!ledger || ledger.length === 0) {
+    return ledger;
+  }
+  return ledger.map((entry) => ({
+    ...entry,
+    conflictsOpened: entry.conflictsOpened.map((c) =>
+      c.conflictId === conflictId ? { ...c, resolvedAction: action } : c,
+    ),
+  }));
+}
+
 /**
  * Resolves a contradictory reply conflict explicitly chosen by the user.
  */
@@ -245,6 +261,11 @@ export function resolveScopeConflict(
 
   const conflicts = analysis.conflicts.map((c) =>
     c.id === conflictId ? { ...c, resolvedAction: action } : c,
+  );
+  const replyLedger = syncLedgerConflictResolution(
+    analysis.replyLedger,
+    conflictId,
+    action,
   );
 
   const checklistWithoutEditedOrigin = analysis.checklist.filter(
@@ -265,6 +286,7 @@ export function resolveScopeConflict(
       items,
       checklist: checklistWithoutEditedOrigin,
       conflicts,
+      replyLedger,
     });
   }
 
@@ -296,6 +318,7 @@ export function resolveScopeConflict(
       items,
       checklist: checklistWithoutEditedOrigin,
       conflicts,
+      replyLedger,
     });
   }
 
@@ -372,6 +395,7 @@ export function resolveScopeConflict(
     items,
     checklist: checklistWithoutEditedOrigin,
     conflicts,
+    replyLedger,
   });
 }
 

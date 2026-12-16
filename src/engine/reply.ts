@@ -17,6 +17,7 @@ import type {
   CardId,
   ClientMessage,
   PointStatus,
+  ReplyLedgerEntry,
   ReplyUpdateOutcome,
   ScopeConflict,
   ScopeTag,
@@ -218,19 +219,33 @@ export function applyClientReply(
   const segments = segmentMessage(replyIndex.normalized);
 
   if (isSegmentsVagueOnly(segments)) {
+    const ignoreReason =
+      'Vague acknowledgement ("Sounds good" / "Okay") does not confirm specific open requirements.';
     const outcome: ReplyUpdateOutcome = {
       replyMessage,
       ignoredAsVague: true,
-      ignoreReason:
-        'Vague acknowledgement ("Sounds good" / "Okay") does not confirm specific open requirements.',
+      ignoreReason,
       resolvedItemIds: [],
       addedConflicts: [],
       unmatchedSegments: [],
+    };
+    const quoteSnippet = trimmed.length > 90 ? `${trimmed.slice(0, 87)}...` : trimmed;
+    const ledgerEntry: ReplyLedgerEntry = {
+      id: `ledger-${replyMessage.id}`,
+      replyNumber,
+      messageId: replyMessage.id,
+      label: replyMessage.label,
+      quoteSnippet,
+      ignoredAsVague: true,
+      ignoreReason,
+      settledItems: [],
+      conflictsOpened: [],
     };
     return {
       ...analysis,
       messages: [...analysis.messages, replyMessage],
       lastReplyOutcome: outcome,
+      replyLedger: [...(analysis.replyLedger ?? []), ledgerEntry],
     };
   }
 
@@ -731,6 +746,30 @@ export function applyClientReply(
     unmatchedSegments: unmatchedSegments.map((u) => u.text),
   };
 
+  const quoteSnippet = trimmed.length > 90 ? `${trimmed.slice(0, 87)}...` : trimmed;
+  const ledgerEntry: ReplyLedgerEntry = {
+    id: `ledger-${replyMessage.id}`,
+    replyNumber,
+    messageId: replyMessage.id,
+    label: replyMessage.label,
+    quoteSnippet,
+    ignoredAsVague: false,
+    settledItems: mergedReplyItems
+      .filter((i) => i.status === 'Confirmed')
+      .map((i) => ({
+        itemId: i.id,
+        text: i.text,
+        cardId: i.cardId,
+        scopeTag: i.scopeTag,
+        quote: i.quote,
+      })),
+    conflictsOpened: addedConflicts.map((c) => ({
+      conflictId: c.id,
+      summary: c.summary,
+      resolvedAction: c.resolvedAction,
+    })),
+  };
+
   return recomputeAnalysis({
     ...analysis,
     messages: allMessages,
@@ -739,5 +778,6 @@ export function applyClientReply(
     coverage: updatedCoverage,
     conflicts: [...analysis.conflicts, ...addedConflicts],
     lastReplyOutcome: outcome,
+    replyLedger: [...(analysis.replyLedger ?? []), ledgerEntry],
   });
 }
