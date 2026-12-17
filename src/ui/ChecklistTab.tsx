@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CARD_ORDER,
   CARD_TITLES,
@@ -28,9 +28,11 @@ interface ChecklistTabProps {
 
 function sourceItemIdForChecklistRow(row: ChecklistItem): string | undefined {
   const origin = row.editedFromItemId ?? row.id;
-  return origin.startsWith('chk-') && !origin.startsWith('chk-user-')
-    ? origin.slice(4)
-    : undefined;
+  if (!origin.startsWith('chk-') || origin.startsWith('chk-user-')) {
+    return undefined;
+  }
+  const stripped = origin.slice(4);
+  return stripped.startsWith('tbc-') ? stripped.slice(4) : stripped;
 }
 
 export function ChecklistTab({
@@ -59,41 +61,52 @@ export function ChecklistTab({
   const newTaskInputRef = useRef<HTMLInputElement | null>(null);
   const deliverablesHeadingRef = useRef<HTMLHeadingElement | null>(null);
   const editBtnRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
+  const removeBtnRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
   const restoreEditFocusIdRef = useRef<string | null>(null);
+  const restoreRemoveFocusIdxRef = useRef<number | null>(null);
 
-  const checklistCopy = formatChecklistForCopy(analysis);
-  const completedCount = analysis.checklist.filter((c) => c.checked).length;
+  const checklistCopy = useMemo(() => formatChecklistForCopy(analysis), [analysis]);
+  const completedCount = useMemo(
+    () => analysis.checklist.filter((c) => c.checked).length,
+    [analysis.checklist],
+  );
 
   const editingRow = editingId
     ? analysis.checklist.find((r) => r.id === editingId)
     : undefined;
-  const editWarningKey = editingRow ? `${editingRow.id}:${draftText}` : '';
+  const deferredDraftText = useDeferredValue(draftText);
+  const deferredNewTaskText = useDeferredValue(newTaskText);
+  const editWarningKey = editingRow ? `${editingRow.id}:${deferredDraftText}` : '';
   const liveRowWarnings = useMemo(() => {
-    if (!editingRow || !draftText.trim()) {
+    if (!editingRow || !deferredDraftText.trim()) {
       return [];
     }
-    return lintScopeEdit(draftText, analysis, {
+    return lintScopeEdit(deferredDraftText, analysis, {
       targetCardId: editingRow.cardId,
       editingItemId: sourceItemIdForChecklistRow(editingRow),
       isBuilderGuess: false,
     });
-  }, [analysis, draftText, editingRow]);
+  }, [analysis, deferredDraftText, editingRow]);
 
-  const addWarningKey = `${newTaskCard}:${newTaskText}`;
+  const addWarningKey = `${newTaskCard}:${deferredNewTaskText}`;
   const liveAddWarnings = useMemo(() => {
-    if (!hasInput || !newTaskText.trim()) {
+    if (!hasInput || !deferredNewTaskText.trim()) {
       return [];
     }
-    return lintScopeEdit(newTaskText, analysis, {
+    return lintScopeEdit(deferredNewTaskText, analysis, {
       targetCardId: newTaskCard,
       isBuilderGuess: false,
     });
-  }, [analysis, hasInput, newTaskCard, newTaskText]);
+  }, [analysis, hasInput, newTaskCard, deferredNewTaskText]);
 
   useEffect(() => {
     if (editingId) {
       editInputRef.current?.focus();
-    } else if (restoreEditFocusIdRef.current) {
+    }
+  }, [editingId]);
+
+  useEffect(() => {
+    if (!editingId && restoreEditFocusIdRef.current) {
       const targetId = restoreEditFocusIdRef.current;
       restoreEditFocusIdRef.current = null;
       const direct = editBtnRefs.current.get(targetId);
@@ -108,6 +121,19 @@ export function ChecklistTab({
         } else {
           deliverablesHeadingRef.current?.focus();
         }
+      }
+      return;
+    }
+    if (restoreRemoveFocusIdxRef.current !== null) {
+      const removedIdx = restoreRemoveFocusIdxRef.current;
+      restoreRemoveFocusIdxRef.current = null;
+      const nextRow =
+        analysis.checklist[removedIdx] ??
+        analysis.checklist[removedIdx - 1];
+      if (nextRow) {
+        editBtnRefs.current.get(nextRow.id)?.focus();
+      } else {
+        deliverablesHeadingRef.current?.focus();
       }
     }
   }, [editingId, analysis.checklist]);
@@ -126,13 +152,16 @@ export function ChecklistTab({
   };
 
   const commitEdit = (id: string) => {
-    if (!draftText.trim()) {
+    const trimmed = draftText.trim();
+    if (!trimmed) {
       setEditError('Task description cannot be empty.');
       editInputRef.current?.focus();
       return;
     }
     restoreEditFocusIdRef.current = id;
-    onEditItem(id, draftText);
+    if (trimmed !== editingRow?.text) {
+      onEditItem(id, trimmed);
+    }
     setEditingId(null);
     setEditError(null);
     setKeptEditWarningKey(null);
@@ -147,15 +176,26 @@ export function ChecklistTab({
     setKeptEditWarningKey(null);
   };
 
+  const performRemoveRow = (rowId: string) => {
+    const idx = analysis.checklist.findIndex((item) => item.id === rowId);
+    restoreRemoveFocusIdxRef.current = idx >= 0 ? idx : 0;
+    if (editingId === rowId) {
+      setEditingId(null);
+      setDraftText('');
+      setEditError(null);
+      setKeptEditWarningKey(null);
+    }
+    setPendingDismissId(null);
+    onRemoveItem(rowId);
+  };
+
   const handleRequestRemove = (row: ChecklistItem) => {
     const dismissalWarning = lintChecklistDismissal(row, analysis);
     if (dismissalWarning && pendingDismissId !== row.id) {
       setPendingDismissId(row.id);
       return;
     }
-    setPendingDismissId(null);
-    onRemoveItem(row.id);
-    queueMicrotask(() => deliverablesHeadingRef.current?.focus());
+    performRemoveRow(row.id);
   };
 
   return (
@@ -275,37 +315,46 @@ export function ChecklistTab({
                       <span className="tag-neutral">{CARD_TITLES[row.cardId]}</span>
                       <StatusBadge visual={getChecklistVisual(row)} />
                     </span>
-                    <span className="kn-row-wrap">
-                      <button
-                        ref={(el) => {
-                          if (el) {
-                            editBtnRefs.current.set(row.id, el);
-                          } else {
-                            editBtnRefs.current.delete(row.id);
-                          }
-                        }}
-                        type="button"
-                        className="btn-secondary btn-sm"
-                        aria-label={`Edit: ${row.text}`}
-                        onClick={() => {
-                          setEditingId(row.id);
-                          setDraftText(row.text);
-                          setEditError(null);
-                          setKeptEditWarningKey(null);
-                          setPendingDismissId(null);
-                        }}
-                      >
-                        Edit
-                      </button>
-                      <button
-                        type="button"
-                        className="btn-secondary btn-sm btn-danger-quiet"
-                        aria-label={`Remove: ${row.text}`}
-                        onClick={() => handleRequestRemove(row)}
-                      >
-                        Remove
-                      </button>
-                    </span>
+                    {editingId !== row.id && (
+                      <span className="kn-row-wrap">
+                        <button
+                          ref={(el) => {
+                            if (el) {
+                              editBtnRefs.current.set(row.id, el);
+                            } else {
+                              editBtnRefs.current.delete(row.id);
+                            }
+                          }}
+                          type="button"
+                          className="btn-secondary btn-sm"
+                          aria-label={`Edit: ${row.text}`}
+                          onClick={() => {
+                            setEditingId(row.id);
+                            setDraftText(row.text);
+                            setEditError(null);
+                            setKeptEditWarningKey(null);
+                            setPendingDismissId(null);
+                          }}
+                        >
+                          Edit
+                        </button>
+                        <button
+                          ref={(el) => {
+                            if (el) {
+                              removeBtnRefs.current.set(row.id, el);
+                            } else {
+                              removeBtnRefs.current.delete(row.id);
+                            }
+                          }}
+                          type="button"
+                          className="btn-secondary btn-sm btn-danger-quiet"
+                          aria-label={`Remove: ${row.text}`}
+                          onClick={() => handleRequestRemove(row)}
+                        >
+                          Remove
+                        </button>
+                      </span>
+                    )}
                   </div>
 
                   {dismissalWarning && (
@@ -313,14 +362,11 @@ export function ChecklistTab({
                       warnings={[dismissalWarning]}
                       revertLabel="Keep item"
                       keepAnywayLabel="Remove anyway"
-                      onRevert={() => setPendingDismissId(null)}
-                      onKeepAnyway={() => {
+                      onRevert={() => {
                         setPendingDismissId(null);
-                        onRemoveItem(row.id);
-                        queueMicrotask(() =>
-                          deliverablesHeadingRef.current?.focus(),
-                        );
+                        removeBtnRefs.current.get(row.id)?.focus();
                       }}
+                      onKeepAnyway={() => performRemoveRow(row.id)}
                     />
                   )}
 
@@ -373,7 +419,10 @@ export function ChecklistTab({
                               }
                             : undefined
                         }
-                        onKeepAnyway={() => setKeptEditWarningKey(editWarningKey)}
+                        onKeepAnyway={() => {
+                          setKeptEditWarningKey(editWarningKey);
+                          editInputRef.current?.focus();
+                        }}
                       />
                       <div className="kn-row-wrap">
                         <button
@@ -488,6 +537,7 @@ export function ChecklistTab({
                 onRevert={() => {
                   setNewTaskText('');
                   setKeptAddWarningKey(null);
+                  newTaskInputRef.current?.focus();
                 }}
                 onMoveToBuilderGuess={
                   onMoveToBuilderGuess && newTaskText.trim()
@@ -495,10 +545,14 @@ export function ChecklistTab({
                         onMoveToBuilderGuess(newTaskCard, newTaskText.trim());
                         setNewTaskText('');
                         setKeptAddWarningKey(null);
+                        newTaskInputRef.current?.focus();
                       }
                     : undefined
                 }
-                onKeepAnyway={() => setKeptAddWarningKey(addWarningKey)}
+                onKeepAnyway={() => {
+                  setKeptAddWarningKey(addWarningKey);
+                  newTaskInputRef.current?.focus();
+                }}
               />
             </div>
             <div style={{ display: 'flex', justifyContent: 'flex-end' }}>

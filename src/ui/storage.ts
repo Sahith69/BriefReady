@@ -53,6 +53,8 @@ function isValidQuoteSpan(span: unknown): boolean {
   return (
     typeof span.start === 'number' &&
     typeof span.end === 'number' &&
+    Number.isSafeInteger(span.start) &&
+    Number.isSafeInteger(span.end) &&
     span.start >= 0 &&
     span.end >= span.start &&
     typeof span.sourceMessageId === 'string'
@@ -98,6 +100,9 @@ function isValidBriefItem(item: unknown): boolean {
   ) {
     return false;
   }
+  if (item.provenance === 'builder' && (item.quote !== undefined || item.span !== undefined)) {
+    return false;
+  }
   return true;
 }
 
@@ -124,7 +129,7 @@ function isValidCard(card: unknown, expectedId: CardId): boolean {
     Array.isArray(card.blockerReasons) &&
     card.blockerReasons.every((r) => typeof r === 'string') &&
     Array.isArray(card.items) &&
-    card.items.every(isValidBriefItem) &&
+    card.items.every((item) => isValidBriefItem(item) && (item as { cardId: string }).cardId === expectedId) &&
     (card.builderGuess === undefined || typeof card.builderGuess === 'string')
   );
 }
@@ -138,6 +143,10 @@ function isValidCoverage(seg: unknown): boolean {
     typeof seg.text === 'string' &&
     typeof seg.start === 'number' &&
     typeof seg.end === 'number' &&
+    Number.isSafeInteger(seg.start) &&
+    Number.isSafeInteger(seg.end) &&
+    seg.start >= 0 &&
+    seg.end >= seg.start &&
     typeof seg.isBullet === 'boolean' &&
     typeof seg.status === 'string' &&
     VALID_SENTENCE_STATUS.has(seg.status as SentenceStatus) &&
@@ -200,6 +209,8 @@ function isValidConflict(conflict: unknown): boolean {
     typeof conflict.originalMessageId === 'string' &&
     typeof conflict.replyQuote === 'string' &&
     typeof conflict.replyMessageId === 'string' &&
+    (conflict.originalItemSnapshot === undefined ||
+      isValidBriefItem(conflict.originalItemSnapshot)) &&
     (conflict.resolvedAction === undefined ||
       conflict.resolvedAction === 'kept_original' ||
       conflict.resolvedAction === 'adopted_reply' ||
@@ -214,6 +225,8 @@ function isValidReplyLedgerEntry(entry: unknown): boolean {
   if (
     typeof entry.id !== 'string' ||
     typeof entry.replyNumber !== 'number' ||
+    !Number.isSafeInteger(entry.replyNumber) ||
+    entry.replyNumber < 1 ||
     typeof entry.messageId !== 'string' ||
     typeof entry.label !== 'string' ||
     typeof entry.quoteSnippet !== 'string' ||
@@ -255,6 +268,7 @@ function isValidAnalysis(value: unknown): value is BriefAnalysis {
     !Array.isArray(value.messages) ||
     value.messages.length === 0 ||
     !value.messages.every(isValidMessage) ||
+    (value.messages[0] as { id: string }).id !== 'original' ||
     !Array.isArray(value.items) ||
     !value.items.every(isValidBriefItem) ||
     !Array.isArray(value.coverage) ||
@@ -318,13 +332,24 @@ function safeJsonParse(raw: string): unknown {
   );
 }
 
+function getBrowserStorage(): Storage | undefined {
+  if (typeof window === 'undefined') {
+    return undefined;
+  }
+  try {
+    return window.localStorage;
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * Loads the persisted browser-local workspace draft after strict plain-object
  * and enum validation, self-healing corrupted entries cleanly.
  */
 export function loadSavedWorkspace(
   storage: (Pick<Storage, 'getItem'> & Partial<Pick<Storage, 'removeItem'>>) | undefined =
-    typeof window !== 'undefined' ? window.localStorage : undefined,
+    getBrowserStorage(),
 ): SavedWorkspace | null {
   if (!storage) {
     return null;
@@ -338,7 +363,8 @@ export function loadSavedWorkspace(
     if (
       !isPlainRecord(parsed) ||
       typeof parsed.rawText !== 'string' ||
-      !isValidAnalysis(parsed.analysis)
+      !isValidAnalysis(parsed.analysis) ||
+      parsed.rawText !== parsed.analysis.messages[0]?.text
     ) {
       storage.removeItem?.(STORAGE_KEY);
       return null;
@@ -359,22 +385,25 @@ export function loadSavedWorkspace(
 
 export function saveWorkspace(
   state: SavedWorkspace,
-  storage: Pick<Storage, 'setItem'> | undefined =
-    typeof window !== 'undefined' ? window.localStorage : undefined,
-): void {
+  storage: Pick<Storage, 'setItem'> | undefined = getBrowserStorage(),
+): boolean {
   if (!storage) {
-    return;
+    return false;
   }
   try {
-    storage.setItem(STORAGE_KEY, JSON.stringify(state));
+    const serialized = JSON.stringify(state);
+    if (serialized.length > MAX_STORAGE_BYTES) {
+      return false;
+    }
+    storage.setItem(STORAGE_KEY, serialized);
+    return true;
   } catch {
-    // Ignore storage quota or private browsing write errors gracefully.
+    return false;
   }
 }
 
 export function clearSavedWorkspace(
-  storage: Pick<Storage, 'removeItem'> | undefined =
-    typeof window !== 'undefined' ? window.localStorage : undefined,
+  storage: Pick<Storage, 'removeItem'> | undefined = getBrowserStorage(),
 ): void {
   if (!storage) {
     return;
@@ -400,6 +429,8 @@ function isPureInitialDraft(analysis: BriefAnalysis): boolean {
   return (
     analysis.messages.length === 1 &&
     analysis.conflicts.length === 0 &&
+    !analysis.replyLedger?.length &&
+    !analysis.dismissedChecklistSourceIds?.length &&
     !analysis.items.some(
       (i) =>
         i.provenance === 'builder' ||

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import {
   CARD_TITLES,
   DEFAULT_QUESTION_EXPORT_LIMIT,
@@ -36,15 +36,35 @@ export function RepliesTab({
   const [copyFormat, setCopyFormat] = useState<'email' | 'whatsapp'>('email');
   const replyInputRef = useRef<HTMLTextAreaElement | null>(null);
 
-  const openItems = analysis.items.filter((i) => i.status !== 'Confirmed');
-  const effectiveTargetItemId = openItems.some((i) => i.id === targetItemId)
+  const targetableItems = useMemo(() => {
+    const open = analysis.items.filter((i) => i.status !== 'Confirmed');
+    if (
+      targetItemId &&
+      !open.some((i) => i.id === targetItemId) &&
+      analysis.items.some((i) => i.id === targetItemId)
+    ) {
+      const selected = analysis.items.find((i) => i.id === targetItemId);
+      if (selected) {
+        return [...open, selected];
+      }
+    }
+    return open;
+  }, [analysis.items, targetItemId]);
+  const effectiveTargetItemId = targetableItems.some((i) => i.id === targetItemId)
     ? targetItemId
     : '';
-  const topQuestionsCopy = formatQuestionsForCopy(analysis, { format: copyFormat });
-  const allQuestionsCopy = formatQuestionsForCopy(analysis, {
-    limit: null,
-    format: copyFormat,
-  });
+  const topQuestionsCopy = useMemo(
+    () => formatQuestionsForCopy(analysis, { format: copyFormat }),
+    [analysis, copyFormat],
+  );
+  const allQuestionsCopy = useMemo(
+    () =>
+      formatQuestionsForCopy(analysis, {
+        limit: null,
+        format: copyFormat,
+      }),
+    [analysis, copyFormat],
+  );
   const hasMoreThanDefaultLimit =
     hasInput && analysis.questions.length > DEFAULT_QUESTION_EXPORT_LIMIT;
   const visibleQuestions =
@@ -74,6 +94,7 @@ export function RepliesTab({
     onApplyReply(replyText, effectiveTargetItemId || undefined);
     setReplyText('');
     setTargetItemId('');
+    replyInputRef.current?.focus();
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -193,6 +214,7 @@ export function RepliesTab({
                           type="button"
                           className="tag-neutral tag-neutral-btn"
                           title="Target this question in Client Reply"
+                          aria-label={`Target question in Client Reply: ${q.prompt}`}
                           onClick={() => focusReplyForItem(q.relatedItemId)}
                         >
                           Reply
@@ -250,7 +272,9 @@ export function RepliesTab({
         <form className="linear-card kn-card-pad kn-stack-sm" onSubmit={handleSubmit}>
           <div className="kn-row-between">
             <h2 className="kn-eyebrow">Client Reply</h2>
-            <span className="kn-caption">Ctrl/Cmd+Enter to apply</span>
+            <span id="kn-reply-shortcut-hint" className="kn-caption">
+              Ctrl/Cmd+Enter to apply
+            </span>
           </div>
 
           <div>
@@ -266,11 +290,16 @@ export function RepliesTab({
             >
               <option value="">Auto-match across open items</option>
               {hasInput &&
-                openItems.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    [{CARD_TITLES[item.cardId]}] {item.text}
-                  </option>
-                ))}
+                targetableItems.map((item) => {
+                  const rawLabel = `[${CARD_TITLES[item.cardId]}] ${item.text}`;
+                  const label =
+                    rawLabel.length > 84 ? `${rawLabel.slice(0, 81)}...` : rawLabel;
+                  return (
+                    <option key={item.id} value={item.id} title={rawLabel}>
+                      {label}
+                    </option>
+                  );
+                })}
             </select>
           </div>
 
@@ -283,6 +312,8 @@ export function RepliesTab({
               id="kn-reply-input"
               className="kn-textarea"
               style={{ minHeight: '130px' }}
+              maxLength={100_000}
+              aria-describedby="kn-reply-shortcut-hint"
               value={replyText}
               disabled={!hasInput}
               onChange={(e) => setReplyText(e.target.value)}
@@ -361,7 +392,9 @@ export function RepliesTab({
           {analysis.conflicts.map((conflict) => (
             <div key={conflict.id} className="kn-well">
               <div className="kn-row-between">
-                <strong style={{ fontSize: '0.88rem', color: '#ffffff' }}>{conflict.summary}</strong>
+                <h3 style={{ fontSize: '0.88rem', color: '#ffffff', margin: 0 }}>
+                  {conflict.summary}
+                </h3>
                 {conflict.resolvedAction && (
                   <span className="badge-pill badge-pill-verified">
                     Resolved: {conflict.resolvedAction.replace('_', ' ')}
@@ -388,7 +421,11 @@ export function RepliesTab({
                 </div>
               </div>
 
-              <div className="kn-row-wrap">
+              <div
+                className="kn-row-wrap"
+                role="group"
+                aria-label={`Resolve conflict: ${conflict.summary}`}
+              >
                 <button
                   type="button"
                   className="btn-secondary btn-sm"

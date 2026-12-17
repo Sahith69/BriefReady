@@ -95,7 +95,7 @@ export function ReplyLedgerPanel({ hasInput, analysis }: ReplyLedgerPanelProps) 
       </div>
 
       {!hasInput || entries.length === 0 ? (
-        <div className="kn-well" role="status">
+        <div className="kn-well">
           <p className="kn-muted">
             No replies applied yet. Apply Reply #1 above to log what each reply settles, skips as vague, or puts in conflict.
           </p>
@@ -106,12 +106,12 @@ export function ReplyLedgerPanel({ hasInput, analysis }: ReplyLedgerPanelProps) 
             <div key={entry.id} className="kn-well kn-ledger-entry">
               <div className="kn-row-between">
                 <span className="kn-row-wrap">
-                  <strong style={{ fontSize: '0.88rem', color: '#ffffff' }}>
+                  <h3 style={{ fontSize: '0.88rem', color: '#ffffff', margin: 0 }}>
                     {entry.label}
-                  </strong>
+                  </h3>
                   {renderLedgerStatusBadge(entry)}
                 </span>
-                <span className="kn-caption font-mono">Reply #{entry.replyNumber}</span>
+                <span className="kn-caption font-mono">Turn #{entry.replyNumber}</span>
               </div>
 
               <div className="kn-quote-cite">&quot;{entry.quoteSnippet}&quot;</div>

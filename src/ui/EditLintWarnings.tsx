@@ -30,7 +30,7 @@ export function EditLintWarnings({
   }
 
   return (
-    <div className="kn-lint-panel" role="status" aria-live="polite">
+    <div className="kn-lint-panel" role="region" aria-label="Scope edit warnings">
       {warnings.map((warning) => {
         const isDanger = warning.severity === 'danger';
         return (

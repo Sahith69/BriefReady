@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CARD_ORDER,
   SUPPORTED_LINT_CONCEPT_GROUPS,
@@ -82,28 +82,33 @@ export function BriefCardsTab({
   const editInputRef = useRef<HTMLInputElement | null>(null);
   const editBtnRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
   const cardHeadRefs = useRef<Map<CardId, HTMLButtonElement>>(new Map());
+  const guessInputRefs = useRef<Map<CardId, HTMLInputElement>>(new Map());
   const restoreFocusIdRef = useRef<string | null>(null);
   const restoreFocusCardRef = useRef<CardId | null>(null);
 
-  const briefText = formatBriefForCopy(analysis);
-  const nextActionHints = getCardNextActionHints(analysis.items);
+  const briefText = useMemo(() => formatBriefForCopy(analysis), [analysis]);
+  const nextActionHints = useMemo(
+    () => getCardNextActionHints(analysis.items),
+    [analysis.items],
+  );
   const allExpanded = CARD_ORDER.every((id) => Boolean(expandedCards[id]));
 
+  const deferredEditingText = useDeferredValue(editing?.text ?? '');
   const editingLintKey = editing
-    ? `${editing.itemId}:${editing.text}:${editing.status}:${editing.scopeTag}`
+    ? `${editing.itemId}:${deferredEditingText}:${editing.status}:${editing.scopeTag}`
     : '';
   const liveEditWarnings = useMemo(() => {
-    if (!editing || !editing.text.trim()) {
+    if (!editing || !deferredEditingText.trim()) {
       return [];
     }
-    return lintScopeEdit(editing.text, analysis, {
+    return lintScopeEdit(deferredEditingText, analysis, {
       editingItemId: editing.itemId,
       targetCardId: editing.cardId,
       targetStatus: editing.status,
       targetScopeTag: editing.status === 'Confirmed' ? editing.scopeTag : undefined,
       isBuilderGuess: false,
     });
-  }, [analysis, editing]);
+  }, [analysis, editing, deferredEditingText]);
 
   const toggleAllCards = () => {
     const nextState = !allExpanded;
@@ -383,8 +388,9 @@ export function BriefCardsTab({
                         )}
                         {card.blockerReasons.length > 0 && (
                           <span className="br-blocker-row">
-                            {card.blockerReasons.map((reason) => (
+                            {card.blockerReasons.map((reason, idx) => (
                               <span key={reason} className="br-blocker-chip">
+                                {idx > 0 && <span className="sr-only">, </span>}
                                 {reason}
                               </span>
                             ))}
@@ -487,7 +493,10 @@ export function BriefCardsTab({
                                     dismissed={keptEditWarningKey === editingLintKey}
                                     onRevert={cancelEdit}
                                     onMoveToBuilderGuess={moveEditingToBuilderGuess}
-                                    onKeepAnyway={() => setKeptEditWarningKey(editingLintKey)}
+                                    onKeepAnyway={() => {
+                                      setKeptEditWarningKey(editingLintKey);
+                                      editInputRef.current?.focus();
+                                    }}
                                   />
                                   <div className="kn-row-wrap" style={{ alignItems: 'flex-end' }}>
                                     <div>
@@ -497,7 +506,7 @@ export function BriefCardsTab({
                                       <select
                                         id={`edit-status-${item.id}`}
                                         className="kn-select"
-                                        style={{ width: 'auto' }}
+                                        style={{ maxWidth: '100%' }}
                                         value={editing.status}
                                         onChange={(e) =>
                                           setEditing({
@@ -520,7 +529,7 @@ export function BriefCardsTab({
                                         <select
                                           id={`edit-scope-${item.id}`}
                                           className="kn-select"
-                                          style={{ width: 'auto' }}
+                                          style={{ maxWidth: '100%' }}
                                           value={editing.scopeTag}
                                           onChange={(e) =>
                                             setEditing({
@@ -562,6 +571,13 @@ export function BriefCardsTab({
                             Builder guess, not confirmed (kept separate from client quotes · adds a confirmation question)
                           </label>
                           <input
+                            ref={(el) => {
+                              if (el) {
+                                guessInputRefs.current.set(cardId, el);
+                              } else {
+                                guessInputRefs.current.delete(cardId);
+                              }
+                            }}
                             id={`guess-${cardId}`}
                             type="text"
                             className="kn-input"
@@ -580,13 +596,22 @@ export function BriefCardsTab({
                             }
                             dismissed={keptGuessWarnings[cardId] === (card.builderGuess ?? '')}
                             revertLabel="Clear guess"
-                            onRevert={() => onSetBuilderGuess(cardId, '')}
-                            onKeepAnyway={() =>
+                            onRevert={() => {
+                              onSetBuilderGuess(cardId, '');
+                              setKeptGuessWarnings((prev) => {
+                                const next = { ...prev };
+                                delete next[cardId];
+                                return next;
+                              });
+                              guessInputRefs.current.get(cardId)?.focus();
+                            }}
+                            onKeepAnyway={() => {
                               setKeptGuessWarnings((prev) => ({
                                 ...prev,
                                 [cardId]: card.builderGuess ?? '',
-                              }))
-                            }
+                              }));
+                              guessInputRefs.current.get(cardId)?.focus();
+                            }}
                           />
                         </div>
                       </div>

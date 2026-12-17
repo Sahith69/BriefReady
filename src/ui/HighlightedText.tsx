@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import type { BriefItem } from '../engine/index.ts';
 import { buildHighlightSlices } from './highlight.ts';
 import type { HighlightSlice } from './types.ts';
@@ -16,6 +17,11 @@ interface HighlightedTextProps {
 }
 
 export function HighlightedText({ text, items, messageId }: HighlightedTextProps) {
+  const slices = useMemo(
+    () => (text.trim() ? buildHighlightSlices(text, items, messageId) : []),
+    [text, items, messageId],
+  );
+
   if (!text.trim()) {
     return (
       <p className="kn-caption">
@@ -23,8 +29,6 @@ export function HighlightedText({ text, items, messageId }: HighlightedTextProps
       </p>
     );
   }
-
-  const slices = buildHighlightSlices(text, items, messageId);
 
   return (
     <div className="kn-source-box" role="group" aria-label="Verbatim quote highlights">
@@ -37,7 +41,10 @@ export function HighlightedText({ text, items, messageId }: HighlightedTextProps
             className={`kn-mark kn-mark--${slice.variant}`}
             title={slice.label}
           >
-            <span className="sr-only">{VARIANT_SR_LABEL[slice.variant]} </span>
+            <span className="sr-only">
+              {VARIANT_SR_LABEL[slice.variant]}
+              {slice.label ? ` ${slice.label}: ` : ' '}
+            </span>
             {slice.text}
           </mark>
         ),

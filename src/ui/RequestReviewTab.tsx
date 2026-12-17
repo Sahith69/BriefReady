@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { BriefAnalysis } from '../engine/index.ts';
 import { HighlightedText } from './HighlightedText.tsx';
 import { StatusBadge } from './StatusBadge.tsx';
@@ -58,8 +58,11 @@ export function RequestReviewTab({
     filter: ReviewFilter;
     page: number;
   }>({ origText: '', filter: 'all', page: 1 });
+  const pendingPageFocusRef = useRef<'prev' | 'next' | 'heading' | null>(null);
   const reviewHeadingRef = useRef<HTMLHeadingElement | null>(null);
   const requestInputRef = useRef<HTMLTextAreaElement | null>(null);
+  const prevPageBtnRef = useRef<HTMLButtonElement | null>(null);
+  const nextPageBtnRef = useRef<HTMLButtonElement | null>(null);
 
   const currentOrigText = analysis.messages[0]?.text ?? '';
   const effectiveHighlightId =
@@ -71,39 +74,56 @@ export function RequestReviewTab({
     analysis.messages.find((m) => m.id === effectiveHighlightId) ??
     analysis.messages[0];
   const activeHighlightText = activeMessage?.text ?? rawText;
+  const activeHighlightLines = useMemo(
+    () => activeHighlightText.split('\n').length,
+    [activeHighlightText],
+  );
   const isLongHighlightText =
     activeHighlightText.length > LONG_HIGHLIGHTS_CHAR_LIMIT ||
-    activeHighlightText.split('\n').length > LONG_HIGHLIGHTS_LINE_LIMIT;
+    activeHighlightLines > LONG_HIGHLIGHTS_LINE_LIMIT;
   const highlightsExpanded =
     highlightsToggle && highlightsToggle.sourceText === activeHighlightText
       ? highlightsToggle.expanded
       : !isLongHighlightText;
 
   const activeHighlightId = activeMessage?.id ?? 'original';
-  const activeSpanCount = analysis.items.filter(
-    (item) =>
-      item.sourceMessageId === activeHighlightId &&
-      (Boolean(item.span) || Boolean(item.ambiguousMatches?.length)),
-  ).length;
+  const activeSpanCount = useMemo(
+    () =>
+      analysis.items.filter(
+        (item) =>
+          item.sourceMessageId === activeHighlightId &&
+          (Boolean(item.span) || Boolean(item.ambiguousMatches?.length)),
+      ).length,
+    [analysis.items, activeHighlightId],
+  );
 
-  const reviewFilter: ReviewFilter =
+  const requestedFilter: ReviewFilter =
     reviewState.origText === currentOrigText ? reviewState.filter : 'all';
-  const filterOptions: Array<{ id: ReviewFilter; label: string; count: number }> = (
-    [
-      { id: 'all', label: 'All' },
-      { id: 'confirmed', label: 'Confirmed' },
-      { id: 'unclear', label: 'Unclear' },
-      { id: 'excluded', label: 'Excluded' },
-      { id: 'review', label: 'Review' },
-    ] as const
-  )
-    .map((opt) => ({
-      ...opt,
-      count: analysis.coverage.filter((seg) => matchesReviewFilter(seg.status, opt.id)).length,
-    }))
-    .filter((opt) => opt.id === 'all' || opt.count > 0);
-  const filteredCoverage = analysis.coverage.filter((seg) =>
-    matchesReviewFilter(seg.status, reviewFilter),
+  const filterOptions: Array<{ id: ReviewFilter; label: string; count: number }> = useMemo(
+    () =>
+      (
+        [
+          { id: 'all', label: 'All' },
+          { id: 'confirmed', label: 'Confirmed' },
+          { id: 'unclear', label: 'Unclear' },
+          { id: 'excluded', label: 'Excluded' },
+          { id: 'review', label: 'Review' },
+        ] as const
+      )
+        .map((opt) => ({
+          ...opt,
+          count: analysis.coverage.filter((seg) => matchesReviewFilter(seg.status, opt.id))
+            .length,
+        }))
+        .filter((opt) => opt.id === 'all' || opt.count > 0),
+    [analysis.coverage],
+  );
+  const reviewFilter: ReviewFilter = filterOptions.some((o) => o.id === requestedFilter)
+    ? requestedFilter
+    : 'all';
+  const filteredCoverage = useMemo(
+    () => analysis.coverage.filter((seg) => matchesReviewFilter(seg.status, reviewFilter)),
+    [analysis.coverage, reviewFilter],
   );
   const totalPages = Math.max(
     1,
@@ -113,10 +133,33 @@ export function RequestReviewTab({
     reviewState.origText === currentOrigText ? reviewState.page : 1;
   const currentPage = Math.min(Math.max(1, rawPage), totalPages);
   const pageStart = (currentPage - 1) * COVERAGE_PAGE_SIZE;
-  const pagedCoverage = filteredCoverage.slice(
-    pageStart,
-    pageStart + COVERAGE_PAGE_SIZE,
+  const pagedCoverage = useMemo(
+    () => filteredCoverage.slice(pageStart, pageStart + COVERAGE_PAGE_SIZE),
+    [filteredCoverage, pageStart],
   );
+
+  useEffect(() => {
+    const focusTarget = pendingPageFocusRef.current;
+    if (!focusTarget) {
+      return;
+    }
+    pendingPageFocusRef.current = null;
+    if (focusTarget === 'prev') {
+      if (currentPage <= 1) {
+        nextPageBtnRef.current?.focus();
+      } else {
+        prevPageBtnRef.current?.focus();
+      }
+    } else if (focusTarget === 'next') {
+      if (currentPage >= totalPages) {
+        prevPageBtnRef.current?.focus();
+      } else {
+        nextPageBtnRef.current?.focus();
+      }
+    } else {
+      reviewHeadingRef.current?.focus();
+    }
+  }, [currentPage, totalPages, filteredCoverage.length]);
 
   const ambiguousItems = analysis.items.filter(
     (item) => (item.ambiguousMatches?.length ?? 0) > 1,
@@ -137,6 +180,8 @@ export function RequestReviewTab({
                 onClick={() => {
                   onChangeRawText('');
                   setHighlightState({ messageId: 'original', origText: '' });
+                  setHighlightsToggle(null);
+                  setReviewState({ origText: '', filter: 'all', page: 1 });
                   requestInputRef.current?.focus();
                 }}
                 disabled={!rawText}
@@ -149,6 +194,7 @@ export function RequestReviewTab({
               ref={requestInputRef}
               id="br-request-input"
               className="kn-textarea kn-request-textarea"
+              maxLength={100_000}
               value={rawText}
               onChange={(e) => onChangeRawText(e.target.value)}
               placeholder="Paste a client project request, email, or chat message here..."
@@ -196,7 +242,9 @@ export function RequestReviewTab({
                             className="btn-secondary btn-sm"
                             onClick={() => {
                               onPickAmbiguousMatch(item.id, idx);
-                              queueMicrotask(() => reviewHeadingRef.current?.focus());
+                              if (ambiguousItems.length <= 1) {
+                                pendingPageFocusRef.current = 'heading';
+                              }
                             }}
                           >
                             #{idx + 1}: "{snippet}"
@@ -222,6 +270,7 @@ export function RequestReviewTab({
                     type="button"
                     className="btn-secondary btn-sm"
                     aria-expanded={highlightsExpanded}
+                    aria-controls="kn-quote-highlights-body"
                     onClick={() =>
                       setHighlightsToggle({
                         sourceText: activeHighlightText,
@@ -235,7 +284,7 @@ export function RequestReviewTab({
               </span>
             </div>
 
-            {analysis.messages.length > 1 && highlightsExpanded && (
+            {analysis.messages.length > 1 && (
               <div className="kn-seg-bar" role="group" aria-label="Message highlight source">
                 {analysis.messages.map((msg) => {
                   const isActive = activeMessage?.id === msg.id;
@@ -259,22 +308,24 @@ export function RequestReviewTab({
               </div>
             )}
 
-            {highlightsExpanded ? (
-              <HighlightedText
-                text={activeHighlightText}
-                items={analysis.items}
-                messageId={activeHighlightId}
-              />
-            ) : (
-              <div className="kn-well">
-                <p className="kn-muted">
-                  Collapsed for long brief ({activeSpanCount} highlighted{' '}
-                  {activeSpanCount === 1 ? 'quote' : 'quotes'} across{' '}
-                  {activeHighlightText.split('\n').length} lines) — click{' '}
-                  <strong>Expand</strong> to inspect full highlighted text.
-                </p>
-              </div>
-            )}
+            <div id="kn-quote-highlights-body">
+              {highlightsExpanded ? (
+                <HighlightedText
+                  text={activeHighlightText}
+                  items={analysis.items}
+                  messageId={activeHighlightId}
+                />
+              ) : (
+                <div className="kn-well">
+                  <p className="kn-muted">
+                    Collapsed for long brief ({activeSpanCount} highlighted{' '}
+                    {activeSpanCount === 1 ? 'quote' : 'quotes'} across{' '}
+                    {activeHighlightLines} lines) — click{' '}
+                    <strong>Expand</strong> to inspect full highlighted text.
+                  </p>
+                </div>
+              )}
+            </div>
           </div>
 
           <div className="linear-card kn-card-pad kn-stack-sm">
@@ -355,30 +406,34 @@ export function RequestReviewTab({
                     </span>
                     <span className="kn-row-wrap">
                       <button
+                        ref={prevPageBtnRef}
                         type="button"
                         className="btn-secondary btn-sm"
                         disabled={currentPage <= 1}
-                        onClick={() =>
+                        onClick={() => {
                           setReviewState({
                             origText: currentOrigText,
                             filter: reviewFilter,
                             page: currentPage - 1,
-                          })
-                        }
+                          });
+                          pendingPageFocusRef.current = 'prev';
+                        }}
                       >
                         Prev
                       </button>
                       <button
+                        ref={nextPageBtnRef}
                         type="button"
                         className="btn-secondary btn-sm"
                         disabled={currentPage >= totalPages}
-                        onClick={() =>
+                        onClick={() => {
                           setReviewState({
                             origText: currentOrigText,
                             filter: reviewFilter,
                             page: currentPage + 1,
-                          })
-                        }
+                          });
+                          pendingPageFocusRef.current = 'next';
+                        }}
                       >
                         Next
                       </button>

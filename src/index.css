@@ -65,9 +65,13 @@
   padding: 0;
 }
 
+html {
+  scrollbar-gutter: stable;
+}
+
 html,
 body {
-  max-width: 100vw;
+  overflow-x: clip;
   min-height: 100svh;
   background-color: var(--bg-shell);
   color: var(--text);

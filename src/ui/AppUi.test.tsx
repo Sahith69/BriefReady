@@ -194,7 +194,7 @@ describe('BriefReady production UI rendering, persistence, and XSS safety', () =
     expect(html).toContain('<h1');
     expect(html).toContain('Skip to main content');
     expect(html).toContain('tabindex="-1"');
-    expect(html).toContain('aria-current="page"');
+    expect(html).toContain('aria-selected="true"');
 
     const sample = 'Launch by June 10 with modern site.';
     const analysis = analyzeBriefRequest(sample);
@@ -511,5 +511,89 @@ describe('BriefReady production UI rendering, persistence, and XSS safety', () =
     corrupt.analysis.replyLedger = [{ id: 123 }];
     store.setItem('briefready.workspace.v1', JSON.stringify(corrupt));
     expect(loadSavedWorkspace(store)).toBeNull();
+  });
+
+  it('rejects corrupted conflict snapshots, negative coverage spans, and oversized storage gracefully', () => {
+    const store = createMemoryStorage();
+    const base = analyzeBriefRequest(
+      "Bakery website with online ordering. Live no later than 15 Jan 2027.",
+    );
+    const r1 = applyClientReply(base, 'Launch on 20 Jan 2027.');
+    saveWorkspace({ rawText: base.messages[0].text, analysis: r1 }, store);
+
+    const badSnap = JSON.parse(store.getItem('briefready.workspace.v1')!);
+    badSnap.analysis.conflicts[0].originalItemSnapshot = {
+      id: 'x',
+      cardId: 'deadline',
+      text: 't',
+      status: 'Unclear',
+      provenance: 'client',
+      sourceMessageId: 'original',
+      ambiguousMatches: 'not-an-array',
+    };
+    store.setItem('briefready.workspace.v1', JSON.stringify(badSnap));
+    expect(loadSavedWorkspace(store)).toBeNull();
+
+    saveWorkspace({ rawText: base.messages[0].text, analysis: base }, store);
+    const badCov = JSON.parse(store.getItem('briefready.workspace.v1')!);
+    badCov.analysis.coverage[0].start = -5;
+    store.setItem('briefready.workspace.v1', JSON.stringify(badCov));
+    expect(loadSavedWorkspace(store)).toBeNull();
+
+    // saveWorkspace returns false when storage throws QuotaExceededError
+    const throwingStore = {
+      getItem: () => {
+        throw new Error('SecurityError');
+      },
+      setItem: () => {
+        throw new Error('QuotaExceededError');
+      },
+      removeItem: () => {
+        throw new Error('SecurityError');
+      },
+    };
+    expect(saveWorkspace({ rawText: base.messages[0].text, analysis: base }, throwingStore)).toBe(false);
+    expect(loadSavedWorkspace(throwingStore)).toBeNull();
+  });
+
+  it('keeps Reply #1 highlight switcher accessible even when a long initial brief auto-collapses', () => {
+    const longText = Array.from({ length: 10 }, (_, idx) =>
+      `Requirement line ${idx + 1} with appointment booking and contact details.`,
+    ).join('\n');
+    const base = analyzeBriefRequest(longText);
+    const replied = applyClientReply(base, '4 pages, launch May 20, 2027.');
+    const html = renderToStaticMarkup(
+      <RequestReviewTab
+        rawText={longText}
+        hasInput
+        analysis={replied}
+        onChangeRawText={() => {}}
+        onPickAmbiguousMatch={() => {}}
+        onSwitchTab={() => {}}
+      />,
+    );
+    expect(html).toContain('Collapsed for long brief');
+    expect(html).toContain('Message highlight source');
+    expect(html).toContain('Reply #1');
+  });
+
+  it('renders accessible tablist/tabpanel roles and distinct Reply button labels', () => {
+    const html = renderToStaticMarkup(<AppShell />);
+    expect(html).toContain('role="tablist"');
+    expect(html).toContain('role="tab"');
+    expect(html).toContain('role="tabpanel"');
+
+    const analysis = analyzeBriefRequest('Build a website.');
+    const repliesHtml = renderToStaticMarkup(
+      <RepliesTab
+        hasInput
+        analysis={analysis}
+        onApplyReply={() => {}}
+        onResolveConflict={() => {}}
+        onCopyText={() => {}}
+        onSwitchTab={() => {}}
+      />,
+    );
+    expect(repliesHtml).toContain('aria-label="Target question in Client Reply:');
   });
 });

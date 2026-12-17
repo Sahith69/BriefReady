@@ -40,7 +40,7 @@ export async function copyPlainText(text: string): Promise<boolean> {
     copied = false;
   } finally {
     document.body.removeChild(textarea);
-    previouslyFocused?.focus();
+    previouslyFocused?.focus({ preventScroll: true });
   }
   return copied;
 }
@@ -74,6 +74,6 @@ export function downloadTextFile(filename: string, content: string): void {
     }
     setTimeout(() => {
       URL.revokeObjectURL(url);
-    }, 1000);
+    }, 60_000);
   }
 }

@@ -66,23 +66,37 @@ export function AppShell() {
     text: string;
     sticky: boolean;
   } | null>(null);
-  const [liveAnnouncement, setLiveAnnouncement] = useState('');
+  const [liveAnnouncement, setLiveAnnouncement] = useState<{
+    id: number;
+    text: string;
+  }>({ id: 0, text: '' });
+  const [toastHovered, setToastHovered] = useState(false);
   const [infoModal, setInfoModal] = useState<'privacy' | 'how' | null>(null);
 
   const mainRef = useRef<HTMLElement | null>(null);
+  const railTabRefs = useRef<Map<KnockTabId, HTMLButtonElement>>(new Map());
+  const mobileTabRefs = useRef<Map<KnockTabId, HTMLButtonElement>>(new Map());
   const howBtnRef = useRef<HTMLButtonElement | null>(null);
   const privacyBtnRef = useRef<HTMLButtonElement | null>(null);
   const modalRef = useRef<HTMLDivElement | null>(null);
   const modalCloseBtnRef = useRef<HTMLButtonElement | null>(null);
   const lastModalKindRef = useRef<'privacy' | 'how' | null>(null);
   const toastIdRef = useRef(0);
+  const announcementIdRef = useRef(0);
+  const copySeqRef = useRef(0);
+  const pendingTabFocusRef = useRef(false);
 
   const hasActiveWorkspace = hasWorkspaceContent(rawText, analysis);
+
+  const announce = (text: string) => {
+    announcementIdRef.current += 1;
+    setLiveAnnouncement({ id: announcementIdRef.current, text });
+  };
 
   const showNotice = (text: string, sticky = false) => {
     toastIdRef.current += 1;
     setToast({ id: toastIdRef.current, text, sticky });
-    setLiveAnnouncement(text);
+    announce(text);
   };
 
   useEffect(() => {
@@ -90,16 +104,47 @@ export function AppShell() {
       clearSavedWorkspace();
       return;
     }
-    saveWorkspace({ rawText, analysis });
+    const savedOk = saveWorkspace({ rawText, analysis });
+    if (!savedOk) {
+      toastIdRef.current += 1;
+      setToast({
+        id: toastIdRef.current,
+        text: 'Local draft exceeded browser storage limit — export .txt to keep a copy.',
+        sticky: true,
+      });
+    }
   }, [rawText, analysis, hasActiveWorkspace]);
 
   useEffect(() => {
-    if (!toast || toast.sticky) {
+    if (typeof window === 'undefined') {
+      return;
+    }
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === 'briefready.workspace.v1' && e.newValue === null) {
+        setWorkspace({
+          rawText: '',
+          analysis: analyzeBriefRequest(''),
+        });
+      }
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
+
+  useEffect(() => {
+    if (!toast || toast.sticky || toastHovered) {
       return;
     }
     const timer = setTimeout(() => setToast(null), 4000);
     return () => clearTimeout(timer);
-  }, [toast]);
+  }, [toast, toastHovered]);
+
+  useEffect(() => {
+    if (pendingTabFocusRef.current) {
+      pendingTabFocusRef.current = false;
+      mainRef.current?.focus({ preventScroll: true });
+    }
+  }, [activeTab]);
 
   useEffect(() => {
     if (typeof document === 'undefined') {
@@ -136,23 +181,49 @@ export function AppShell() {
   const handleSwitchTab = (nextTab: KnockTabId, moveFocusToMain = false) => {
     setActiveTab(nextTab);
     const label = NAV_TABS.find((t) => t.id === nextTab)?.label ?? nextTab;
-    setLiveAnnouncement(`Switched to ${label} view.`);
+    announce(`Switched to ${label} view.`);
     if (moveFocusToMain) {
-      queueMicrotask(() => mainRef.current?.focus());
+      pendingTabFocusRef.current = true;
     }
   };
 
-  const handleChangeRawText = (nextText: string) => {
-    if (!nextText.trim()) {
-      clearSavedWorkspace();
+  const handleTabKeyDown = (
+    e: React.KeyboardEvent<HTMLButtonElement>,
+    currentIdx: number,
+    orientation: 'vertical' | 'horizontal',
+  ) => {
+    const prevKey = orientation === 'vertical' ? 'ArrowUp' : 'ArrowLeft';
+    const nextKey = orientation === 'vertical' ? 'ArrowDown' : 'ArrowRight';
+    let targetIdx: number | null = null;
+    if (e.key === nextKey) {
+      targetIdx = (currentIdx + 1) % NAV_TABS.length;
+    } else if (e.key === prevKey) {
+      targetIdx = (currentIdx - 1 + NAV_TABS.length) % NAV_TABS.length;
+    } else if (e.key === 'Home') {
+      targetIdx = 0;
+    } else if (e.key === 'End') {
+      targetIdx = NAV_TABS.length - 1;
     }
+    if (targetIdx === null) {
+      return;
+    }
+    e.preventDefault();
+    const targetTab = NAV_TABS[targetIdx].id;
+    handleSwitchTab(targetTab);
+    const refMap = orientation === 'vertical' ? railTabRefs.current : mobileTabRefs.current;
+    refMap.get(targetTab)?.focus();
+  };
+
+  const handleChangeRawText = (nextText: string) => {
+    const bounded = nextText.length > 100_000 ? nextText.slice(0, 100_000) : nextText;
     setWorkspace({
-      rawText: nextText,
-      analysis: analyzeBriefRequest(nextText),
+      rawText: bounded,
+      analysis: analyzeBriefRequest(bounded),
     });
   };
 
   const handleNewBrief = () => {
+    copySeqRef.current += 1;
     clearSavedWorkspace();
     setWorkspace({
       rawText: '',
@@ -170,11 +241,16 @@ export function AppShell() {
   };
 
   const handleCopyText = async (label: string, text: string) => {
+    copySeqRef.current += 1;
+    const seq = copySeqRef.current;
     const ok = await copyPlainText(text);
+    if (seq !== copySeqRef.current) {
+      return;
+    }
     if (ok) {
       showNotice(`Copied ${label} to clipboard.`);
     } else {
-      showNotice(`Clipboard blocked — copy ${label} from Export Preview.`, true);
+      showNotice(`Clipboard blocked — use Export .txt or copy from preview.`, true);
     }
   };
 
@@ -293,18 +369,35 @@ export function AppShell() {
           </button>
         </div>
 
-        <nav className="kn-rail-nav" aria-label="Primary workspace navigation">
-          {NAV_TABS.map((tab) => {
+        <div
+          className="kn-rail-nav"
+          role="tablist"
+          aria-label="Primary workspace navigation"
+          aria-orientation="vertical"
+        >
+          {NAV_TABS.map((tab, idx) => {
             const isSelected = activeTab === tab.id;
             const count = countForTab(tab.id);
             const hasConflictAlert = tab.id === 'replies' && openConflictCount > 0;
             return (
               <button
                 key={tab.id}
+                id={`kn-rail-tab-${tab.id}`}
+                ref={(el) => {
+                  if (el) {
+                    railTabRefs.current.set(tab.id, el);
+                  } else {
+                    railTabRefs.current.delete(tab.id);
+                  }
+                }}
                 type="button"
-                aria-current={isSelected ? 'page' : undefined}
+                role="tab"
+                aria-selected={isSelected}
+                aria-controls="kn-tabpanel-active"
+                tabIndex={isSelected ? 0 : -1}
                 className={`kn-nav-btn${isSelected ? ' is-active' : ''}`}
                 onClick={() => handleSwitchTab(tab.id)}
+                onKeyDown={(e) => handleTabKeyDown(e, idx, 'vertical')}
               >
                 <span className="kn-nav-label">
                   {iconForTab(tab.id)}
@@ -321,7 +414,7 @@ export function AppShell() {
               </button>
             );
           })}
-        </nav>
+        </div>
 
         <div className="kn-rail-foot">
           <div className="kn-row-wrap" style={{ color: 'var(--emerald-fg)' }}>
@@ -472,89 +565,101 @@ export function AppShell() {
             </section>
 
             {/* Active Workspace View */}
-            {activeTab === 'review' && (
-              <RequestReviewTab
-                rawText={rawText}
-                hasInput={hasActiveWorkspace}
-                analysis={analysis}
-                onChangeRawText={handleChangeRawText}
-                onPickAmbiguousMatch={(itemId, matchIndex) => {
-                  updateAnalysis((prev) =>
-                    resolveAmbiguousMatch(prev, itemId, matchIndex),
-                  );
-                  setLiveAnnouncement('Selected duplicate phrase occurrence.');
-                }}
-                onSwitchTab={(tab) => handleSwitchTab(tab, true)}
-              />
-            )}
+            <div
+              id="kn-tabpanel-active"
+              role="tabpanel"
+              aria-labelledby={`kn-rail-tab-${activeTab}`}
+            >
+              {activeTab === 'review' && (
+                <RequestReviewTab
+                  rawText={rawText}
+                  hasInput={hasActiveWorkspace}
+                  analysis={analysis}
+                  onChangeRawText={handleChangeRawText}
+                  onPickAmbiguousMatch={(itemId, matchIndex) => {
+                    updateAnalysis((prev) =>
+                      resolveAmbiguousMatch(prev, itemId, matchIndex),
+                    );
+                    announce('Selected duplicate phrase occurrence.');
+                  }}
+                  onSwitchTab={(tab) => handleSwitchTab(tab, true)}
+                />
+              )}
 
-            {activeTab === 'brief' && (
-              <BriefCardsTab
-                hasInput={hasActiveWorkspace}
-                analysis={analysis}
-                onUpdateItem={(itemId: string, patch: ItemPatch) => {
-                  updateAnalysis((prev) => updateBriefItem(prev, itemId, patch));
-                  setLiveAnnouncement('Updated brief item.');
-                }}
-                onSetBuilderGuess={(cardId: CardId, guessText: string) =>
-                  updateAnalysis((prev) => setCardBuilderGuess(prev, cardId, guessText))
-                }
-                onCopyText={handleCopyText}
-                onSwitchTab={(tab) => handleSwitchTab(tab, true)}
-              />
-            )}
+              {activeTab === 'brief' && (
+                <BriefCardsTab
+                  hasInput={hasActiveWorkspace}
+                  analysis={analysis}
+                  onUpdateItem={(itemId: string, patch: ItemPatch) => {
+                    updateAnalysis((prev) => updateBriefItem(prev, itemId, patch));
+                    announce('Updated brief item.');
+                  }}
+                  onSetBuilderGuess={(cardId: CardId, guessText: string) =>
+                    updateAnalysis((prev) => setCardBuilderGuess(prev, cardId, guessText))
+                  }
+                  onCopyText={handleCopyText}
+                  onSwitchTab={(tab) => handleSwitchTab(tab, true)}
+                />
+              )}
 
-            {activeTab === 'checklist' && (
-              <ChecklistTab
-                hasInput={hasActiveWorkspace}
-                analysis={analysis}
-                onToggleItem={(id) =>
-                  updateAnalysis((prev) => toggleChecklistItem(prev, id))
-                }
-                onEditItem={(id, text) => {
-                  updateAnalysis((prev) => editChecklistItem(prev, id, text));
-                  setLiveAnnouncement('Updated deliverable task.');
-                }}
-                onAddItem={(cardId, text) => {
-                  updateAnalysis((prev) => addChecklistItem(prev, cardId, text));
-                  setLiveAnnouncement('Added custom deliverable task.');
-                }}
-                onRemoveItem={(id) => {
-                  updateAnalysis((prev) => removeChecklistItem(prev, id));
-                  setLiveAnnouncement('Removed deliverable task.');
-                }}
-                onMoveToBuilderGuess={(cardId, guessText) => {
-                  updateAnalysis((prev) => {
-                    const existing = prev.cards[cardId].builderGuess?.trim();
-                    const merged = existing ? `${existing}; ${guessText}` : guessText;
-                    return setCardBuilderGuess(prev, cardId, merged);
-                  });
-                  showNotice('Moved item to Builder guess.');
-                }}
-                onCopyText={handleCopyText}
-                onSwitchTab={(tab) => handleSwitchTab(tab, true)}
-              />
-            )}
+              {activeTab === 'checklist' && (
+                <ChecklistTab
+                  hasInput={hasActiveWorkspace}
+                  analysis={analysis}
+                  onToggleItem={(id) =>
+                    updateAnalysis((prev) => toggleChecklistItem(prev, id))
+                  }
+                  onEditItem={(id, text) => {
+                    updateAnalysis((prev) => editChecklistItem(prev, id, text));
+                    announce('Updated deliverable task.');
+                  }}
+                  onAddItem={(cardId, text) => {
+                    updateAnalysis((prev) => addChecklistItem(prev, cardId, text));
+                    announce('Added custom deliverable task.');
+                  }}
+                  onRemoveItem={(id) => {
+                    updateAnalysis((prev) => removeChecklistItem(prev, id));
+                    announce('Removed deliverable task.');
+                  }}
+                  onMoveToBuilderGuess={(cardId, guessText) => {
+                    updateAnalysis((prev) => {
+                      const existing = prev.cards[cardId].builderGuess?.trim();
+                      if (!existing) {
+                        return setCardBuilderGuess(prev, cardId, guessText);
+                      }
+                      const parts = existing.split(';').map((p) => p.trim().toLowerCase());
+                      if (parts.includes(guessText.trim().toLowerCase())) {
+                        return prev;
+                      }
+                      return setCardBuilderGuess(prev, cardId, `${existing}; ${guessText}`);
+                    });
+                    showNotice('Moved item to Builder guess.');
+                  }}
+                  onCopyText={handleCopyText}
+                  onSwitchTab={(tab) => handleSwitchTab(tab, true)}
+                />
+              )}
 
-            {activeTab === 'replies' && (
-              <RepliesTab
-                hasInput={hasActiveWorkspace}
-                analysis={analysis}
-                onApplyReply={(replyText, targetItemId) =>
-                  updateAnalysis((prev) =>
-                    applyClientReply(prev, replyText, { targetItemId }),
-                  )
-                }
-                onResolveConflict={(conflictId, action) => {
-                  updateAnalysis((prev) =>
-                    resolveScopeConflict(prev, conflictId, action),
-                  );
-                  setLiveAnnouncement(`Conflict updated: ${action.replace('_', ' ')}.`);
-                }}
-                onCopyText={handleCopyText}
-                onSwitchTab={(tab) => handleSwitchTab(tab, true)}
-              />
-            )}
+              {activeTab === 'replies' && (
+                <RepliesTab
+                  hasInput={hasActiveWorkspace}
+                  analysis={analysis}
+                  onApplyReply={(replyText, targetItemId) =>
+                    updateAnalysis((prev) =>
+                      applyClientReply(prev, replyText, { targetItemId }),
+                    )
+                  }
+                  onResolveConflict={(conflictId, action) => {
+                    updateAnalysis((prev) =>
+                      resolveScopeConflict(prev, conflictId, action),
+                    );
+                    announce(`Conflict updated: ${action.replace('_', ' ')}.`);
+                  }}
+                  onCopyText={handleCopyText}
+                  onSwitchTab={(tab) => handleSwitchTab(tab, true)}
+                />
+              )}
+            </div>
           </div>
         </main>
 
@@ -587,26 +692,40 @@ export function AppShell() {
       </div>
 
       {/* Mobile Bottom Tab Bar */}
-      <nav
+      <div
         className="kn-mobile-tabs"
+        role="tablist"
         aria-label="Mobile workspace navigation"
+        aria-orientation="horizontal"
         inert={infoModal !== null ? true : undefined}
       >
-        {NAV_TABS.map((tab) => {
+        {NAV_TABS.map((tab, idx) => {
           const isSelected = activeTab === tab.id;
           const count = countForTab(tab.id);
           const hasConflictAlert = tab.id === 'replies' && openConflictCount > 0;
           return (
             <button
               key={tab.id}
+              id={`kn-mobile-tab-${tab.id}`}
+              ref={(el) => {
+                if (el) {
+                  mobileTabRefs.current.set(tab.id, el);
+                } else {
+                  mobileTabRefs.current.delete(tab.id);
+                }
+              }}
               type="button"
-              aria-current={isSelected ? 'page' : undefined}
+              role="tab"
+              aria-selected={isSelected}
+              aria-controls="kn-tabpanel-active"
+              tabIndex={isSelected ? 0 : -1}
               className={`kn-mobile-tab-btn${isSelected ? ' is-active' : ''}`}
               onClick={() => handleSwitchTab(tab.id)}
+              onKeyDown={(e) => handleTabKeyDown(e, idx, 'horizontal')}
             >
               {iconForTab(tab.id)}
               <span>
-                {tab.shortLabel} ({count})
+                {tab.shortLabel} ({hasConflictAlert ? `! ${count}` : count})
                 {hasConflictAlert && (
                   <span className="sr-only">
                     , {openConflictCount} open conflict(s)
@@ -616,16 +735,27 @@ export function AppShell() {
             </button>
           );
         })}
-      </nav>
+      </div>
 
       {/* Persistent Live Status Announcer */}
       <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
-        {liveAnnouncement}
+        {liveAnnouncement.text
+          ? liveAnnouncement.id % 2 === 0
+            ? liveAnnouncement.text
+            : `${liveAnnouncement.text}\u200B`
+          : ''}
       </div>
 
       {/* Toast Notification */}
       {toast && (
-        <div className="kn-toast" inert={infoModal !== null ? true : undefined}>
+        <div
+          className="kn-toast"
+          inert={infoModal !== null ? true : undefined}
+          onMouseEnter={() => setToastHovered(true)}
+          onMouseLeave={() => setToastHovered(false)}
+          onFocus={() => setToastHovered(true)}
+          onBlur={() => setToastHovered(false)}
+        >
           <span>{toast.text}</span>
           <button
             type="button"
@@ -634,7 +764,8 @@ export function AppShell() {
             aria-label="Dismiss notification"
             onClick={() => {
               setToast(null);
-              mainRef.current?.focus();
+              setToastHovered(false);
+              mainRef.current?.focus({ preventScroll: true });
             }}
           >
             ✕
@@ -646,9 +777,6 @@ export function AppShell() {
       {infoModal && (
         <div
           className="kn-modal-backdrop"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="kn-modal-title"
           onClick={(e) => {
             if (e.target === e.currentTarget) {
               setInfoModal(null);
@@ -657,6 +785,10 @@ export function AppShell() {
         >
           <div
             ref={modalRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="kn-modal-title"
+            tabIndex={-1}
             className="kn-modal kn-stack-sm"
             onKeyDown={handleModalKeyDown}
           >

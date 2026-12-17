@@ -19,18 +19,23 @@ class WorkspaceErrorBoundary extends Component<
   }
 
   private handleReset = () => {
-    clearSavedWorkspace();
-    this.setState({ hasError: false });
+    try {
+      clearSavedWorkspace();
+    } catch {
+      // Ignore storage access errors in hardened browser contexts.
+    }
     if (typeof window !== 'undefined') {
       window.location.reload();
+      return;
     }
+    this.setState({ hasError: false });
   };
 
   render() {
     if (this.state.hasError) {
       return (
-        <main className="kn-canvas" role="alert" tabIndex={-1}>
-          <div className="linear-card kn-card-pad kn-stack-sm">
+        <main className="kn-canvas" tabIndex={-1}>
+          <div className="linear-card kn-card-pad kn-stack-sm" role="alert">
             <h1 className="kn-title-sm">Workspace state could not be displayed</h1>
             <p className="kn-muted">
               Clear your local draft storage to restart cleanly.

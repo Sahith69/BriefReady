@@ -114,6 +114,7 @@
 
 .kn-nav-btn.is-active {
   background-color: rgba(255, 255, 255, 0.08);
+  box-shadow: inset 3px 0 0 var(--indigo-fg);
   color: #ffffff;
   font-weight: 500;
 }
@@ -178,14 +179,16 @@
   background: rgba(8, 9, 10, 0.96);
   backdrop-filter: blur(10px);
   border-top: 1px solid var(--border);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
 .kn-mobile-tab-btn {
   border: none;
   background: transparent;
   color: var(--text-faint);
+  min-width: 0;
   min-height: 44px;
   padding: 8px 4px;
   display: flex;
@@ -195,6 +198,8 @@
   gap: 2px;
   font-size: 0.6875rem;
   font-weight: 500;
+  text-align: center;
+  overflow-wrap: anywhere;
 }
 
 .kn-mobile-tab-btn.is-active {
@@ -275,6 +280,8 @@
 
 /* Linear Elevated Card (from Knock globals.css) */
 .linear-card {
+  min-width: 0;
+  max-width: 100%;
   background-color: var(--bg-subtle);
   border: 1px solid var(--border);
   border-radius: 8px;
@@ -328,12 +335,12 @@
 /* Modular 2-Column Scope Box Grid (Brief & Cards) */
 .br-cards-grid {
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
   align-items: start;
 }
 
-@media (min-width: 760px) {
+@media (min-width: 1024px) {
   .br-cards-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -456,7 +463,6 @@
   font-size: 0.72rem;
   font-weight: 400;
   color: var(--text-muted);
-  white-space: nowrap;
 }
 
 .br-box-hint {
@@ -513,6 +519,7 @@
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4), 0 0 16px -2px var(--accent-glow), inset 0 1px 0 rgba(255, 255, 255, 0.22);
   padding: 7px 16px;
   min-height: 38px;
+  max-width: 100%;
   font-size: 0.875rem;
   font-weight: 500;
   border-radius: 8px;
@@ -520,7 +527,8 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
-  transition: all 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+  overflow-wrap: anywhere;
+  transition: background-color 0.18s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.18s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.18s cubic-bezier(0.16, 1, 0.3, 1), transform 0.18s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .btn-primary:hover:not(:disabled) {
@@ -549,6 +557,7 @@
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
   padding: 7px 14px;
   min-height: 38px;
+  max-width: 100%;
   font-size: 0.875rem;
   font-weight: 400;
   border-radius: 8px;
@@ -557,7 +566,8 @@
   justify-content: center;
   gap: 7px;
   text-align: left;
-  transition: all 0.16s cubic-bezier(0.16, 1, 0.3, 1);
+  overflow-wrap: anywhere;
+  transition: background-color 0.16s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.16s cubic-bezier(0.16, 1, 0.3, 1), color 0.16s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .btn-secondary:hover:not(:disabled) {
@@ -598,7 +608,7 @@
 
 .btn-danger-quiet {
   color: var(--rose-fg);
-  border-color: var(--rose-bd);
+  border-color: rgba(251, 113, 133, 0.65);
   background: var(--rose-bg);
 }
 
@@ -671,6 +681,7 @@
 .tag-neutral {
   display: inline-flex;
   align-items: center;
+  max-width: 100%;
   padding: 2px 8px;
   font-size: 0.75rem;
   font-weight: 500;
@@ -678,6 +689,7 @@
   background-color: rgba(255, 255, 255, 0.05);
   border: 1px solid rgba(255, 255, 255, 0.1);
   color: var(--text-muted);
+  overflow-wrap: anywhere;
 }
 
 .tag-neutral-btn {
@@ -766,13 +778,17 @@
 
 .kn-split-grid {
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
   gap: 20px;
+}
+
+.kn-split-grid > * {
+  min-width: 0;
 }
 
 @media (min-width: 880px) {
   .kn-split-grid {
-    grid-template-columns: 1.05fr 0.95fr;
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
     align-items: start;
   }
 
@@ -797,6 +813,7 @@
   display: flex;
   flex-direction: column;
   gap: 14px;
+  min-width: 0;
 }
 
 .kn-stack-sm {
@@ -826,6 +843,8 @@
   border: 1px solid rgba(255, 255, 255, 0.07);
   border-radius: 8px;
   padding: 12px 14px;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .kn-inline-editor {
@@ -843,6 +862,8 @@
 .kn-textarea,
 .kn-select {
   width: 100%;
+  max-width: 100%;
+  min-width: 0;
   min-height: 36px;
   background: var(--bg-input);
   background-clip: padding-box;
@@ -1017,18 +1038,19 @@
 /* Conflict Compare Panes */
 .kn-conflict-grid {
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
   margin: 10px 0;
 }
 
 @media (min-width: 640px) {
   .kn-conflict-grid {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
 .kn-conflict-pane {
+  min-width: 0;
   background: rgba(0, 0, 0, 0.35);
   border: 1px solid rgba(255, 255, 255, 0.09);
   border-radius: 6px;
@@ -1064,7 +1086,7 @@
   position: fixed;
   left: 16px;
   right: 16px;
-  bottom: 72px;
+  bottom: calc(80px + env(safe-area-inset-bottom, 0px));
   z-index: 40;
   max-width: 380px;
   padding: 11px 14px;
@@ -1093,7 +1115,7 @@
   width: 100%;
   max-width: 960px;
   margin: 0 auto;
-  padding: 0 16px 84px;
+  padding: 0 16px 96px;
 }
 
 @media (min-width: 768px) {
@@ -1136,7 +1158,11 @@
   :focus-visible,
   .kn-input:focus-visible,
   .kn-textarea:focus-visible,
-  .kn-select:focus-visible {
+  .kn-select:focus-visible,
+  .br-box-head:focus-visible,
+  .kn-mobile-tab-btn:focus-visible,
+  .kn-main:focus-visible,
+  .tag-neutral-btn:focus-visible {
     outline: 2px solid Highlight !important;
   }
 }
@@ -1200,11 +1226,29 @@
   font-family: var(--mono);
   font-size: 0.75rem;
   color: var(--indigo-fg);
-  padding: 4px 8px;
+  padding: 4px 10px;
   border-radius: 6px;
-  border: 1px solid var(--indigo-bd);
+  border: 1px solid rgba(165, 180, 252, 0.55);
   background: var(--indigo-bg);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  list-style: none;
+}
+
+.kn-details-summary::-webkit-details-marker {
+  display: none;
+}
+
+.kn-details-summary::before {
+  content: '▸';
   display: inline-block;
+  font-size: 0.72rem;
+  transition: transform 0.15s ease;
+}
+
+.kn-details[open] .kn-details-summary::before {
+  transform: rotate(90deg);
 }
 
 .kn-details-summary:hover {
