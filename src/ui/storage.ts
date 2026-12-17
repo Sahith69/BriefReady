@@ -10,6 +10,7 @@ import type {
 } from '../engine/index.ts';
 
 const STORAGE_KEY = 'briefready.workspace.v1';
+const CUSTOM_VAGUE_STORAGE_KEY = 'briefready.customVagueWords.v1';
 const MAX_STORAGE_BYTES = 500_000;
 const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
@@ -148,6 +149,8 @@ function isValidCoverage(seg: unknown): boolean {
     seg.start >= 0 &&
     seg.end >= seg.start &&
     typeof seg.isBullet === 'boolean' &&
+    (seg.isSplitClause === undefined || typeof seg.isSplitClause === 'boolean') &&
+    (seg.uncertainSplit === undefined || typeof seg.uncertainSplit === 'boolean') &&
     typeof seg.status === 'string' &&
     VALID_SENTENCE_STATUS.has(seg.status as SentenceStatus) &&
     (seg.note === undefined || typeof seg.note === 'string') &&
@@ -410,8 +413,51 @@ export function clearSavedWorkspace(
   }
   try {
     storage.removeItem(STORAGE_KEY);
+    storage.removeItem(CUSTOM_VAGUE_STORAGE_KEY);
   } catch {
     // Ignore storage errors gracefully.
+  }
+}
+
+export function loadCustomVagueWords(
+  storage: Pick<Storage, 'getItem'> | undefined = getBrowserStorage(),
+): string[] {
+  if (!storage) {
+    return [];
+  }
+  try {
+    const raw = storage.getItem(CUSTOM_VAGUE_STORAGE_KEY);
+    if (!raw) {
+      return [];
+    }
+    const parsed = safeJsonParse(raw);
+    if (!Array.isArray(parsed)) {
+      return [];
+    }
+    return parsed
+      .filter((w): w is string => typeof w === 'string' && w.trim().length >= 2)
+      .map((w) => w.trim().toLowerCase())
+      .slice(0, 50);
+  } catch {
+    return [];
+  }
+}
+
+export function saveCustomVagueWords(
+  words: string[],
+  storage: Pick<Storage, 'setItem' | 'removeItem'> | undefined = getBrowserStorage(),
+): void {
+  if (!storage) {
+    return;
+  }
+  try {
+    if (words.length === 0) {
+      storage.removeItem(CUSTOM_VAGUE_STORAGE_KEY);
+      return;
+    }
+    storage.setItem(CUSTOM_VAGUE_STORAGE_KEY, JSON.stringify(words.slice(0, 50)));
+  } catch {
+    // Ignore storage quota errors gracefully.
   }
 }
 

@@ -18,8 +18,10 @@ import { RequestReviewTab } from './RequestReviewTab.tsx';
 import { buildHighlightSlices } from './highlight.ts';
 import {
   clearSavedWorkspace,
+  loadCustomVagueWords,
   loadSavedWorkspace,
   resolveInitialWorkspace,
+  saveCustomVagueWords,
   saveWorkspace,
 } from './storage.ts';
 
@@ -595,5 +597,33 @@ describe('BriefReady production UI rendering, persistence, and XSS safety', () =
       />,
     );
     expect(repliesHtml).toContain('aria-label="Target question in Client Reply:');
+  });
+
+  it('renders split clause badge on run-on messy chat and custom vague words chip UI + persistence', () => {
+    const messy = 'need modern bakery site no blog launch friday';
+    const messyAnalysis = analyzeBriefRequest(messy, {
+      customVagueWords: ['flashy'],
+    });
+    const reviewHtml = renderToStaticMarkup(
+      <RequestReviewTab
+        rawText={messy}
+        hasInput
+        analysis={messyAnalysis}
+        customVagueWords={['flashy']}
+        onChangeCustomVagueWords={() => {}}
+        onChangeRawText={() => {}}
+        onPickAmbiguousMatch={() => {}}
+        onSwitchTab={() => {}}
+      />,
+    );
+    expect(reviewHtml).toContain('split clause');
+    expect(reviewHtml).toContain('Custom vague words');
+    expect(reviewHtml).toContain('Remove custom vague word: flashy');
+
+    const store = createMemoryStorage();
+    saveCustomVagueWords(['flashy', 'kitschy'], store);
+    expect(loadCustomVagueWords(store)).toEqual(['flashy', 'kitschy']);
+    clearSavedWorkspace(store);
+    expect(loadCustomVagueWords(store)).toEqual([]);
   });
 });

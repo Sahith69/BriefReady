@@ -33,8 +33,10 @@ import { RequestReviewTab } from './RequestReviewTab.tsx';
 import {
   clearSavedWorkspace,
   hasWorkspaceContent,
+  loadCustomVagueWords,
   loadSavedWorkspace,
   resolveInitialWorkspace,
+  saveCustomVagueWords,
   saveWorkspace,
 } from './storage.ts';
 import type { KnockTabId } from './types.ts';
@@ -59,6 +61,9 @@ function loadInitialWorkspace(): { rawText: string; analysis: BriefAnalysis } {
 export function AppShell() {
   const [workspace, setWorkspace] = useState(loadInitialWorkspace);
   const { rawText, analysis } = workspace;
+  const [customVagueWords, setCustomVagueWords] = useState<string[]>(() =>
+    loadCustomVagueWords(),
+  );
 
   const [activeTab, setActiveTab] = useState<KnockTabId>('review');
   const [toast, setToast] = useState<{
@@ -216,15 +221,31 @@ export function AppShell() {
 
   const handleChangeRawText = (nextText: string) => {
     const bounded = nextText.length > 100_000 ? nextText.slice(0, 100_000) : nextText;
+    if (!bounded.trim()) {
+      setCustomVagueWords([]);
+      saveCustomVagueWords([]);
+    }
     setWorkspace({
       rawText: bounded,
-      analysis: analyzeBriefRequest(bounded),
+      analysis: analyzeBriefRequest(bounded, { customVagueWords: bounded.trim() ? customVagueWords : [] }),
     });
+  };
+
+  const handleUpdateCustomVagueWords = (nextWords: string[]) => {
+    setCustomVagueWords(nextWords);
+    saveCustomVagueWords(nextWords);
+    if (rawText.trim()) {
+      setWorkspace((prev) => ({
+        ...prev,
+        analysis: analyzeBriefRequest(prev.rawText, { customVagueWords: nextWords }),
+      }));
+    }
   };
 
   const handleNewBrief = () => {
     copySeqRef.current += 1;
     clearSavedWorkspace();
+    setCustomVagueWords([]);
     setWorkspace({
       rawText: '',
       analysis: analyzeBriefRequest(''),
@@ -575,6 +596,8 @@ export function AppShell() {
                   rawText={rawText}
                   hasInput={hasActiveWorkspace}
                   analysis={analysis}
+                  customVagueWords={customVagueWords}
+                  onChangeCustomVagueWords={handleUpdateCustomVagueWords}
                   onChangeRawText={handleChangeRawText}
                   onPickAmbiguousMatch={(itemId, matchIndex) => {
                     updateAnalysis((prev) =>
@@ -646,7 +669,7 @@ export function AppShell() {
                   analysis={analysis}
                   onApplyReply={(replyText, targetItemId) =>
                     updateAnalysis((prev) =>
-                      applyClientReply(prev, replyText, { targetItemId }),
+                      applyClientReply(prev, replyText, { targetItemId, customVagueWords }),
                     )
                   }
                   onResolveConflict={(conflictId, action) => {

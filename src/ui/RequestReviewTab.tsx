@@ -9,6 +9,8 @@ interface RequestReviewTabProps {
   rawText: string;
   hasInput: boolean;
   analysis: BriefAnalysis;
+  customVagueWords?: string[];
+  onChangeCustomVagueWords?: (words: string[]) => void;
   onChangeRawText: (nextText: string) => void;
   onPickAmbiguousMatch: (itemId: string, matchIndex: number) => void;
   onSwitchTab: (tab: KnockTabId) => void;
@@ -41,10 +43,13 @@ export function RequestReviewTab({
   rawText,
   hasInput,
   analysis,
+  customVagueWords = [],
+  onChangeCustomVagueWords,
   onChangeRawText,
   onPickAmbiguousMatch,
   onSwitchTab,
 }: RequestReviewTabProps) {
+  const [customVagueInput, setCustomVagueInput] = useState('');
   const [highlightState, setHighlightState] = useState<{
     messageId: string;
     origText: string;
@@ -204,6 +209,69 @@ export function RequestReviewTab({
             <p className="kn-caption">
               Runs locally in your browser. Client messages stay on this device until you click Clear or New.
             </p>
+
+            {onChangeCustomVagueWords && (
+              <div className="kn-well kn-stack-sm" style={{ marginTop: '4px' }}>
+                <label htmlFor="br-custom-vague-input" className="kn-caption">
+                  Custom vague words (device-only · cleared on Clear or New)
+                </label>
+                <div className="kn-row-wrap">
+                  <input
+                    id="br-custom-vague-input"
+                    type="text"
+                    className="kn-input"
+                    style={{ flex: '1 1 160px' }}
+                    value={customVagueInput}
+                    onChange={(e) => setCustomVagueInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        const word = customVagueInput.trim().toLowerCase();
+                        if (word.length >= 2 && !customVagueWords.includes(word)) {
+                          onChangeCustomVagueWords([...customVagueWords, word]);
+                        }
+                        setCustomVagueInput('');
+                      }
+                    }}
+                    placeholder="e.g. flashy, punchy, futuristic..."
+                  />
+                  <button
+                    type="button"
+                    className="btn-secondary btn-sm"
+                    disabled={customVagueInput.trim().length < 2}
+                    onClick={() => {
+                      const word = customVagueInput.trim().toLowerCase();
+                      if (word.length >= 2 && !customVagueWords.includes(word)) {
+                        onChangeCustomVagueWords([...customVagueWords, word]);
+                      }
+                      setCustomVagueInput('');
+                    }}
+                  >
+                    Add word
+                  </button>
+                </div>
+                {customVagueWords.length > 0 && (
+                  <div className="kn-row-wrap" role="list" aria-label="Custom vague words">
+                    {customVagueWords.map((word) => (
+                      <span key={word} role="listitem" className="tag-neutral">
+                        <span>{word}</span>
+                        <button
+                          type="button"
+                          className="kn-link-btn"
+                          style={{ minWidth: '20px', minHeight: '20px', padding: '0 4px', marginLeft: '4px' }}
+                          aria-label={`Remove custom vague word: ${word}`}
+                          onClick={() =>
+                            onChangeCustomVagueWords(customVagueWords.filter((w) => w !== word))
+                          }
+                        >
+                          ×
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           {ambiguousItems.length > 0 && (
@@ -381,6 +449,12 @@ export function RequestReviewTab({
                     <div className="kn-row-between" style={{ marginBottom: '6px' }}>
                       <span className="kn-row-wrap">
                         {seg.isBullet && <span className="tag-neutral font-mono">bullet</span>}
+                        {seg.isSplitClause && (
+                          <span className="badge-pill badge-pill-accent">split clause</span>
+                        )}
+                        {seg.uncertainSplit && (
+                          <span className="badge-pill badge-pill-warning">! uncertain split</span>
+                        )}
                         {seg.note && (
                           <span className="badge-pill badge-pill-warning">! {seg.note}</span>
                         )}
