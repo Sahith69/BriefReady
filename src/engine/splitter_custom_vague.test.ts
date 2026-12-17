@@ -223,4 +223,24 @@ describe('Improvement 2: Messy-Chat Clause Splitter & Custom Vague Words', () =>
     expect(tuningPassed).toBe(25);
     expect(heldoutPassed).toBe(15);
   });
+
+  it('splits Hinglish "matlab" and "and isse" boundaries cleanly without splitting inside "not"', () => {
+    const input =
+      "Need a website to sell drawings make it creative as it's for art or keep it simple matlab not much complicated options and isse 31/2/27 ke andar submit karni hai";
+    const res = analyzeBriefRequest(input);
+    const texts = res.coverage.map((c) => c.text);
+
+    expect(texts).toEqual([
+      'Need a website to sell drawings',
+      "make it creative as it's for art or keep it simple",
+      'matlab not much complicated options',
+      'and isse 31/2/27 ke andar submit karni hai',
+    ]);
+    expect(res.items.some((i) => i.status === 'Unclear' && /not much complicated/i.test(i.quote ?? ''))).toBe(true);
+    expect(res.items.some((i) => i.cardId === 'deadline' && i.status === 'Unclear' && i.quote === '31/2/27')).toBe(true);
+
+    // Ensure "no\b" does not split inside words starting with "no" like "now" or "not"
+    const notSplit = analyzeBriefRequest('Build a clinic site not too expensive');
+    expect(notSplit.coverage.map((s) => s.text)).toEqual(['Build a clinic site not too expensive']);
+  });
 });

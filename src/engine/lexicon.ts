@@ -1727,7 +1727,17 @@ export const LEXICON_VAGUE_DEFS: readonly LexiconVagueDef[] = [
     term: 'simple',
     cardId: 'goal',
     questionPrompt: 'What does "simple" mean for this project (layout/visual style, fewer features, or a smaller scope)?',
-    phrases: ['simple', 'straightforward', 'barebones', 'bare-bones', 'uncomplicated'],
+    phrases: [
+      'simple',
+      'straightforward',
+      'barebones',
+      'bare-bones',
+      'uncomplicated',
+      'not much complicated',
+      'not too complicated',
+      'not very complicated',
+      'not overly complicated',
+    ],
   },
   {
     term: 'clean',
