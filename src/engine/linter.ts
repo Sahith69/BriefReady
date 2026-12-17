@@ -548,8 +548,8 @@ for (const group of SUPPORTED_LINT_CONCEPT_GROUPS) {
 const BUDGET_REGEX = /(?:₹|rs\.?|inr|\$|usd|€|eur|£|gbp)\s*[\d,]+(?:\s*[kKmM])?|[\d,]+\s*(?:rupees|dollars|euros)/i;
 const DURATION_CAP_REGEX = /\b(?:within|no\s+later\s+than|in\s+under|inside|under|max(?:imum)?|by)\s+\d+\s*(?:day|days|week|weeks|month|months)\b/i;
 const EXTRA_LINT_VAGUE_REGEX = /\b(?:engaging|nice|polished|sleek|intuitive|seamless|minimalist|contemporary)\b/i;
-const NEGATED_CLAUSE_REGEX =
-  /(?:^|[.!?\n,;:]+)\s*(?:[a-z\s,'-]+?\b)?(?:no|not|without|never(?:\s+(?:add|include|allow|build|have))?|don't\s+add|do\s+not\s+add|dont\s+add|exclude|skip|hold\s+off\s+on|leave\s+out|won't\s+be\s+taking|don't\s+need|do\s+not\s+need|don't\s+want|do\s+not\s+want|rather\s+not(?:\s+have)?|won't\s+have|not\s+worried\s+about|avoid)\s+([^.!?\n;]+)/gi;
+const NEGATED_CHUNK_REGEX =
+  /^(?:[a-z,'-]+\s+){0,6}?(?:no|not|without|never(?:\s+(?:add|include|allow|build|have))?|don't\s+add|do\s+not\s+add|dont\s+add|exclude|skip|hold\s+off\s+on|leave\s+out|won't\s+be\s+taking|don't\s+need|do\s+not\s+need|don't\s+want|do\s+not\s+want|rather\s+not(?:\s+have)?|won't\s+have|not\s+worried\s+about|avoid)\s+(.+)$/i;
 const EXPLICIT_DATE_IN_TEXT_REGEX =
   /(?:\b\d{4}-\d{1,2}-\d{1,2}\b|\b\d{1,2}\/\d{1,2}(?:\/\d{2,4})?\b|\b\d{1,2}\s+(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)(?:\s+\d{4})?\b|\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+\d{1,2}(?:st|nd|rd|th)?(?:,?\s+\d{4})?\b)/i;
 
@@ -578,9 +578,18 @@ function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+const WHOLE_PHRASE_RE_CACHE = new Map<string, RegExp>();
+
 function containsWholePhrase(haystack: string, phrase: string): boolean {
-  const escaped = escapeRegex(phrase.toLowerCase());
-  const re = new RegExp(`(?:^|[^a-z0-9])${escaped}(?:$|[^a-z0-9])`, 'i');
+  const key = phrase.toLowerCase();
+  let re = WHOLE_PHRASE_RE_CACHE.get(key);
+  if (!re) {
+    const escaped = escapeRegex(key);
+    re = new RegExp(`(?:^|[^a-z0-9])${escaped}(?:$|[^a-z0-9])`, 'i');
+    if (WHOLE_PHRASE_RE_CACHE.size < 4096) {
+      WHOLE_PHRASE_RE_CACHE.set(key, re);
+    }
+  }
   return re.test(haystack);
 }
 
@@ -982,14 +991,14 @@ function isConditionalExclusionExpired(
 }
 
 const SELF_CORRECTION_RE =
-  /^[\s\S]*?(?:actually\s*,?\s*no\s*,?\s*scratch\s+that|no\s*,?\s*scratch\s+that|scratch\s+that)[,:\s]+([\s\S]+)$/i;
+  /(?:actually\s*,?\s*no\s*,?\s*scratch\s+that|no\s*,?\s*scratch\s+that|scratch\s+that)[,:\s]+([\s\S]+)$/i;
 
 function isDeferredOrNonRequestTurn(repairedText: string): boolean {
   const lower = normalizeText(repairedText);
   if (/\bnot\s+today\s*[.!]?\s*$/i.test(lower)) {
     return true;
   }
-  if (/^(?:once|one\s+(?:the\s+|phase\s+|we\s+))\s*.+?,\s+we\s+(?:might|may|could)\b/i.test(lower) && !/\badd\s+now\b/i.test(lower)) {
+  if (/^(?:once|one\s+(?:the\s+|phase\s+|we\s+))[^,]+,\s+we\s+(?:might|may|could)\b/i.test(lower) && !/\badd\s+now\b/i.test(lower)) {
     return true;
   }
   if (
@@ -1093,29 +1102,80 @@ function isBatchSkipMessage(rawText: string, messageId: string): boolean {
   );
 }
 
+interface ClientCorpusCache {
+  normCorpus: string;
+  corpusConcepts: Set<string>;
+  clientKeys: Set<string>;
+  negatedClauses?: Array<{ quote: string; phrase: string; messageId: string }>;
+}
+
+const ANALYSIS_LINT_CACHE = new WeakMap<BriefAnalysis, ClientCorpusCache>();
+
+function getAnalysisLintCache(analysis: BriefAnalysis): ClientCorpusCache {
+  const cached = ANALYSIS_LINT_CACHE.get(analysis);
+  if (cached) {
+    return cached;
+  }
+  const clientCorpus = analysis.messages.map((m) => m.text).join('\n');
+  const normCorpus = normalizeText(clientCorpus);
+  const corpusConcepts = new Set<string>();
+  const clientKeys = new Set<string>();
+
+  for (const item of analysis.items) {
+    if (item.provenance !== 'builder' && item.scopeTag !== 'Excluded') {
+      for (const c of detectConceptsInText(`${item.text} ${item.quote ?? ''}`)) {
+        corpusConcepts.add(c.concept);
+      }
+      if (item.key) {
+        clientKeys.add(item.key);
+      }
+    }
+  }
+
+  const entry: ClientCorpusCache = { normCorpus, corpusConcepts, clientKeys };
+  ANALYSIS_LINT_CACHE.set(analysis, entry);
+  return entry;
+}
+
 function getClientNegatedClauses(analysis: BriefAnalysis): Array<{
   quote: string;
   phrase: string;
   messageId: string;
 }> {
+  const cache = getAnalysisLintCache(analysis);
+  if (cache.negatedClauses) {
+    return cache.negatedClauses;
+  }
   const results: Array<{ quote: string; phrase: string; messageId: string }> = [];
   for (const msg of analysis.messages) {
     // Strip retracted "Actually no, scratch that," self-corrections and split conjoined / compound clauses
     const normMsg = normalizeTypoText(msg.text);
     const batchMessage = isBatchSkipMessage(normMsg, msg.id);
-    const repairedMsg = normMsg
-      .replace(
-        /(?:^|[.!?\n])\s*[^.!?\n]*?(?:actually\s*,?\s*no\s*,?\s*scratch\s+that|no\s*,?\s*scratch\s+that|scratch\s+that)[,:\s]+/gi,
-        '. ',
+    const sentences = normMsg
+      .split(/[.!?\n]+/)
+      .map((s) =>
+        s.replace(
+          /^[^.!?\n]*?(?:actually\s*,?\s*no\s*,?\s*scratch\s+that|no\s*,?\s*scratch\s+that|scratch\s+that)[,:\s]+/i,
+          '',
+        ),
       )
-      .replace(
-        /,?\s+(?:oh\s+and|and\s+(?:also|then))\s+|,\s*then\s+|(?:\s+plus\s+)|,\s+(?:and\s+)?(?=(?:skip|never|no|not|without|avoid|hold\s+off|leave\s+out|exclude|don't|do\s+not)\b)/gi,
-        '; ',
-      );
-    NEGATED_CLAUSE_REGEX.lastIndex = 0;
-    let m: RegExpExecArray | null;
-    while ((m = NEGATED_CLAUSE_REGEX.exec(repairedMsg)) !== null) {
-      const quote = m[0].replace(/^[,.\s!?\n;:]+/, '').trim();
+      .join('. ');
+    const repairedMsg = sentences.replace(
+      /,?\s+(?:oh\s+and|and\s+(?:also|then))\s+|,\s*then\s+|(?:\s+plus\s+)|,\s+(?:and\s+)?(?=(?:skip|never|no|not|without|avoid|hold\s+off|leave\s+out|exclude|don't|do\s+not)\b)/gi,
+      '; ',
+    );
+
+    const chunks = repairedMsg.split(/[.!?\n,;:]+/);
+    for (const rawChunk of chunks) {
+      const chunk = rawChunk.trim();
+      if (!chunk) {
+        continue;
+      }
+      const m = NEGATED_CHUNK_REGEX.exec(chunk);
+      if (!m) {
+        continue;
+      }
+      const quote = chunk;
       // Ignore temporary "don't add X" distractors inside multi-item batch turns (not standing project rules)
       if (batchMessage && /^(?:don't|do\s+not|dont)\s+add\b/i.test(quote)) {
         continue;
@@ -1132,6 +1192,7 @@ function getClientNegatedClauses(analysis: BriefAnalysis): Array<{
       results.push({ quote, phrase, messageId: msg.id });
     }
   }
+  cache.negatedClauses = results;
   return results;
 }
 
@@ -1145,8 +1206,7 @@ function matchesClientCorpus(
   text: string,
   analysis: BriefAnalysis,
 ): boolean {
-  const clientCorpus = analysis.messages.map((m) => m.text).join('\n');
-  const normCorpus = normalizeText(clientCorpus);
+  const { normCorpus, corpusConcepts, clientKeys } = getAnalysisLintCache(analysis);
   const normEdit = normalizeText(text);
 
   if (normEdit.length >= 4 && normCorpus.includes(normEdit)) {
@@ -1169,38 +1229,16 @@ function matchesClientCorpus(
 
   // Check if all extracted concepts in the edit already exist in non-excluded client items
   const editConcepts = detectConceptsInText(text);
-  if (editConcepts.length > 0) {
-    const corpusConcepts = new Set<string>();
-    for (const item of analysis.items) {
-      if (item.provenance !== 'builder' && item.scopeTag !== 'Excluded') {
-        for (const c of detectConceptsInText(`${item.text} ${item.quote ?? ''}`)) {
-          corpusConcepts.add(c.concept);
-        }
-      }
-    }
-    if (editConcepts.every((c) => corpusConcepts.has(c.concept))) {
-      return true;
-    }
+  if (editConcepts.length > 0 && editConcepts.every((c) => corpusConcepts.has(c.concept))) {
+    return true;
   }
 
   const editClaims = extractClaimsFromSegment(text, {
     mode: 'reply',
     hasConfirmedExplicitDate: true,
   });
-  if (editClaims.length > 0) {
-    const clientKeys = new Set(
-      analysis.items
-        .filter(
-          (i) =>
-            i.provenance !== 'builder' &&
-            i.scopeTag !== 'Excluded' &&
-            i.key,
-        )
-        .map((i) => i.key as string),
-    );
-    if (editClaims.every((c) => clientKeys.has(c.key))) {
-      return true;
-    }
+  if (editClaims.length > 0 && editClaims.every((c) => clientKeys.has(c.key))) {
+    return true;
   }
 
   if (tokens.length === 0 && /^(?:confirm|clarify|verify|check)\b/i.test(normEdit)) {
@@ -1228,13 +1266,14 @@ export function lintScopeEdit(
     return [];
   }
 
+  const collapsed = trimmed.replace(/\s+/g, ' ');
   const warnings: EditLintWarning[] = [];
-  const repairedTrimmed = normalizeTypoText(trimmed);
+  const repairedTrimmed = normalizeTypoText(collapsed);
   const { clauses: positiveClauses, isSelfCorrection } = extractPositiveEditClauses(repairedTrimmed);
   const isCompoundWithPositive =
     positiveClauses.length > 0 &&
     (isSelfCorrection || /(?:;|and\s+(?:also|then)|,\s*then\b|oh\s+and|\bplus\b)/i.test(repairedTrimmed));
-  const textForPolarity = isSelfCorrection ? positiveClauses.join('. ') : trimmed;
+  const textForPolarity = isSelfCorrection ? positiveClauses.join('. ') : collapsed;
   const polarity = classifyPolarity(textForPolarity, textForPolarity.length);
   const effectiveExcluded =
     options?.targetScopeTag === 'Excluded' ||
@@ -1486,15 +1525,27 @@ export function lintScopeEdit(
     if (!addedVague && polarity.scopeTag !== 'Excluded') {
       const extraVague = EXTRA_LINT_VAGUE_REGEX.exec(trimmed);
       if (extraVague) {
-        const term = extraVague[0].toLowerCase();
-        warnings.push({
-          id: `lint-vague-${term}`,
-          kind: 'adds_vague_wording',
-          severity: 'warning',
-          title: 'Adds vague wording',
-          message: `Uses unspecific wording "${extraVague[0]}" — clarify measurable criteria or keep as Builder guess.`,
-          matchedKey: `vague:${term}`,
-        });
+        const win = extractTokenWindow(
+          trimmed,
+          extraVague.index,
+          extraVague.index + extraVague[0].length,
+        );
+        const isNegated =
+          win.prevWord === 'no' ||
+          win.prevWord === 'not' ||
+          win.prevWord === 'without' ||
+          win.prevWord2 === 'not';
+        if (!isNegated) {
+          const term = extraVague[0].toLowerCase();
+          warnings.push({
+            id: `lint-vague-${term}`,
+            kind: 'adds_vague_wording',
+            severity: 'warning',
+            title: 'Adds vague wording',
+            message: `Uses unspecific wording "${extraVague[0]}" — clarify measurable criteria or keep as Builder guess.`,
+            matchedKey: `vague:${term}`,
+          });
+        }
       }
     }
   }
@@ -1504,7 +1555,9 @@ export function lintScopeEdit(
     !options?.isBuilderGuess &&
     !effectiveExcluded &&
     options?.targetStatus !== 'Missing' &&
-    warnings.every((w) => w.kind !== 'readds_excluded')
+    warnings.every(
+      (w) => w.kind !== 'readds_excluded' && w.kind !== 'drops_constraint',
+    )
   ) {
     const hasClientMessages = analysis.messages.some((m) => m.text.trim().length > 0);
     if (hasClientMessages && !matchesClientCorpus(trimmed, analysis)) {

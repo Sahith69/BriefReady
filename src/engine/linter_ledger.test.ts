@@ -5,7 +5,9 @@ import {
   applyClientReply,
   lintChecklistDismissal,
   lintScopeEdit,
+  removeChecklistItem,
   resolveScopeConflict,
+  setCardBuilderGuess,
 } from './index.ts';
 import type { EditLintKind } from './index.ts';
 
@@ -739,5 +741,43 @@ describe('Improvement 1: Live Edit Linter & Multi-Reply Ledger', () => {
     expect(health.replyLedger?.[0]?.conflictsOpened[0]?.resolvedAction).toBe('marked_unclear');
     expect(health.cards.features.items.some((i) => i.status === 'Unclear')).toBe(true);
     expect(health.replyLedger?.[1]?.settledItems.length).toBeGreaterThan(0);
+  });
+
+  it('keeps unedited checklist removals dismissed across recompute, avoids redundant unquoted_scope on drops_constraint, respects negated extra vague words, and avoids ReDoS', () => {
+    const base = analyzeBriefRequest(
+      'Build a website with a blog. Budget ₹40,000. Live no later than 15 Jan 2027.',
+    );
+
+    // 1. Removing an unedited generated checklist item must stay removed after setCardBuilderGuess (recomputeAnalysis)
+    const blogRow = base.checklist.find((r) => /blog/i.test(r.text))!;
+    expect(blogRow).toBeDefined();
+    const afterRemove = removeChecklistItem(base, blogRow.id);
+    expect(afterRemove.checklist.some((r) => r.id === blogRow.id)).toBe(false);
+    const afterRecompute = setCardBuilderGuess(afterRemove, 'goal', 'Small bakery');
+    expect(afterRecompute.checklist.some((r) => /blog/i.test(r.text))).toBe(false);
+
+    // 2. Weakening a confirmed explicit date/budget triggers drops_constraint without redundant unquoted_scope
+    const dateItem = base.items.find((i) => i.key === 'deadline_date')!;
+    const dateWarnings = lintScopeEdit('Next month', base, {
+      editingItemId: dateItem.id,
+      targetCardId: 'deadline',
+      targetStatus: 'Confirmed',
+      targetScopeTag: 'Included',
+    });
+    expect(dateWarnings.map((w) => w.kind)).toContain('drops_constraint');
+    expect(dateWarnings.map((w) => w.kind)).not.toContain('unquoted_scope');
+
+    // 3. Negated extra vague word ("not minimalist") must not trigger adds_vague_wording
+    const negVague = lintScopeEdit('Design is not minimalist', base, {
+      targetCardId: 'goal',
+    });
+    expect(negVague.some((w) => w.kind === 'adds_vague_wording')).toBe(false);
+
+    // 4. Pathological punctuation/whitespace inputs must not trigger ReDoS
+    const t0 = performance.now();
+    const commaHostile = analyzeBriefRequest(','.repeat(2500) + 'a');
+    lintScopeEdit('Add blog', commaHostile, { targetCardId: 'features' });
+    lintScopeEdit('once' + ' '.repeat(30000) + 'x', base, { targetCardId: 'features' });
+    expect(performance.now() - t0).toBeLessThan(1000);
   });
 });

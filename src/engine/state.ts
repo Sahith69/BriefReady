@@ -470,10 +470,13 @@ export function removeChecklistItem(
   checklistId: string,
 ): BriefAnalysis {
   const target = analysis.checklist.find((item) => item.id === checklistId);
+  const dismissalSourceId =
+    target?.editedFromItemId ??
+    (target && !target.id.startsWith('chk-user-') ? target.id : undefined);
   const dismissedChecklistSourceIds =
-    target?.editedFromItemId &&
-    !analysis.dismissedChecklistSourceIds?.includes(target.editedFromItemId)
-      ? [...(analysis.dismissedChecklistSourceIds ?? []), target.editedFromItemId]
+    dismissalSourceId &&
+    !analysis.dismissedChecklistSourceIds?.includes(dismissalSourceId)
+      ? [...(analysis.dismissedChecklistSourceIds ?? []), dismissalSourceId]
       : analysis.dismissedChecklistSourceIds;
 
   return {
