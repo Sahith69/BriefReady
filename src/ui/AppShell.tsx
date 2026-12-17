@@ -523,6 +523,14 @@ export function AppShell() {
                   updateAnalysis((prev) => removeChecklistItem(prev, id));
                   setLiveAnnouncement('Removed deliverable task.');
                 }}
+                onMoveToBuilderGuess={(cardId, guessText) => {
+                  updateAnalysis((prev) => {
+                    const existing = prev.cards[cardId].builderGuess?.trim();
+                    const merged = existing ? `${existing}; ${guessText}` : guessText;
+                    return setCardBuilderGuess(prev, cardId, merged);
+                  });
+                  showNotice('Moved item to Builder guess.');
+                }}
                 onCopyText={handleCopyText}
                 onSwitchTab={(tab) => handleSwitchTab(tab, true)}
               />

@@ -7,6 +7,7 @@ import {
 import type { BriefAnalysis } from '../engine/index.ts';
 import { downloadTextFile } from './clipboardExport.ts';
 import { CopyIcon, DownloadIcon, SendIcon } from './Icons.tsx';
+import { ReplyLedgerPanel } from './ReplyLedgerPanel.tsx';
 import type { KnockTabId } from './types.ts';
 
 interface RepliesTabProps {
@@ -417,6 +418,7 @@ export function RepliesTab({
           ))}
         </section>
       )}
+      <ReplyLedgerPanel hasInput={hasInput} analysis={analysis} />
     </div>
   );
 }

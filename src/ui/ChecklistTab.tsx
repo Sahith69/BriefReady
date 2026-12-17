@@ -1,11 +1,14 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CARD_ORDER,
   CARD_TITLES,
   formatChecklistForCopy,
+  lintChecklistDismissal,
+  lintScopeEdit,
 } from '../engine/index.ts';
-import type { BriefAnalysis, CardId } from '../engine/index.ts';
+import type { BriefAnalysis, CardId, ChecklistItem } from '../engine/index.ts';
 import { downloadTextFile } from './clipboardExport.ts';
+import { EditLintWarnings } from './EditLintWarnings.tsx';
 import { CopyIcon, DownloadIcon } from './Icons.tsx';
 import { StatusBadge } from './StatusBadge.tsx';
 import { getChecklistVisual } from './statusMeta.ts';
@@ -18,8 +21,16 @@ interface ChecklistTabProps {
   onEditItem: (checklistId: string, text: string) => void;
   onAddItem: (cardId: CardId, text: string) => void;
   onRemoveItem: (checklistId: string) => void;
+  onMoveToBuilderGuess?: (cardId: CardId, guessText: string) => void;
   onCopyText: (label: string, text: string) => void;
   onSwitchTab: (tab: KnockTabId) => void;
+}
+
+function sourceItemIdForChecklistRow(row: ChecklistItem): string | undefined {
+  const origin = row.editedFromItemId ?? row.id;
+  return origin.startsWith('chk-') && !origin.startsWith('chk-user-')
+    ? origin.slice(4)
+    : undefined;
 }
 
 export function ChecklistTab({
@@ -29,6 +40,7 @@ export function ChecklistTab({
   onEditItem,
   onAddItem,
   onRemoveItem,
+  onMoveToBuilderGuess,
   onCopyText,
   onSwitchTab,
 }: ChecklistTabProps) {
@@ -36,9 +48,12 @@ export function ChecklistTab({
   const [newTaskText, setNewTaskText] = useState('');
   const [newTaskError, setNewTaskError] = useState<string | null>(null);
   const [newTaskCard, setNewTaskCard] = useState<CardId>('features');
+  const [keptAddWarningKey, setKeptAddWarningKey] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draftText, setDraftText] = useState('');
   const [editError, setEditError] = useState<string | null>(null);
+  const [keptEditWarningKey, setKeptEditWarningKey] = useState<string | null>(null);
+  const [pendingDismissId, setPendingDismissId] = useState<string | null>(null);
 
   const editInputRef = useRef<HTMLInputElement | null>(null);
   const newTaskInputRef = useRef<HTMLInputElement | null>(null);
@@ -48,6 +63,32 @@ export function ChecklistTab({
 
   const checklistCopy = formatChecklistForCopy(analysis);
   const completedCount = analysis.checklist.filter((c) => c.checked).length;
+
+  const editingRow = editingId
+    ? analysis.checklist.find((r) => r.id === editingId)
+    : undefined;
+  const editWarningKey = editingRow ? `${editingRow.id}:${draftText}` : '';
+  const liveRowWarnings = useMemo(() => {
+    if (!editingRow || !draftText.trim()) {
+      return [];
+    }
+    return lintScopeEdit(draftText, analysis, {
+      targetCardId: editingRow.cardId,
+      editingItemId: sourceItemIdForChecklistRow(editingRow),
+      isBuilderGuess: false,
+    });
+  }, [analysis, draftText, editingRow]);
+
+  const addWarningKey = `${newTaskCard}:${newTaskText}`;
+  const liveAddWarnings = useMemo(() => {
+    if (!hasInput || !newTaskText.trim()) {
+      return [];
+    }
+    return lintScopeEdit(newTaskText, analysis, {
+      targetCardId: newTaskCard,
+      isBuilderGuess: false,
+    });
+  }, [analysis, hasInput, newTaskCard, newTaskText]);
 
   useEffect(() => {
     if (editingId) {
@@ -81,6 +122,7 @@ export function ChecklistTab({
     onAddItem(newTaskCard, newTaskText);
     setNewTaskText('');
     setNewTaskError(null);
+    setKeptAddWarningKey(null);
   };
 
   const commitEdit = (id: string) => {
@@ -93,6 +135,7 @@ export function ChecklistTab({
     onEditItem(id, draftText);
     setEditingId(null);
     setEditError(null);
+    setKeptEditWarningKey(null);
   };
 
   const cancelEdit = () => {
@@ -101,6 +144,18 @@ export function ChecklistTab({
     }
     setEditingId(null);
     setEditError(null);
+    setKeptEditWarningKey(null);
+  };
+
+  const handleRequestRemove = (row: ChecklistItem) => {
+    const dismissalWarning = lintChecklistDismissal(row, analysis);
+    if (dismissalWarning && pendingDismissId !== row.id) {
+      setPendingDismissId(row.id);
+      return;
+    }
+    setPendingDismissId(null);
+    onRemoveItem(row.id);
+    queueMicrotask(() => deliverablesHeadingRef.current?.focus());
   };
 
   return (
@@ -209,6 +264,10 @@ export function ChecklistTab({
 
             {analysis.checklist.map((row) => {
               const editErrId = `chk-edit-err-${row.id}`;
+              const dismissalWarning =
+                pendingDismissId === row.id
+                  ? lintChecklistDismissal(row, analysis)
+                  : null;
               return (
                 <div key={row.id} className="kn-well">
                   <div className="kn-row-between" style={{ marginBottom: '8px' }}>
@@ -232,27 +291,38 @@ export function ChecklistTab({
                           setEditingId(row.id);
                           setDraftText(row.text);
                           setEditError(null);
+                          setKeptEditWarningKey(null);
+                          setPendingDismissId(null);
                         }}
                       >
                         Edit
                       </button>
-                      {row.provenance === 'builder' && (
-                        <button
-                          type="button"
-                          className="btn-secondary btn-sm btn-danger-quiet"
-                          aria-label={`Remove: ${row.text}`}
-                          onClick={() => {
-                            onRemoveItem(row.id);
-                            queueMicrotask(() =>
-                              deliverablesHeadingRef.current?.focus(),
-                            );
-                          }}
-                        >
-                          Remove
-                        </button>
-                      )}
+                      <button
+                        type="button"
+                        className="btn-secondary btn-sm btn-danger-quiet"
+                        aria-label={`Remove: ${row.text}`}
+                        onClick={() => handleRequestRemove(row)}
+                      >
+                        Remove
+                      </button>
                     </span>
                   </div>
+
+                  {dismissalWarning && (
+                    <EditLintWarnings
+                      warnings={[dismissalWarning]}
+                      revertLabel="Keep item"
+                      keepAnywayLabel="Remove anyway"
+                      onRevert={() => setPendingDismissId(null)}
+                      onKeepAnyway={() => {
+                        setPendingDismissId(null);
+                        onRemoveItem(row.id);
+                        queueMicrotask(() =>
+                          deliverablesHeadingRef.current?.focus(),
+                        );
+                      }}
+                    />
+                  )}
 
                   {editingId === row.id ? (
                     <div
@@ -291,6 +361,20 @@ export function ChecklistTab({
                           {editError}
                         </p>
                       )}
+                      <EditLintWarnings
+                        warnings={liveRowWarnings}
+                        dismissed={keptEditWarningKey === editWarningKey}
+                        onRevert={cancelEdit}
+                        onMoveToBuilderGuess={
+                          onMoveToBuilderGuess
+                            ? () => {
+                                onMoveToBuilderGuess(row.cardId, draftText.trim());
+                                cancelEdit();
+                              }
+                            : undefined
+                        }
+                        onKeepAnyway={() => setKeptEditWarningKey(editWarningKey)}
+                      />
                       <div className="kn-row-wrap">
                         <button
                           type="button"
@@ -397,6 +481,25 @@ export function ChecklistTab({
                   {newTaskError}
                 </p>
               )}
+              <EditLintWarnings
+                warnings={liveAddWarnings}
+                dismissed={keptAddWarningKey === addWarningKey}
+                revertLabel="Clear draft"
+                onRevert={() => {
+                  setNewTaskText('');
+                  setKeptAddWarningKey(null);
+                }}
+                onMoveToBuilderGuess={
+                  onMoveToBuilderGuess && newTaskText.trim()
+                    ? () => {
+                        onMoveToBuilderGuess(newTaskCard, newTaskText.trim());
+                        setNewTaskText('');
+                        setKeptAddWarningKey(null);
+                      }
+                    : undefined
+                }
+                onKeepAnyway={() => setKeptAddWarningKey(addWarningKey)}
+              />
             </div>
             <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
               <button type="submit" className="btn-primary btn-sm">

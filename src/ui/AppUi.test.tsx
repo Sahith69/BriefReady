@@ -1,8 +1,17 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { analyzeBriefRequest, applyClientReply } from '../engine/index.ts';
+import {
+  SUPPORTED_LINT_CONCEPT_GROUPS,
+  analyzeBriefRequest,
+  applyClientReply,
+  lintScopeEdit,
+  resolveScopeConflict,
+  setCardBuilderGuess,
+} from '../engine/index.ts';
 import { AppShell } from './AppShell.tsx';
 import { BriefCardsTab } from './BriefCardsTab.tsx';
+import { ChecklistTab } from './ChecklistTab.tsx';
+import { EditLintWarnings } from './EditLintWarnings.tsx';
 import { HighlightedText } from './HighlightedText.tsx';
 import { RepliesTab } from './RepliesTab.tsx';
 import { RequestReviewTab } from './RequestReviewTab.tsx';
@@ -416,5 +425,91 @@ describe('BriefReady production UI rendering, persistence, and XSS safety', () =
     expect(longHtml).toContain('Showing 1–5 of 12 · Page 1 of 3');
     expect(longHtml).toContain('Confirmed (12)');
     expect(longHtml).toContain('Unclear (1)');
+  });
+
+  it('renders live edit linter warnings, non-blocking recovery buttons, concept group list, and multi-reply ledger state', () => {
+    const base = analyzeBriefRequest(
+      "Bakery website with online ordering using UPI. We don't need a blog, and no login. Live no later than 15 Jan 2027.",
+    );
+    const withBlockedGuess = setCardBuilderGuess(base, 'features', 'Maybe add a blog later');
+    const briefHtml = renderToStaticMarkup(
+      <BriefCardsTab
+        hasInput
+        analysis={withBlockedGuess}
+        onUpdateItem={() => {}}
+        onSetBuilderGuess={() => {}}
+        onCopyText={() => {}}
+        onSwitchTab={() => {}}
+        defaultExpanded
+      />,
+    );
+    expect(briefHtml).toContain(
+      `Live edit linter active (${SUPPORTED_LINT_CONCEPT_GROUPS.length} concept groups)`,
+    );
+    expect(briefHtml).toContain('Re-adds excluded scope');
+    expect(briefHtml).toContain('Clear guess');
+    expect(briefHtml).toContain('Keep anyway');
+
+    const editWarnings = lintScopeEdit('Add newsletter signup', base, {
+      targetCardId: 'features',
+    });
+    const warnHtml = renderToStaticMarkup(
+      <EditLintWarnings
+        warnings={editWarnings}
+        onRevert={() => {}}
+        onMoveToBuilderGuess={() => {}}
+        onKeepAnyway={() => {}}
+      />,
+    );
+    expect(warnHtml).toContain('Unquoted scope');
+    expect(warnHtml).toContain('Revert edit');
+    expect(warnHtml).toContain('Move to Builder guess');
+    expect(warnHtml).toContain('Keep anyway');
+
+    const checklistHtml = renderToStaticMarkup(
+      <ChecklistTab
+        hasInput
+        analysis={base}
+        onToggleItem={() => {}}
+        onEditItem={() => {}}
+        onAddItem={() => {}}
+        onRemoveItem={() => {}}
+        onMoveToBuilderGuess={() => {}}
+        onCopyText={() => {}}
+        onSwitchTab={() => {}}
+      />,
+    );
+    expect(checklistHtml).toContain('Remove:');
+
+    const r1 = applyClientReply(base, 'Sounds good');
+    const r2 = applyClientReply(r1, "Launch on 20 Jan 2027, and we'll send photos.");
+    const resolved =
+      r2.conflicts[0] !== undefined
+        ? resolveScopeConflict(r2, r2.conflicts[0].id, 'kept_original')
+        : r2;
+
+    const repliesHtml = renderToStaticMarkup(
+      <RepliesTab
+        hasInput
+        analysis={resolved}
+        onApplyReply={() => {}}
+        onResolveConflict={() => {}}
+        onCopyText={() => {}}
+        onSwitchTab={() => {}}
+      />,
+    );
+    expect(repliesHtml).toContain('Reply Ledger (2)');
+    expect(repliesHtml).toContain('Ignored as vague');
+    expect(repliesHtml).toContain('Settled items');
+    expect(repliesHtml).toContain('Resolved: kept original');
+
+    const store = createMemoryStorage();
+    saveWorkspace({ rawText: base.messages[0].text, analysis: resolved }, store);
+    expect(loadSavedWorkspace(store)?.analysis.replyLedger?.length).toBe(2);
+
+    const corrupt = JSON.parse(store.getItem('briefready.workspace.v1')!);
+    corrupt.analysis.replyLedger = [{ id: 123 }];
+    store.setItem('briefready.workspace.v1', JSON.stringify(corrupt));
+    expect(loadSavedWorkspace(store)).toBeNull();
   });
 });

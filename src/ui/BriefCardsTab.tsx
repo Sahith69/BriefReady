@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CARD_ORDER,
+  SUPPORTED_LINT_CONCEPT_GROUPS,
   formatBriefForCopy,
   getCardNextActionHints,
+  lintScopeEdit,
 } from '../engine/index.ts';
 import type {
   BriefAnalysis,
@@ -13,6 +15,7 @@ import type {
   ScopeTag,
 } from '../engine/index.ts';
 import { downloadTextFile } from './clipboardExport.ts';
+import { EditLintWarnings } from './EditLintWarnings.tsx';
 import { ChevronIcon, CopyIcon, DownloadIcon, ScopeAreaIcon } from './Icons.tsx';
 import { StatusBadge } from './StatusBadge.tsx';
 import { getCardReadinessVisual, getItemVisual } from './statusMeta.ts';
@@ -30,6 +33,7 @@ interface BriefCardsTabProps {
 
 interface EditingItemState {
   itemId: string;
+  cardId: CardId;
   text: string;
   status: PointStatus;
   scopeTag: ScopeTag;
@@ -72,6 +76,8 @@ export function BriefCardsTab({
     return init;
   });
   const [editing, setEditing] = useState<EditingItemState | null>(null);
+  const [keptEditWarningKey, setKeptEditWarningKey] = useState<string | null>(null);
+  const [keptGuessWarnings, setKeptGuessWarnings] = useState<Record<string, string>>({});
 
   const editInputRef = useRef<HTMLInputElement | null>(null);
   const editBtnRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
@@ -82,6 +88,22 @@ export function BriefCardsTab({
   const briefText = formatBriefForCopy(analysis);
   const nextActionHints = getCardNextActionHints(analysis.items);
   const allExpanded = CARD_ORDER.every((id) => Boolean(expandedCards[id]));
+
+  const editingLintKey = editing
+    ? `${editing.itemId}:${editing.text}:${editing.status}:${editing.scopeTag}`
+    : '';
+  const liveEditWarnings = useMemo(() => {
+    if (!editing || !editing.text.trim()) {
+      return [];
+    }
+    return lintScopeEdit(editing.text, analysis, {
+      editingItemId: editing.itemId,
+      targetCardId: editing.cardId,
+      targetStatus: editing.status,
+      targetScopeTag: editing.status === 'Confirmed' ? editing.scopeTag : undefined,
+      isBuilderGuess: false,
+    });
+  }, [analysis, editing]);
 
   const toggleAllCards = () => {
     const nextState = !allExpanded;
@@ -114,8 +136,10 @@ export function BriefCardsTab({
 
   const startEdit = (item: BriefItem) => {
     restoreFocusCardRef.current = item.cardId;
+    setKeptEditWarningKey(null);
     setEditing({
       itemId: item.id,
+      cardId: item.cardId,
       text: item.text,
       status: item.status,
       scopeTag: item.scopeTag ?? 'Included',
@@ -127,7 +151,20 @@ export function BriefCardsTab({
     if (editing) {
       restoreFocusIdRef.current = editing.itemId;
       setEditing(null);
+      setKeptEditWarningKey(null);
     }
+  };
+
+  const moveEditingToBuilderGuess = () => {
+    if (!editing || !editing.text.trim()) {
+      return;
+    }
+    const existingGuess = analysis.cards[editing.cardId].builderGuess?.trim();
+    const nextGuess = existingGuess
+      ? `${existingGuess}; ${editing.text.trim()}`
+      : editing.text.trim();
+    onSetBuilderGuess(editing.cardId, nextGuess);
+    cancelEdit();
   };
 
   const commitEdit = () => {
@@ -213,6 +250,18 @@ export function BriefCardsTab({
             </button>
           </div>
         </div>
+        <details className="kn-details" style={{ marginTop: '10px' }}>
+          <summary className="kn-details-summary">
+            Live edit linter active ({SUPPORTED_LINT_CONCEPT_GROUPS.length} concept groups)
+          </summary>
+          <div className="kn-concept-chip-grid" style={{ marginTop: '8px' }}>
+            {SUPPORTED_LINT_CONCEPT_GROUPS.map((g) => (
+              <span key={g.concept} className="tag-neutral">
+                {g.label}
+              </span>
+            ))}
+          </div>
+        </details>
       </div>
 
       {!hasInput ? (
@@ -433,6 +482,13 @@ export function BriefCardsTab({
                                       {editing.error}
                                     </p>
                                   )}
+                                  <EditLintWarnings
+                                    warnings={liveEditWarnings}
+                                    dismissed={keptEditWarningKey === editingLintKey}
+                                    onRevert={cancelEdit}
+                                    onMoveToBuilderGuess={moveEditingToBuilderGuess}
+                                    onKeepAnyway={() => setKeptEditWarningKey(editingLintKey)}
+                                  />
                                   <div className="kn-row-wrap" style={{ alignItems: 'flex-end' }}>
                                     <div>
                                       <label htmlFor={`edit-status-${item.id}`} className="kn-caption" style={{ display: 'block', marginBottom: '4px' }}>
@@ -512,6 +568,25 @@ export function BriefCardsTab({
                             value={card.builderGuess ?? ''}
                             onChange={(e) => onSetBuilderGuess(cardId, e.target.value)}
                             placeholder={`Add a builder guess (not confirmed) for ${card.title}...`}
+                          />
+                          <EditLintWarnings
+                            warnings={
+                              card.builderGuess?.trim()
+                                ? lintScopeEdit(card.builderGuess, analysis, {
+                                    targetCardId: cardId,
+                                    isBuilderGuess: true,
+                                  })
+                                : []
+                            }
+                            dismissed={keptGuessWarnings[cardId] === (card.builderGuess ?? '')}
+                            revertLabel="Clear guess"
+                            onRevert={() => onSetBuilderGuess(cardId, '')}
+                            onKeepAnyway={() =>
+                              setKeptGuessWarnings((prev) => ({
+                                ...prev,
+                                [cardId]: card.builderGuess ?? '',
+                              }))
+                            }
                           />
                         </div>
                       </div>

@@ -207,6 +207,46 @@ function isValidConflict(conflict: unknown): boolean {
   );
 }
 
+function isValidReplyLedgerEntry(entry: unknown): boolean {
+  if (!isPlainRecord(entry)) {
+    return false;
+  }
+  if (
+    typeof entry.id !== 'string' ||
+    typeof entry.replyNumber !== 'number' ||
+    typeof entry.messageId !== 'string' ||
+    typeof entry.label !== 'string' ||
+    typeof entry.quoteSnippet !== 'string' ||
+    typeof entry.ignoredAsVague !== 'boolean' ||
+    (entry.ignoreReason !== undefined && typeof entry.ignoreReason !== 'string') ||
+    !Array.isArray(entry.settledItems) ||
+    !Array.isArray(entry.conflictsOpened)
+  ) {
+    return false;
+  }
+  const settledValid = entry.settledItems.every(
+    (s) =>
+      isPlainRecord(s) &&
+      typeof s.itemId === 'string' &&
+      typeof s.text === 'string' &&
+      typeof s.cardId === 'string' &&
+      VALID_CARD_IDS.has(s.cardId) &&
+      (s.scopeTag === undefined || VALID_SCOPE_TAGS.has(s.scopeTag as ScopeTag)) &&
+      (s.quote === undefined || typeof s.quote === 'string'),
+  );
+  const conflictsValid = entry.conflictsOpened.every(
+    (c) =>
+      isPlainRecord(c) &&
+      typeof c.conflictId === 'string' &&
+      typeof c.summary === 'string' &&
+      (c.resolvedAction === undefined ||
+        c.resolvedAction === 'kept_original' ||
+        c.resolvedAction === 'adopted_reply' ||
+        c.resolvedAction === 'marked_unclear'),
+  );
+  return settledValid && conflictsValid;
+}
+
 function isValidAnalysis(value: unknown): value is BriefAnalysis {
   if (!isPlainRecord(value)) {
     return false;
@@ -258,6 +298,13 @@ function isValidAnalysis(value: unknown): value is BriefAnalysis {
     ) {
       return false;
     }
+  }
+  if (
+    value.replyLedger !== undefined &&
+    (!Array.isArray(value.replyLedger) ||
+      !value.replyLedger.every(isValidReplyLedgerEntry))
+  ) {
+    return false;
   }
   return true;
 }
