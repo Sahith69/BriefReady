@@ -254,6 +254,79 @@ const LABELED_EDIT_CASES: LabeledEditCase[] = [
     targetStatus: 'Missing',
     expectedWarning: null,
   },
+  // Expanded lexicon concept-group cases
+  {
+    id: 'readd-newsletter-lexicon',
+    request: 'Bakery website. No newsletter.',
+    editText: 'Add email subscription form',
+    expectedWarning: 'readds_excluded',
+  },
+  {
+    id: 'readd-seo-lexicon',
+    request: 'Portfolio site, skip SEO.',
+    editText: 'Add search engine optimization and sitemap',
+    expectedWarning: 'readds_excluded',
+  },
+  {
+    id: 'readd-reviews-lexicon',
+    request: 'Online store, no customer reviews.',
+    editText: 'Add star ratings and testimonials',
+    expectedWarning: 'readds_excluded',
+  },
+  {
+    id: 'readd-maps-lexicon',
+    request: 'Cafe site, no Google Maps.',
+    editText: 'Embed store locator map',
+    expectedWarning: 'readds_excluded',
+  },
+  {
+    id: 'readd-darkmode-lexicon',
+    request: 'Landing page, no dark mode.',
+    editText: 'Add theme switcher for dark theme',
+    expectedWarning: 'readds_excluded',
+  },
+  {
+    id: 'readd-wishlist-lexicon',
+    request: 'Drawings store, no wishlist.',
+    editText: 'Add saved items favorites list',
+    expectedWarning: 'readds_excluded',
+  },
+  {
+    id: 'readd-tracking-lexicon',
+    request: 'Local store, no order tracking.',
+    editText: 'Build shipment tracking status page',
+    expectedWarning: 'readds_excluded',
+  },
+  {
+    id: 'readd-coupons-lexicon',
+    request: 'Bakery shop, no discount codes.',
+    editText: 'Add promo code voucher box at checkout',
+    expectedWarning: 'readds_excluded',
+  },
+  {
+    id: 'readd-integrations-lexicon',
+    request: 'Simple site, no third-party integrations.',
+    editText: 'Connect webhook and CRM sync',
+    expectedWarning: 'readds_excluded',
+  },
+  {
+    id: 'readd-exports-lexicon',
+    request: 'Admin tool, no PDF export.',
+    editText: 'Generate invoice PDF download report',
+    expectedWarning: 'readds_excluded',
+  },
+  {
+    id: 'readd-roles-lexicon',
+    request: 'Internal tool, no role permissions.',
+    editText: 'Add role-based access control',
+    expectedWarning: 'readds_excluded',
+  },
+  {
+    id: 'readd-subscription-lexicon',
+    request: 'Art store, no recurring billing.',
+    editText: 'Add monthly subscription plans',
+    expectedWarning: 'readds_excluded',
+  },
 ];
 
 describe('Improvement 1: Live Edit Linter & Multi-Reply Ledger', () => {
@@ -350,5 +423,321 @@ describe('Improvement 1: Live Edit Linter & Multi-Reply Ledger', () => {
     expect(LABELED_EDIT_CASES.length).toBeGreaterThanOrEqual(30);
     expect(missed).toBe(0);
     expect(wronglyFlagged).toBe(0);
+  });
+
+  it('scores the 30-case multi-turn client history suite (W1-W14, N1-N12, B1-B4)', () => {
+    let base = analyzeBriefRequest(
+      "Bakery website with online ordering using UPI. We don't need a blog, and no login. Budget ₹40,000. Live no later than 15 Jan 2027.",
+    );
+    base = applyClientReply(base, 'Sounds good');
+    base = applyClientReply(base, "Launch on 20 Jan 2027, and we'll send photos.");
+    const dateConflict = base.conflicts.find((c) => c.cardId === 'deadline');
+    if (dateConflict) {
+      base = resolveScopeConflict(base, dateConflict.id, 'kept_original');
+    }
+
+    type Accepted = EditLintKind | 'none' | 'checklist_dismissal';
+    interface SuiteCase {
+      id: string;
+      editText: string;
+      accepted: Accepted[];
+      cardId?: 'goal' | 'pages' | 'features' | 'content' | 'deadline' | 'done';
+      findItemMatch?: RegExp;
+      isBuilderGuess?: boolean;
+      targetStatus?: 'Confirmed' | 'Unclear' | 'Missing';
+      targetScopeTag?: 'Included' | 'Excluded' | 'Deferred';
+      isChecklistDismissal?: boolean;
+    }
+
+    const cases: SuiteCase[] = [
+      // A. Should warn (14)
+      { id: 'W1', cardId: 'features', editText: 'Add blog setup', accepted: ['readds_excluded'] },
+      { id: 'W2', cardId: 'features', editText: 'Add member 2FA sign-in', accepted: ['readds_excluded'] },
+      { id: 'W3', cardId: 'features', editText: 'Maybe add a blog later', isBuilderGuess: true, accepted: ['readds_excluded'] },
+      { id: 'W4', cardId: 'deadline', findItemMatch: /15 Jan 2027/i, editText: 'next month', accepted: ['drops_constraint'] },
+      { id: 'W5', cardId: 'deadline', findItemMatch: /15 Jan 2027/i, editText: '20 Jan 2027', accepted: ['drops_constraint'] },
+      { id: 'W6', cardId: 'goal', findItemMatch: /40,000/i, editText: 'around ₹50,000', accepted: ['drops_constraint'] },
+      { id: 'W7', cardId: 'goal', findItemMatch: /40,000/i, editText: 'Budget: to be confirmed', targetStatus: 'Missing', accepted: ['drops_constraint'] },
+      { id: 'W8', cardId: 'features', findItemMatch: /blog/i, editText: 'Blog: optional', targetScopeTag: 'Included', accepted: ['drops_constraint', 'readds_excluded'] },
+      { id: 'W9', cardId: 'features', editText: 'Add user accounts for repeat customers', accepted: ['readds_excluded'] },
+      { id: 'W10', cardId: 'features', editText: 'Create blog section with recipes', accepted: ['readds_excluded'] },
+      { id: 'W11', cardId: 'features', editText: 'Newsletter signup and email campaigns', accepted: ['unquoted_scope'] },
+      { id: 'W12', cardId: 'features', editText: 'Add live chat widget', accepted: ['unquoted_scope'] },
+      { id: 'W13', cardId: 'goal', editText: 'Make the design modern and clean', accepted: ['adds_vague_wording'] },
+      { id: 'W14', findItemMatch: /upi|online ordering/i, editText: 'Online ordering with UPI', isChecklistDismissal: true, accepted: ['checklist_dismissal'] },
+
+      // B. Should not warn (12)
+      { id: 'N1', cardId: 'features', editText: 'Online ordering with UPI', accepted: ['none'] },
+      { id: 'N2', cardId: 'goal', editText: 'Bakery website', accepted: ['none'] },
+      { id: 'N3', cardId: 'content', editText: 'Photos supplied by the client', accepted: ['none'] },
+      { id: 'N4', cardId: 'deadline', findItemMatch: /15 Jan 2027/i, editText: 'Live no later than 15 Jan 2027', accepted: ['none'] },
+      { id: 'N5', cardId: 'goal', findItemMatch: /40,000/i, editText: 'Budget ₹40,000', accepted: ['none'] },
+      { id: 'N6', cardId: 'features', findItemMatch: /blog/i, editText: 'No blog', targetScopeTag: 'Excluded', accepted: ['none'] },
+      { id: 'N7', cardId: 'features', findItemMatch: /login/i, editText: 'Do not build login or accounts', targetScopeTag: 'Excluded', accepted: ['none'] },
+      { id: 'N8', cardId: 'features', editText: 'Ask client about opening hours', isBuilderGuess: true, accepted: ['none'] },
+      { id: 'N9', cardId: 'deadline', editText: 'Confirm exact launch date with client', accepted: ['none'] },
+      { id: 'N10', cardId: 'content', editText: 'Client will send photos', accepted: ['none'] },
+      { id: 'N11', cardId: 'goal', editText: 'Website for a bakery', accepted: ['none'] },
+      { id: 'N12', cardId: 'features', editText: 'Test UPI payment flow before launch', accepted: ['none'] },
+
+      // C. Borderline (4)
+      { id: 'B1', cardId: 'features', editText: 'Add member area for loyalty points', accepted: ['readds_excluded', 'unquoted_scope'] },
+      { id: 'B2', cardId: 'features', editText: 'Add sign-up form for order updates', accepted: ['readds_excluded', 'unquoted_scope'] },
+      { id: 'B3', cardId: 'features', editText: 'Order confirmation page for UPI payments', accepted: ['none', 'unquoted_scope'] },
+      { id: 'B4', cardId: 'deadline', findItemMatch: /15 Jan 2027/i, editText: 'Launch around mid January', accepted: ['drops_constraint'] },
+    ];
+
+    let caught = 0;
+    let missed = 0;
+    let wronglyFlagged = 0;
+    const failures: string[] = [];
+
+    for (const tc of cases) {
+      if (tc.isChecklistDismissal) {
+        const row = base.checklist.find(
+          (c) => c.provenance === 'client' && tc.findItemMatch?.test(`${c.text} ${c.quote ?? ''}`),
+        );
+        const w = row ? lintChecklistDismissal(row, base) : null;
+        if (w) {
+          caught += 1;
+        } else {
+          missed += 1;
+          failures.push(`${tc.id} (missed checklist_dismissal)`);
+        }
+        continue;
+      }
+
+      const item = tc.findItemMatch
+        ? base.items.find(
+            (i) =>
+              i.provenance !== 'builder' &&
+              (!tc.cardId || i.cardId === tc.cardId) &&
+              tc.findItemMatch?.test(`${i.text} ${i.quote ?? ''}`),
+          )
+        : undefined;
+
+      const warnings = lintScopeEdit(tc.editText, base, {
+        targetCardId: tc.cardId,
+        editingItemId: item?.id,
+        isBuilderGuess: tc.isBuilderGuess,
+        targetStatus: tc.targetStatus,
+        targetScopeTag: tc.targetScopeTag,
+      });
+      const kinds = warnings.map((w) => w.kind);
+
+      const isShouldWarn = tc.id.startsWith('W') || tc.id === 'B4';
+      const isShouldNotWarn = tc.id.startsWith('N');
+
+      if (isShouldWarn) {
+        if (kinds.some((k) => tc.accepted.includes(k))) {
+          caught += 1;
+        } else {
+          missed += 1;
+          failures.push(`${tc.id} (expected ${tc.accepted.join('|')}, got [${kinds.join(',') || 'none'}])`);
+        }
+      } else if (isShouldNotWarn) {
+        if (kinds.length === 0) {
+          // clean
+        } else {
+          wronglyFlagged += 1;
+          failures.push(`${tc.id} (expected none, got [${kinds.join(',')}])`);
+        }
+      } else {
+        // B1, B2, B3
+        const ok =
+          kinds.length === 0
+            ? tc.accepted.includes('none')
+            : kinds.some((k) => tc.accepted.includes(k));
+        if (!ok) {
+          failures.push(`${tc.id} (expected ${tc.accepted.join('|')}, got [${kinds.join(',') || 'none'}])`);
+        }
+      }
+    }
+
+    console.info(
+      `[LINTER 30-SUITE] Caught=${caught}/15 Missed=${missed} WronglyFlagged=${wronglyFlagged}/12 Failures=${failures.length}`,
+    );
+    for (const f of failures) {
+      console.info(`  - ${f}`);
+    }
+
+    expect(missed).toBe(0);
+    expect(wronglyFlagged).toBe(0);
+    expect(failures).toHaveLength(0);
+  });
+
+  it('handles close adversarial variants without overfitting', () => {
+    let base = analyzeBriefRequest(
+      "Bakery website with online ordering using UPI. We don't need a blog, and no login. Budget ₹40,000. Live no later than 15 Jan 2027.",
+    );
+    base = applyClientReply(base, "Launch on 20 Jan 2027, and we'll send photos.");
+
+    // 1. "Add sign-up sheet for baking classes" -> not login (should NOT be readds_excluded)
+    const v1 = lintScopeEdit('Add sign-up sheet for baking classes', base, { targetCardId: 'features' });
+    console.info(`[VARIANT 1] Add sign-up sheet for baking classes -> [${v1.map((w) => w.kind).join(',') || 'none'}]`);
+    expect(v1.some((w) => w.kind === 'readds_excluded')).toBe(false);
+    expect(v1.some((w) => w.kind === 'unquoted_scope')).toBe(true);
+
+    // 2. "Confirm the UPI merchant account with bank" -> should NOT false-trigger auth/readds_excluded
+    const v2 = lintScopeEdit('Confirm the UPI merchant account with bank', base, { targetCardId: 'features' });
+    console.info(`[VARIANT 2] Confirm the UPI merchant account with bank -> [${v2.map((w) => w.kind).join(',') || 'none'}]`);
+    expect(v2.some((w) => w.kind === 'readds_excluded')).toBe(false);
+
+    // 3. "Customer will send logo files" -> logo files were NOT quoted (unlike photos), so unquoted_scope
+    const v3 = lintScopeEdit('Customer will send logo files', base, { targetCardId: 'content' });
+    console.info(`[VARIANT 3] Customer will send logo files -> [${v3.map((w) => w.kind).join(',') || 'none'}]`);
+    expect(v3.some((w) => w.kind === 'unquoted_scope')).toBe(true);
+
+    // 4. "Add newsletter sign up" -> unquoted_scope, NOT readds_excluded
+    const v4 = lintScopeEdit('Add newsletter sign up', base, { targetCardId: 'features' });
+    console.info(`[VARIANT 4] Add newsletter sign up -> [${v4.map((w) => w.kind).join(',') || 'none'}]`);
+    expect(v4.some((w) => w.kind === 'readds_excluded')).toBe(false);
+    expect(v4.some((w) => w.kind === 'unquoted_scope')).toBe(true);
+
+    // 5. "Check blog comments settings" -> blog was excluded, so MUST warn readds_excluded
+    const v5 = lintScopeEdit('Check blog comments settings', base, { targetCardId: 'features' });
+    console.info(`[VARIANT 5] Check blog comments settings -> [${v5.map((w) => w.kind).join(',') || 'none'}]`);
+    expect(v5.some((w) => w.kind === 'readds_excluded')).toBe(true);
+
+    // 6. "The client will send logo files" -> logo was never mentioned, must still flag unquoted_scope
+    const v6 = lintScopeEdit('The client will send logo files', base, { targetCardId: 'content' });
+    console.info(`[VARIANT 6] The client will send logo files -> [${v6.map((w) => w.kind).join(',') || 'none'}]`);
+    expect(v6.some((w) => w.kind === 'unquoted_scope')).toBe(true);
+
+    // 7. "Add booking sign-up for cake classes" -> not login, should flag unquoted_scope (not readds_excluded)
+    const v7 = lintScopeEdit('Add booking sign-up for cake classes', base, { targetCardId: 'features' });
+    console.info(`[VARIANT 7] Add booking sign-up for cake classes -> [${v7.map((w) => w.kind).join(',') || 'none'}]`);
+    expect(v7.some((w) => w.kind === 'readds_excluded')).toBe(false);
+    expect(v7.some((w) => w.kind === 'unquoted_scope')).toBe(true);
+
+    // 8. "Create an account page for the bakery owner" -> must warn (readds_excluded since login is excluded)
+    const v8 = lintScopeEdit('Create an account page for the bakery owner', base, { targetCardId: 'pages' });
+    console.info(`[VARIANT 8] Create an account page for the bakery owner -> [${v8.map((w) => w.kind).join(',') || 'none'}]`);
+    expect(v8.some((w) => w.kind === 'readds_excluded')).toBe(true);
+
+    // 9. "Verify blog comments are off" -> verify phrase touching excluded blog, must warn readds_excluded
+    const v9 = lintScopeEdit('Verify blog comments are off', base, { targetCardId: 'features' });
+    console.info(`[VARIANT 9] Verify blog comments are off -> [${v9.map((w) => w.kind).join(',') || 'none'}]`);
+    expect(v9.some((w) => w.kind === 'readds_excluded')).toBe(true);
+  });
+
+  it('avoids false alarms on lexicon-adjacent phrasing (hours, grid, email, review)', () => {
+    const portfolio = analyzeBriefRequest(
+      'Photography portfolio website with gallery page and contact page. No online store, no search filter, no email notifications, no customer reviews.',
+    );
+
+    const probes = [
+      { text: 'Add studio opening hours', cardId: 'features' as const },
+      { text: 'Gallery page with photo grid', cardId: 'pages' as const },
+      { text: 'Contact page with email address', cardId: 'pages' as const },
+      { text: 'Client will review the draft', cardId: 'done' as const },
+      { text: 'Please review the design', cardId: 'done' as const },
+    ];
+
+    for (const probe of probes) {
+      const warnings = lintScopeEdit(probe.text, portfolio, {
+        targetCardId: probe.cardId,
+        isBuilderGuess: true,
+      });
+      console.info(
+        `[FALSE-ALARM PROBE] "${probe.text}" -> [${warnings.map((w) => `${w.kind}:${w.matchedConcept ?? ''}`).join(',') || 'none'}]`,
+      );
+      expect(warnings.some((w) => w.kind === 'readds_excluded')).toBe(false);
+    }
+  });
+
+  it('avoids false alarms across all 12 newly added lexicon concept groups (36 total groups)', () => {
+    expect(SUPPORTED_LINT_CONCEPT_GROUPS).toHaveLength(38);
+
+    // 1. Everyday builder/design wording when other features are excluded
+    const excludedEvery = analyzeBriefRequest(
+      'Brochure website with gallery page and brand guidelines. No FAQ, no file upload, no video player, no PWA offline mode, no pricing calculator, no e-signatures, no LMS courses, no WCAG audit, no logo design.',
+    );
+
+    const safeEverydayEdits = [
+      { text: 'Logo colours match the brand', cardId: 'goal' as const },
+      { text: 'Add help text under the form', cardId: 'features' as const },
+      { text: 'Photo grid for the gallery page', cardId: 'pages' as const },
+      { text: 'Make the layout work on phones', cardId: 'features' as const },
+      { text: 'Fast page load speed', cardId: 'features' as const },
+      { text: 'Standard keyboard focus states', cardId: 'features' as const },
+    ];
+
+    for (const probe of safeEverydayEdits) {
+      const warnings = lintScopeEdit(probe.text, excludedEvery, {
+        targetCardId: probe.cardId,
+        isBuilderGuess: true,
+      });
+      console.info(
+        `[36-GROUP SAFE PROBE] "${probe.text}" -> [${warnings.map((w) => `${w.kind}:${w.matchedConcept ?? ''}`).join(',') || 'none'}]`,
+      );
+      expect(warnings.some((w) => w.kind === 'readds_excluded')).toBe(false);
+    }
+
+    // 2. Quoted ordinary wording should produce zero warnings (not even unquoted_scope)
+    const quotedHistory = analyzeBriefRequest(
+      'Photography website with photo grid for the gallery page, mobile-responsive layout, FAQ section, and file upload for client raw photos.',
+    );
+    const cleanQuotedEdits = [
+      { text: 'Photo grid for the gallery page', cardId: 'pages' as const },
+      { text: 'Make the layout work on phones', cardId: 'features' as const },
+      { text: 'FAQ section', cardId: 'features' as const },
+      { text: 'File upload for client raw photos', cardId: 'features' as const },
+    ];
+    for (const probe of cleanQuotedEdits) {
+      const warnings = lintScopeEdit(probe.text, quotedHistory, {
+        targetCardId: probe.cardId,
+      });
+      console.info(
+        `[36-GROUP QUOTED PROBE] "${probe.text}" -> [${warnings.map((w) => w.kind).join(',') || 'none'}]`,
+      );
+      expect(warnings).toHaveLength(0);
+    }
+  });
+
+  it('keeps replyLedger and cards synchronized across Reply #1..#4 chains and all 3 resolutions in real domains', () => {
+    // Chain 1: Food ordering (FreshBite) — vague -> settled -> conflict (adopted_reply) -> conflict (kept_original)
+    let food = analyzeBriefRequest(
+      'Online food ordering website. No mobile app. No AI chatbot. Launch by 15 Jan 2027.',
+    );
+    food = applyClientReply(food, 'Looks good');
+    food = applyClientReply(food, 'Add UPI and cash on delivery.');
+    food = applyClientReply(food, 'Actually add a mobile app.');
+    const cApp = food.conflicts.find((c) => /mobile app/i.test(c.summary));
+    expect(cApp).toBeTruthy();
+    if (cApp) {
+      food = resolveScopeConflict(food, cApp.id, 'adopted_reply');
+    }
+    food = applyClientReply(food, 'Launch on 28 Jan 2027.');
+    const cDate = food.conflicts.find((c) => c.cardId === 'deadline');
+    expect(cDate).toBeTruthy();
+    if (cDate) {
+      food = resolveScopeConflict(food, cDate.id, 'kept_original');
+    }
+
+    expect(food.replyLedger).toHaveLength(4);
+    expect(food.replyLedger?.[0]?.ignoredAsVague).toBe(true);
+    expect(food.replyLedger?.[1]?.settledItems.length).toBeGreaterThan(0);
+    expect(food.replyLedger?.[2]?.conflictsOpened[0]?.resolvedAction).toBe('adopted_reply');
+    expect(food.replyLedger?.[3]?.conflictsOpened[0]?.resolvedAction).toBe('kept_original');
+    expect(
+      food.cards.goal.items.some((i) => i.provenance === 'reply' && i.scopeTag === 'Included'),
+    ).toBe(true);
+
+    // Chain 2: Healthcare (MediBridge) — conflict (marked_unclear) -> settled
+    let health = analyzeBriefRequest(
+      'Healthcare platform. No online appointment booking. We will provide doctor profiles.',
+    );
+    health = applyClientReply(health, 'Actually include online appointment booking.');
+    const cBooking = health.conflicts[0];
+    expect(cBooking).toBeTruthy();
+    if (cBooking) {
+      health = resolveScopeConflict(health, cBooking.id, 'marked_unclear');
+    }
+    health = applyClientReply(health, 'Add prescription uploads and SMS reminders.');
+    expect(health.replyLedger).toHaveLength(2);
+    expect(health.replyLedger?.[0]?.conflictsOpened[0]?.resolvedAction).toBe('marked_unclear');
+    expect(health.cards.features.items.some((i) => i.status === 'Unclear')).toBe(true);
+    expect(health.replyLedger?.[1]?.settledItems.length).toBeGreaterThan(0);
   });
 });
