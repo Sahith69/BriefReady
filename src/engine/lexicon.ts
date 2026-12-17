@@ -1875,6 +1875,30 @@ export const LEXICON_VAGUE_DEFS: readonly LexiconVagueDef[] = [
       'no bloat',
     ],
   },
+  {
+    term: 'hinglish_style',
+    cardId: 'goal',
+    questionPrompt: 'Can you clarify the exact style, layout, or reference sites instead of Hinglish terms like "mast" / "simple sa"?',
+    phrases: ['mast', 'jhakaas', 'acchi si', 'acha sa', 'simple sa', 'thoda modern'],
+  },
+  {
+    term: 'hinglish_timeline',
+    cardId: 'deadline',
+    questionPrompt: 'What exact calendar date do you need this live instead of "jaldi" / "fatafat"?',
+    phrases: ['jaldi', 'fatafat', 'jitna jaldi ho sake'],
+  },
+  {
+    term: 'hinglish_budget',
+    cardId: 'goal',
+    questionPrompt: 'What is your exact numeric budget or cap instead of "kam budget" / "sasta"?',
+    phrases: ['kam budget', 'sasta'],
+  },
+  {
+    term: 'hinglish_uncertain',
+    cardId: 'features',
+    questionPrompt: 'Should this be included in v1, deferred to Phase 2, or excluded?',
+    phrases: ['dekh lena', 'baad mein', 'baad me'],
+  },
 ];
 
 export const FEATURE_LEXICON_SCANNER = compilePhraseScanner(

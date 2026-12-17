@@ -97,4 +97,26 @@ describe('Improvement 2: Messy-Chat Clause Splitter & Custom Vague Words', () =>
       replied.items.some((i) => i.status === 'Unclear' && /punchy/i.test(i.quote ?? i.text)),
     ).toBe(true);
   });
+
+  it('handles Hinglish exclusions, vague terms, and vague acknowledgements without bleeding negation', () => {
+    const raw = '[17/12/2026, 8:15 PM] Rohan: need bakery website blog nahi chahiye upi chahiye mast look';
+    const res = analyzeBriefRequest(raw);
+
+    const blog = res.items.find((i) => i.key === 'blog');
+    const upi = res.items.find((i) => i.key === 'payments');
+    const mast = res.items.find((i) => i.status === 'Unclear' && /mast/i.test(i.quote ?? i.text));
+
+    expect(blog?.scopeTag).toBe('Excluded');
+    expect(upi?.status).toBe('Confirmed');
+    expect(upi?.scopeTag).toBe('Included');
+    expect(mast).toBeDefined();
+
+    // Respects negation on Hinglish vague terms ("not mast")
+    const negRes = analyzeBriefRequest('need bakery website not mast with upi');
+    expect(negRes.items.some((i) => /mast/i.test(i.quote ?? i.text))).toBe(false);
+
+    // Ignores Hinglish vague reply acknowledgements
+    const r1 = applyClientReply(res, 'theek hai');
+    expect(r1.lastReplyOutcome?.ignoredAsVague).toBe(true);
+  });
 });
