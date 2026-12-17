@@ -58,6 +58,8 @@ export interface SentenceCoverage {
   start: number;
   end: number;
   isBullet: boolean;
+  isSplitClause?: boolean;
+  uncertainSplit?: boolean;
   status: SentenceStatus;
   linkedItemIds: string[];
   note?: string;

@@ -10,7 +10,8 @@ import {
   segmentMessage,
   trimPunctuation,
 } from './rules.ts';
-import type { TextSegment } from './rules.ts';
+import { splitMessyChatSegments } from './splitter.ts';
+import type { SplitSegment } from './splitter.ts';
 import type {
   BriefAnalysis,
   BriefItem,
@@ -124,6 +125,7 @@ export interface ApplyReplyOptions {
   /** Optional open item selected by the user to clarify directly from the reply. */
   targetItemId?: string;
   referenceDate?: Date;
+  customVagueWords?: string[];
 }
 
 function isVagueOnlySegment(text: string): boolean {
@@ -140,7 +142,7 @@ export function isVagueAcknowledgementOnly(replyText: string): boolean {
   return isSegmentsVagueOnly(segments);
 }
 
-function isSegmentsVagueOnly(segments: TextSegment[]): boolean {
+function isSegmentsVagueOnly(segments: Array<{ text: string }>): boolean {
   if (segments.length === 0) {
     return true;
   }
@@ -216,7 +218,7 @@ export function applyClientReply(
   const allMessages = [...analysis.messages, replyMessage];
 
   const replyIndex = createSourceIndex(rawReplyText, replyMessage.id);
-  const segments = segmentMessage(replyIndex.normalized);
+  const segments = splitMessyChatSegments(segmentMessage(replyIndex.normalized));
 
   if (isSegmentsVagueOnly(segments)) {
     const ignoreReason =
@@ -273,7 +275,7 @@ export function applyClientReply(
     !contentOwnerConfirmed && (!targetItem || targetIsContent);
 
   const extractedSegments: Array<{
-    seg: TextSegment;
+    seg: SplitSegment;
     effectiveSeg: string;
     rawSegSpan: { start: number; end: number };
     claims: ExtractedClaim[];
@@ -300,6 +302,7 @@ export function applyClientReply(
       mode: 'reply',
       hasConfirmedExplicitDate: false,
       referenceDate: options?.referenceDate,
+      customVagueWords: options?.customVagueWords,
     });
 
     const optionClaims: ExtractedReplyClaim[] = [];
@@ -452,6 +455,7 @@ export function applyClientReply(
             mode: 'reply',
             hasConfirmedExplicitDate: true,
             referenceDate: options?.referenceDate,
+            customVagueWords: options?.customVagueWords,
           })
         : entry.claims;
 

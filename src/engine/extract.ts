@@ -86,6 +86,7 @@ export interface ExtractOptions {
   hasConfirmedExplicitDate?: boolean;
   referenceDate?: Date;
   inPagesSection?: boolean;
+  customVagueWords?: string[];
 }
 
 /**
@@ -567,6 +568,49 @@ export function extractClaimsFromSegment(
       reason: hit.meta.questionPrompt,
       resolvesKeys: [],
     });
+  }
+
+  // 9. Custom user-defined vague words (respecting negation like "not flashy")
+  if (options.customVagueWords?.length) {
+    const seenCustom = new Set<string>();
+    for (const rawWord of options.customVagueWords) {
+      const normalizedWord = rawWord.trim().toLowerCase();
+      if (normalizedWord.length < 2 || seenCustom.has(normalizedWord)) {
+        continue;
+      }
+      seenCustom.add(normalizedWord);
+      if (seenVagueKeys.has(`vague:${normalizedWord}`)) {
+        continue;
+      }
+      const escaped = normalizedWord.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const customRe = new RegExp(`(?:^|[^a-z0-9])(${escaped})(?:$|[^a-z0-9])`, 'i');
+      const m = customRe.exec(segText);
+      if (!m) {
+        continue;
+      }
+      const matched = m[1];
+      const leadingLen = m[0].toLowerCase().indexOf(matched.toLowerCase());
+      const matchStart = m.index + Math.max(0, leadingLen);
+      const beforeCustom = segText.slice(Math.max(0, matchStart - 32), matchStart);
+      if (
+        /\b(?:not|no|never|nothing|isn't|aren't|is\s+not|are\s+not|doesn't\s+need\s+to\s+be|don't\s+need(?:\s+(?:it|anything))?\s+to\s+be)(?:\s+(?:too|very|overly))?\s*$/i.test(
+          beforeCustom,
+        )
+      ) {
+        continue;
+      }
+      const customKey = `vague:custom:${normalizedWord}`;
+      seenVagueKeys.add(customKey);
+      claims.push({
+        cardId: 'goal',
+        key: customKey,
+        text: `Vague term (custom): "${matched}"`,
+        status: 'Unclear',
+        quote: matched,
+        reason: `Custom vague term "${matched}" — ask client for specific, measurable criteria`,
+        resolvesKeys: [],
+      });
+    }
   }
 
   return claims;

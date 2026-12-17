@@ -15,7 +15,8 @@ import {
   isSectionHeading,
   segmentMessage,
 } from './rules.ts';
-import type { TextSegment } from './rules.ts';
+import { splitMessyChatSegments } from './splitter.ts';
+import type { SplitSegment } from './splitter.ts';
 import type {
   BriefAnalysis,
   BriefItem,
@@ -44,6 +45,7 @@ const MAX_INPUT_CHARS = 100_000;
 
 export interface AnalyzeBriefOptions {
   referenceDate?: Date;
+  customVagueWords?: string[];
 }
 
 /**
@@ -68,11 +70,11 @@ export function analyzeBriefRequest(
   ];
 
   const sourceIndex = createSourceIndex(rawText, sourceMessageId);
-  const segments = segmentMessage(sourceIndex.normalized);
+  const segments = splitMessyChatSegments(segmentMessage(sourceIndex.normalized));
   const coverage: SentenceCoverage[] = [];
   const extractedSegments: Array<{
     segIdx: number;
-    seg: TextSegment;
+    seg: SplitSegment;
     rawSegSpan: { start: number; end: number };
     claims: ExtractedClaim[];
     inPagesSection: boolean;
@@ -83,8 +85,23 @@ export function analyzeBriefRequest(
     const rawSegSpan = sourceIndex.mapNormRangeToRaw(seg.start, seg.end);
     const rawSegText = rawText.slice(rawSegSpan.start, rawSegSpan.end);
 
+    if (seg.isChatNoise) {
+      coverage.push({
+        id: `seg-${segIdx}`,
+        text: rawSegText,
+        start: rawSegSpan.start,
+        end: rawSegSpan.end,
+        isBullet: seg.isBullet,
+        status: 'No requirement found',
+        linkedItemIds: [],
+        note: 'Chat metadata',
+      });
+      return;
+    }
+
     const isHeadingLine =
       !seg.isBullet &&
+      !seg.isSplitClause &&
       seg.text.length <= 80 &&
       (isSectionHeading(seg.text) ||
         /^#{1,6}\s/.test(seg.text) ||
@@ -103,6 +120,7 @@ export function analyzeBriefRequest(
         start: rawSegSpan.start,
         end: rawSegSpan.end,
         isBullet: seg.isBullet,
+        ...(seg.isSplitClause ? { isSplitClause: true } : {}),
         status: 'No requirement found',
         linkedItemIds: [],
         note: isSectionHeading(seg.text) ? 'Section heading' : 'Greeting or closing',
@@ -111,12 +129,26 @@ export function analyzeBriefRequest(
     }
 
     const segInPagesSection = seg.isBullet && inPagesSection;
-    const claims = extractClaimsFromSegment(seg.text, {
-      mode: 'initial',
-      hasConfirmedExplicitDate: false,
-      referenceDate: options?.referenceDate,
-      inPagesSection: segInPagesSection,
-    });
+    const claims: ExtractedClaim[] = seg.uncertainSplit
+      ? [
+          {
+            cardId: 'features',
+            key: `uncertain_split:${segIdx}`,
+            text: `Unclear scope split: "${seg.text}"`,
+            status: 'Unclear',
+            quote: rawSegText,
+            reason:
+              'Ambiguous negation scope — confirm whether exclusion applies to all items or only the first',
+            resolvesKeys: [],
+          },
+        ]
+      : extractClaimsFromSegment(seg.text, {
+          mode: 'initial',
+          hasConfirmedExplicitDate: false,
+          referenceDate: options?.referenceDate,
+          inPagesSection: segInPagesSection,
+          customVagueWords: options?.customVagueWords,
+        });
 
     const missingOwnerNote =
       PASSIVE_MISSING_OWNER_PATTERN.test(seg.text) &&
@@ -132,6 +164,8 @@ export function analyzeBriefRequest(
       start: rawSegSpan.start,
       end: rawSegSpan.end,
       isBullet: seg.isBullet,
+      ...(seg.isSplitClause ? { isSplitClause: true } : {}),
+      ...(seg.uncertainSplit ? { uncertainSplit: true } : {}),
       status: 'Unmapped: Review',
       linkedItemIds: [],
       ...(missingOwnerNote ? { note: missingOwnerNote } : {}),
@@ -160,14 +194,16 @@ export function analyzeBriefRequest(
   let hasPriorConfirmedWebsite = false;
 
   for (const entry of extractedSegments) {
-    const finalClaims = hasConfirmedExplicitDate
-      ? extractClaimsFromSegment(entry.seg.text, {
-          mode: 'initial',
-          hasConfirmedExplicitDate: true,
-          referenceDate: options?.referenceDate,
-          inPagesSection: entry.inPagesSection,
-        })
-      : entry.claims;
+    const finalClaims =
+      hasConfirmedExplicitDate && !entry.seg.uncertainSplit
+        ? extractClaimsFromSegment(entry.seg.text, {
+            mode: 'initial',
+            hasConfirmedExplicitDate: true,
+            referenceDate: options?.referenceDate,
+            inPagesSection: entry.inPagesSection,
+            customVagueWords: options?.customVagueWords,
+          })
+        : entry.claims;
 
     const hasOtherClaimsInSegment = finalClaims.some((c) => c.cardId !== 'goal');
     const startsWithAnaphoricSite = /^\s*(?:the|this|our)\s+(?:web\s*site|site)\b/i.test(

@@ -63,6 +63,8 @@ export {
   trimPunctuation,
 } from './rules.ts';
 export type { ExplicitDateInspection } from './rules.ts';
+export { splitMessyChatSegments, stripChatFormatting } from './splitter.ts';
+export type { SplitSegment } from './splitter.ts';
 export { SAMPLE_REQUESTS } from './samples.ts';
 export type { SampleRequest } from './samples.ts';
 export {
