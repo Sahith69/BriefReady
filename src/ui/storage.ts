@@ -493,18 +493,19 @@ function isPureInitialDraft(analysis: BriefAnalysis): boolean {
  */
 export function resolveInitialWorkspace(
   saved: SavedWorkspace | null,
+  customVagueWords?: string[],
 ): SavedWorkspace {
   if (saved && hasWorkspaceContent(saved.rawText, saved.analysis)) {
     if (isPureInitialDraft(saved.analysis)) {
       return {
         rawText: saved.rawText,
-        analysis: analyzeBriefRequest(saved.rawText),
+        analysis: analyzeBriefRequest(saved.rawText, { customVagueWords }),
       };
     }
     return saved;
   }
   return {
     rawText: '',
-    analysis: analyzeBriefRequest(''),
+    analysis: analyzeBriefRequest('', { customVagueWords }),
   };
 }

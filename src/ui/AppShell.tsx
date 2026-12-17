@@ -54,15 +54,27 @@ const NAV_TABS: NavTabDef[] = [
   { id: 'replies', label: 'Questions & Replies', shortLabel: 'Replies' },
 ];
 
-function loadInitialWorkspace(): { rawText: string; analysis: BriefAnalysis } {
-  return resolveInitialWorkspace(loadSavedWorkspace());
+function loadInitialWorkspace(): {
+  rawText: string;
+  analysis: BriefAnalysis;
+  customVagueWords: string[];
+} {
+  const customVagueWords = loadCustomVagueWords();
+  return {
+    ...resolveInitialWorkspace(loadSavedWorkspace(), customVagueWords),
+    customVagueWords,
+  };
 }
 
 export function AppShell() {
-  const [workspace, setWorkspace] = useState(loadInitialWorkspace);
+  const [initial] = useState(loadInitialWorkspace);
+  const [workspace, setWorkspace] = useState<{
+    rawText: string;
+    analysis: BriefAnalysis;
+  }>({ rawText: initial.rawText, analysis: initial.analysis });
   const { rawText, analysis } = workspace;
-  const [customVagueWords, setCustomVagueWords] = useState<string[]>(() =>
-    loadCustomVagueWords(),
+  const [customVagueWords, setCustomVagueWords] = useState<string[]>(
+    initial.customVagueWords,
   );
 
   const [activeTab, setActiveTab] = useState<KnockTabId>('review');

@@ -623,6 +623,16 @@ describe('BriefReady production UI rendering, persistence, and XSS safety', () =
     const store = createMemoryStorage();
     saveCustomVagueWords(['flashy', 'kitschy'], store);
     expect(loadCustomVagueWords(store)).toEqual(['flashy', 'kitschy']);
+
+    const unedited = analyzeBriefRequest('We want a flashy website.');
+    const restored = resolveInitialWorkspace(
+      { rawText: 'We want a flashy website.', analysis: unedited },
+      loadCustomVagueWords(store),
+    );
+    expect(
+      restored.analysis.items.some((i) => i.status === 'Unclear' && /flashy/i.test(i.quote ?? i.text)),
+    ).toBe(true);
+
     clearSavedWorkspace(store);
     expect(loadCustomVagueWords(store)).toEqual([]);
   });
