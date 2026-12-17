@@ -1296,6 +1296,7 @@ export const LEXICON_FEATURE_DEFS: readonly LexiconFeatureDef[] = [
       'webhook',
       'webhooks',
       'third-party integration',
+      'third-party integrations',
       '3rd party integration',
       'crm integration',
       'erp integration',
