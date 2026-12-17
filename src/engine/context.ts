@@ -248,10 +248,30 @@ export function shouldSkipLexiconMatch(
     ) {
       return true;
     }
+    if (
+      key === 'social_links' &&
+      matchedLower === 'social media' &&
+      SOCIAL_MEDIA_TOOL_NEXT.has(win.nextWord)
+    ) {
+      return true;
+    }
   }
 
   return false;
 }
+
+const SOCIAL_MEDIA_TOOL_NEXT = new Set([
+  'management',
+  'marketing',
+  'tool',
+  'tools',
+  'platform',
+  'platforms',
+  'agency',
+  'strategy',
+  'campaign',
+  'campaigns',
+]);
 
 const TRACKABLE_CONTEXT_WORDS = new Set([
   'order',

@@ -25,7 +25,7 @@ import type {
 } from './types.ts';
 
 const VAGUE_TOKEN_PATTERN =
-  /\b(?:hi|hello|hey|thanks|thank\s+you|sounds\s+good|looks\s+good|works\s+for\s+me|all\s+good|ok(?:ay)?|sure|yes|yeah|yep|cool|great|fine|noted|got\s+it|theek\s+hai|thik\s+hai|sahi\s+hai|badhiya|chalta\s+hai|dekhte\s+hain|ho\s+jayega|haan|ji)\b/gi;
+  /\b(?:hi|hello|hey|thanks|thank\s+you|sounds\s+good|looks\s+good|works\s+for\s+me|all\s+good|ok(?:ay)?|sure|yes|yeah|yep|cool|great|fine|noted|got\s+it|theek\s+hai|thik\s+hai|sahi\s+hai|acha\s+hai|accha\s+hai|badhiya(?:\s+hai)?|badiya|chalta\s+hai|chalega|dekhte\s+hain|dekhenge|ho\s+ja?ayega|kar\s+lo|bilkul|ekdum|zaroor|pakka|haan|han|ji)\b/gi;
 
 const LEADING_NON_ANSWER_PREFIX =
   /^(?:(?:hi|hello|hey|thanks|thank\s+you|sounds\s+good|looks\s+good|works\s+for\s+me|ok(?:ay)?|sure|cool|great|fine)[!.,\s]+)+/i;
@@ -298,12 +298,26 @@ export function applyClientReply(
     }
 
     const rawSegSpan = replyIndex.mapNormRangeToRaw(seg.start, seg.end);
-    const baseClaims = extractClaimsFromSegment(effectiveSeg, {
-      mode: 'reply',
-      hasConfirmedExplicitDate: false,
-      referenceDate: options?.referenceDate,
-      customVagueWords: options?.customVagueWords,
-    });
+    const rawSegText = rawReplyText.slice(rawSegSpan.start, rawSegSpan.end);
+    const baseClaims: ExtractedClaim[] = seg.uncertainSplit
+      ? [
+          {
+            cardId: 'features',
+            key: `uncertain_split:reply:${replyNumber}:${seg.start}`,
+            text: `Unclear scope split: "${seg.text}"`,
+            status: 'Unclear',
+            quote: rawSegText,
+            reason:
+              'Ambiguous negation scope — confirm whether exclusion applies to all items or only the first',
+            resolvesKeys: [],
+          },
+        ]
+      : extractClaimsFromSegment(effectiveSeg, {
+          mode: 'reply',
+          hasConfirmedExplicitDate: false,
+          referenceDate: options?.referenceDate,
+          customVagueWords: options?.customVagueWords,
+        });
 
     const optionClaims: ExtractedReplyClaim[] = [];
     const cleanedSeg = trimPunctuation(effectiveSeg);
@@ -450,7 +464,8 @@ export function applyClientReply(
   const claims: ExtractedReplyClaim[] = [];
   for (const entry of extractedSegments) {
     const finalBaseClaims =
-      replyHasConfirmedExplicitDate || existingHasConfirmedExplicitDate
+      (replyHasConfirmedExplicitDate || existingHasConfirmedExplicitDate) &&
+      !entry.seg.uncertainSplit
         ? extractClaimsFromSegment(entry.effectiveSeg, {
             mode: 'reply',
             hasConfirmedExplicitDate: true,

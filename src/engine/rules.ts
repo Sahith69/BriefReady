@@ -384,7 +384,7 @@ const APPROXIMATE_WORDING_PATTERN = new RegExp(
 );
 
 const POST_NEGATION_PATTERN =
-  /\b(?:not\s+needed|not\s+required|excluded|out\s+of\s+scope|skipped|not\s+ready|nahi\s+chahiye|nai\s+chahiye|mat\s+(?:daalna|dalna|lagana|rakhna)|hata\s+do)\b/i;
+  /\b(?:not\s+needed|not\s+required|excluded|out\s+of\s+scope|skipped|not\s+ready|(?:nahi|nhi|nai|nahin)\s+(?:chahiye|chahie|chaiye)|mat\s+(?:daalna|dalna|lagana|rakhna)|(?:hata|nikal)\s+do)\b/i;
 
 function maskSpansInSlice(
   text: string,
