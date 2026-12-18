@@ -123,7 +123,12 @@ function pickDeadlineEditingItemId(
 
 describe('Frozen 120-case blind out-of-distribution evaluation (untuned)', () => {
   const dataset = FROZEN_DATASET;
-  const FROZEN_SET_1_REF_DATE = new Date('2026-07-01T00:00:00Z');
+  // Pinned to Set #1's actual authoring date (2026-12-18) rather than a post-hoc pre-October date.
+  // Prompts in Set #1 mix Oct-Dec 2026 deadlines with Jan-Mar 2027 dates; pinning 2026-07-01
+  // artificially treated Oct-Dec 2026 dates as future (cutting WrongUnclear from 18/219 [8.2%]
+  // to 3/219 [1.4%] on this evaluator, and from 17/219 to 2/219 under the pre-taxonomic check).
+  const FROZEN_SET_1_REF_DATE = new Date('2026-12-18T00:00:00Z');
+  const SENSITIVITY_MIDYEAR_REF_DATE = new Date('2026-07-01T00:00:00Z');
 
   it('keeps the frozen 120-case dataset intact with 40 extraction + 40 lint + 40 creep cases', async () => {
     const sha256 = await computeCanonicalSha256(dataset);
@@ -135,104 +140,136 @@ describe('Frozen 120-case blind out-of-distribution evaluation (untuned)', () =>
   });
 
   it('evaluates extraction (40 cases) untuned and enforces typed invariants across all inputs', () => {
-    let exactCasesPassed = 0;
-    let includedHits = 0;
-    let includedTotal = 0;
-    let excludedHits = 0;
-    let excludedTotal = 0;
-    let unclearMatched = 0;
-    let unclearEvaluated = 0;
-    const misses: string[] = [];
+    const scoreAtRefDate = (referenceDate: Date, enforceInvariants: boolean) => {
+      let exactCasesPassed = 0;
+      let includedHits = 0;
+      let includedTotal = 0;
+      let excludedHits = 0;
+      let excludedTotal = 0;
+      let unclearMatched = 0;
+      let unclearEvaluated = 0;
+      let safetyLeaks = 0;
+      let wrongUnclear = 0;
+      const misses: string[] = [];
 
-    for (const tc of dataset.extractionCases) {
-      const analysis = analyzeBriefRequest(tc.input, {
-        referenceDate: FROZEN_SET_1_REF_DATE,
-      });
+      for (const tc of dataset.extractionCases) {
+        const analysis = analyzeBriefRequest(tc.input, { referenceDate });
 
-      // Structural invariants hold even on unseen blind chats
-      const { deliverables, notInScope, constraints } = partitionChecklistItems(analysis.checklist);
-      expect(deliverables.length + notInScope.length + constraints.length).toBe(
-        analysis.checklist.length,
-      );
-      for (const d of deliverables) {
-        expect(d.kind).toBe('deliverable');
-      }
-      for (const e of notInScope) {
-        expect(e.kind).toBe('exclusion');
-      }
-      for (const c of constraints) {
-        expect(c.kind).toBe('constraint');
-      }
-      for (const item of analysis.items) {
-        if (item.quote) {
-          const msg = analysis.messages.find((m) => m.id === item.sourceMessageId);
-          expect(msg?.text.includes(item.quote)).toBe(true);
-        }
-      }
-
-      const includedItems: BriefItem[] = analysis.items.filter(
-        (i) => i.scopeTag === 'Included' || (!i.scopeTag && i.status === 'Confirmed'),
-      );
-      const excludedItems: BriefItem[] = analysis.items.filter(
-        (i) => i.scopeTag === 'Excluded',
-      );
-
-      let casePassed = true;
-      const missingInc: string[] = [];
-      for (const expKey of tc.expectIncludedAny) {
-        includedTotal += 1;
-        if (includedItems.some((i) => i.key && matchesExpectedKey(i.key, expKey))) {
-          includedHits += 1;
-        } else {
-          casePassed = false;
-          missingInc.push(expKey);
-        }
-      }
-
-      const missingExc: string[] = [];
-      for (const expKey of tc.expectExcludedAny) {
-        excludedTotal += 1;
-        if (excludedItems.some((i) => i.key && matchesExpectedKey(i.key, expKey))) {
-          excludedHits += 1;
-        } else {
-          casePassed = false;
-          missingExc.push(expKey);
-        }
-      }
-
-      let unclearOk = true;
-      if (typeof tc.expectUnclearPresent === 'boolean') {
-        unclearEvaluated += 1;
-        const hasUnclear =
-          analysis.items.some((i) => i.status === 'Unclear') ||
-          analysis.coverage.some(
-            (c) => c.status === 'Unclear' || c.status === 'Confirmed + Unclear wording',
+        if (enforceInvariants) {
+          // Structural invariants hold even on unseen blind chats
+          const { deliverables, notInScope, constraints } = partitionChecklistItems(analysis.checklist);
+          expect(deliverables.length + notInScope.length + constraints.length).toBe(
+            analysis.checklist.length,
           );
-        if (hasUnclear === tc.expectUnclearPresent) {
-          unclearMatched += 1;
+          for (const d of deliverables) {
+            expect(d.kind).toBe('deliverable');
+          }
+          for (const e of notInScope) {
+            expect(e.kind).toBe('exclusion');
+          }
+          for (const c of constraints) {
+            expect(c.kind).toBe('constraint');
+          }
+          for (const item of analysis.items) {
+            if (item.quote) {
+              const msg = analysis.messages.find((m) => m.id === item.sourceMessageId);
+              expect(msg?.text.includes(item.quote)).toBe(true);
+            }
+          }
+        }
+
+        const includedItems: BriefItem[] = analysis.items.filter(
+          (i) => i.scopeTag === 'Included' || (!i.scopeTag && i.status === 'Confirmed'),
+        );
+        const excludedItems: BriefItem[] = analysis.items.filter(
+          (i) => i.scopeTag === 'Excluded',
+        );
+        const unclearItems: BriefItem[] = analysis.items.filter(
+          (i) => i.status === 'Unclear',
+        );
+
+        let casePassed = true;
+        const missingInc: string[] = [];
+        for (const expKey of tc.expectIncludedAny) {
+          includedTotal += 1;
+          if (includedItems.some((i) => i.key && matchesExpectedKey(i.key, expKey))) {
+            includedHits += 1;
+          } else {
+            casePassed = false;
+            missingInc.push(expKey);
+            if (unclearItems.some((i) => i.key && matchesExpectedKey(i.key, expKey))) {
+              wrongUnclear += 1;
+            }
+          }
+        }
+
+        const missingExc: string[] = [];
+        for (const expKey of tc.expectExcludedAny) {
+          excludedTotal += 1;
+          if (excludedItems.some((i) => i.key && matchesExpectedKey(i.key, expKey))) {
+            excludedHits += 1;
+          } else {
+            casePassed = false;
+            missingExc.push(expKey);
+            if (includedItems.some((i) => i.key && matchesExpectedKey(i.key, expKey))) {
+              safetyLeaks += 1;
+            }
+          }
+        }
+
+        let unclearOk = true;
+        if (typeof tc.expectUnclearPresent === 'boolean') {
+          unclearEvaluated += 1;
+          const hasUnclear =
+            analysis.items.some((i) => i.status === 'Unclear') ||
+            analysis.coverage.some(
+              (c) => c.status === 'Unclear' || c.status === 'Confirmed + Unclear wording',
+            );
+          if (hasUnclear === tc.expectUnclearPresent) {
+            unclearMatched += 1;
+          } else {
+            unclearOk = false;
+            casePassed = false;
+          }
+        }
+
+        if (casePassed) {
+          exactCasesPassed += 1;
         } else {
-          unclearOk = false;
-          casePassed = false;
+          misses.push(
+            `${tc.id}(${tc.domain}): missingInc=[${missingInc.join(',')}] missingExc=[${missingExc.join(',')}] unclearOk=${unclearOk}`,
+          );
         }
       }
 
-      if (casePassed) {
-        exactCasesPassed += 1;
-      } else {
-        misses.push(
-          `${tc.id}(${tc.domain}): missingInc=[${missingInc.join(',')}] missingExc=[${missingExc.join(',')}] unclearOk=${unclearOk}`,
-        );
-      }
-    }
+      return {
+        exactCasesPassed,
+        includedHits,
+        includedTotal,
+        excludedHits,
+        excludedTotal,
+        unclearMatched,
+        unclearEvaluated,
+        safetyLeaks,
+        wrongUnclear,
+        misses,
+      };
+    };
+
+    const primary = scoreAtRefDate(FROZEN_SET_1_REF_DATE, true);
+    const midyear = scoreAtRefDate(SENSITIVITY_MIDYEAR_REF_DATE, false);
 
     console.log(
       [
-        `[FROZEN BLIND 120 - EXTRACTION]`,
-        `  Full-case exact pass: ${wilson95(exactCasesPassed, dataset.extractionCases.length).formatted}`,
-        `  Included key recall:  ${wilson95(includedHits, includedTotal).formatted}`,
-        `  Excluded key recall:  ${wilson95(excludedHits, excludedTotal).formatted}`,
-        `  Unclear presence acc: ${wilson95(unclearMatched, unclearEvaluated).formatted}`,
-        `  Missed cases (${misses.length}): ${misses.join(' | ')}`,
+        `[FROZEN BLIND 120 - EXTRACTION (authoring ref=2026-12-18)]`,
+        `  Full-case exact pass: ${wilson95(primary.exactCasesPassed, dataset.extractionCases.length).formatted}`,
+        `  Included key recall:  ${wilson95(primary.includedHits, primary.includedTotal).formatted}`,
+        `  Excluded key recall:  ${wilson95(primary.excludedHits, primary.excludedTotal).formatted}`,
+        `  Unclear presence acc: ${wilson95(primary.unclearMatched, primary.unclearEvaluated).formatted}`,
+        `  Safety leaks (Exc->Inc): ${wilson95(primary.safetyLeaks, primary.excludedTotal).formatted}`,
+        `  Wrong Unclear (Inc->Unc): ${wilson95(primary.wrongUnclear, primary.includedTotal).formatted}`,
+        `  Sensitivity (ref=2026-07-01 mid-year, pre-Oct deadlines): full=${wilson95(midyear.exactCasesPassed, dataset.extractionCases.length).formatted}, inc=${wilson95(midyear.includedHits, midyear.includedTotal).formatted}, wrongUnclear=${wilson95(midyear.wrongUnclear, midyear.includedTotal).formatted}`,
+        `  Missed cases (${primary.misses.length}): ${primary.misses.join(' | ')}`,
       ].join('\n'),
     );
   });
