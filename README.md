@@ -117,13 +117,25 @@ npm run build    # Type-check and build production bundle into dist/
 npm run preview  # Serve built production bundle locally
 ```
 
+CI (`.github/workflows/ci.yml`) runs `git diff --exit-code frozen-sets-hashed -- src/engine/fixtures` alongside `npm run lint`, `npm run build`, and `npm test` to catch accidental edits to hashed blind fixtures.
+
 ---
 
-## Known Limits
+## Evaluation & Known Limits
 
 - Supports English requests using fixed deterministic rules and a 1,372-phrase lexicon; unfamiliar idioms/metaphors stay `Unclear` or `Unmapped: Review` rather than guessing, and ambiguous unpunctuated `"no X or Y"` splits require explicit confirmation.
-- **Hinglish status (fail-closed Layer A + experimental Layer B):** Hinglish clauses are flagged at segmentation time (`ClauseFlags`), fail closed to `Unclear` (`Hinglish detected: confirm this one manually`) whenever unrecognized or uncertain, and handle explicit SOV exclusions/deferrals/inclusions (`nahi chahiye`, `mat rakhna`, `abhi nahi chahiye`, `chahiye`, `add karo`, etc.) in Layer B; **full Hinglish support is not yet claimed** pending a fresh held-out human-written Hinglish test set.
-- On the frozen out-of-distribution `120`-case blind evaluation (`src/engine/fixtures/frozen_blind_120.json`, evaluated with 95% Wilson CIs), key recall is `87.7%` included / `90.6%` excluded (`referenceDate`-sensitive on historical Oct–Dec 2026 dates), Live Edit Linter accuracy is `82.5%` (`79.2%` warn sensitivity, `87.5%` clean specificity), and ScopeCreep Diff accuracy is `67.5%` (`66.7%` mapped creep recall, `33.3%` unmapped free-form creep detection, `84.6%` clean specificity), showing the gap between tuned benchmarks and unseen phrasing/unmapped creep.
+- **Hinglish status (fail-closed Layer A + experimental Layer B):** Hinglish clauses are flagged at segmentation time (`ClauseFlags`), fail closed to `Unclear` (`Hinglish detected: confirm this one manually`) whenever unrecognized or uncertain, and handle explicit SOV exclusions/deferrals/inclusions (`nahi chahiye`, `mat rakhna`, `abhi nahi chahiye`, `chahiye`, `add karo`, etc.) in Layer B; **full Hinglish support is not yet claimed** pending a fresh held-out human-written Hinglish test set written independently.
+- **First-run blind baselines vs. post-fix development results** *(Because failures from Set #1, Set #2, and the 16 real postings drove subsequent engine fixes, post-fix scores below are **development results**, not fresh blind claims; Sets #1–#2 are hashed and locked at tag `frozen-sets-hashed`)*:
+  - **Frozen Blind Set #1 (`120` synthetic cases, authored `2026-12-18`, pinned to authoring date `2026-12-18`):**
+    - *Extraction:* First-run `11/40` (`27.5%`) full pass, `172/219` (`78.5%`) inc recall, `51/64` (`79.7%`) exc recall → Post-fix dev `18/40` (`45.0%`) full pass, `192/219` (`87.7%`) inc recall, `58/64` (`90.6%`) exc recall, `0/64` (`0.0%`) safety leaks, `18/219` (`8.2%`) WrongUnclear. *(Date-choice note: Set #1 mixes historical Oct–Dec 2026 and early-2027 dates; pinning `2026-07-01` instead shifts post-fix dev to `27/40` `67.5%` full pass, `207/219` `94.5%` inc recall, `3/219` `1.4%` WrongUnclear [and `2/219` `0.9%` on the prior evaluator check], showing those higher figures depend on choosing a pre-October reference date rather than the authoring date.)*
+    - *Live Edit Linter:* First-run `25/40` (`62.5%`, warn `70.8%`, clean `50.0%`) → Post-fix dev `33/40` (`82.5%`, warn `79.2%`, clean `87.5%`).
+    - *ScopeCreep Diff:* First-run `18/40` (`45.0%`, mapped `66.7%`, unmapped `33.3%`, clean `15.4%`) → Post-fix dev `27/40` (`67.5%`, mapped `66.7%`, unmapped `33.3%`, clean `84.6%`).
+  - **Frozen Blind Set #2 (`120` synthetic cases across Hinglish, voice-notes, multi-turn, abstain; run `2026-12-18`):**
+    - *Extraction:* First-run `17/40` (`42.5%`, non-abstain inc `95.1%`, exc `49.1%`, abstain `87.5%`; non-Hinglish safety leaks `3/36` `8.3%`) → Post-fix dev `26/40` (`65.0%`, inc `92.9%`, exc `74.5%`, abstain `87.5%`; non-Hinglish safety leaks `0/36` [`0.0%`, CI `0.0%–9.6%`], Hinglish leaks `0/19`, combined `0/55`, WrongUnclear `8/183` `4.4%` [`6/55` Hinglish, `2/128` Non-Hinglish]).
+    - *Live Edit Linter:* First-run `27/40` (`67.5%`, warn `65.0%`, clean `70.0%`) → Post-fix dev `36/40` (`90.0%`, warn `90.0%`, clean `90.0%`).
+    - *ScopeCreep Diff:* First-run `32/40` (`80.0%`, mapped `93.8%`, unmapped `33.3%`, clean `83.3%`) → Post-fix dev `35/40` (`87.5%`, mapped `93.8%`, unmapped `33.3%`, clean `100.0%`).
+  - **Real Client Briefs Stratum (`16` genuine public freelance postings):** First-run `4/16` (`25.0%`) full pass, `28/43` (`65.1%`) inc recall → Post-fix dev `5/16` (`31.3%`) full pass, `33/43` (`76.7%`) inc recall.
+  - **Perturbation regression check (non-independent):** `0` safety leaks across `57` correlated mutations derived from `3` WhatsApp messages (`57/57` survived; sanity check only, not an independent sample rate).
 - Goal statements that imply commerce without explicit store/feature keywords (e.g., `"to sell drawings"` without `"online store"` or `"checkout"`) do not yet trigger follow-up questions on payment methods, printed & shipped vs. digital download delivery, or artwork photography — planned for **Round 3 project-type packs**.
 
 ---
