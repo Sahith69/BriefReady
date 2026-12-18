@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { HINGLISH_UNVERIFIED_REASON } from '../engine/index.ts';
 import type { BriefAnalysis } from '../engine/index.ts';
 import { HighlightedText } from './HighlightedText.tsx';
 import { StatusBadge } from './StatusBadge.tsx';
@@ -284,6 +285,21 @@ export function RequestReviewTab({
               </div>
             )}
           </div>
+
+          {(analysis.clauses?.some((c) => c.flags.hinglish) ??
+            analysis.coverage.some((c) => Boolean(c.flags?.hinglish))) && (
+            <div
+              role="status"
+              className="linear-card kn-card-pad"
+              style={{
+                borderColor: 'var(--amber-bd)',
+                color: 'var(--amber-fg)',
+                fontSize: '0.84rem',
+              }}
+            >
+              <strong>Hinglish detected:</strong> Hinglish / mixed-language support is experimental (full validation pending its own human-authored test set) — double-check these items manually, especially any kept as <strong>Unclear</strong> ({HINGLISH_UNVERIFIED_REASON}).
+            </div>
+          )}
 
           {ambiguousItems.length > 0 && (
             <section

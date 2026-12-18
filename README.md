@@ -53,19 +53,20 @@ BriefReady turns a vague client email or chat message into a structured project 
 
 ## Project Layout
 
-Total automated test suite: **`14` Vitest test files (`166` tests total)** — `13` engine test files (`147` tests) in `src/engine/` plus `1` UI test file (`19` tests) in `src/ui/`.
+Total automated test suite: **`17` Vitest test files (`192` tests total)** — `16` engine test files (`172` tests) in `src/engine/` plus `1` UI test file (`20` tests) in `src/ui/`.
 
 ```text
 src/
 ├── App.tsx                     # Root WorkspaceErrorBoundary + AppShell mount
 ├── App.css                     # Workspace layout, responsive grid, focus/contrast styles
 ├── index.css                   # Theme tokens, typography, reduced-motion defaults
-├── engine/                     # Deterministic rule & verification engine (13 test files, 147 tests)
+├── engine/                     # Deterministic rule & verification engine (16 test files, 172 tests)
 │   ├── index.ts                # Public barrel exports for UI and test suites
-│   ├── types.ts                # BriefAnalysis, ScopeCard, Ledger, Linter & Baseline types
+│   ├── types.ts                # BriefAnalysis, ClauseFlags, ScopeCard, Ledger, Linter & Baseline types
 │   ├── lexicon.ts              # Compiled 1,372-phrase goal, feature & vague-wording lexicon
 │   ├── typo.ts                 # Conservative typo normalization for messy-chat matching
 │   ├── context.ts              # Prefix/suffix morphology and prev/next-word window disambiguator
+│   ├── hinglish.ts             # Clause-level Hinglish detector (Layer A) + experimental SOV grammar (Layer B)
 │   ├── rules.ts                # Segmentation, polarity/negation guards, feature/page/date/vague rules
 │   ├── splitter.ts             # Messy-chat timestamp/sender stripping, run-on splitter & uncertain split detection
 │   ├── quotes.ts               # Verbatim offset index & multi-match span resolution
@@ -75,12 +76,15 @@ src/
 │   ├── state.ts                # Edits, builder guesses, conflict resolution & checklist actions
 │   ├── reply.ts                # Follow-up reply parser, vague-reply guard, ledger & conflict detection
 │   ├── linter.ts               # Live edit linter (40 concept groups), budget/date caps & dismissal warnings
-│   ├── baseline.ts             # Locked scope baseline, plain-language receipt & ScopeCreep diff/replies
+│   ├── baseline.ts             # Locked scope baseline, plain-language receipt, unmappedClauses & ScopeCreep diff/replies
 │   ├── export.ts               # Sanitized plain-text brief, checklist & question formatters
 │   ├── samples.ts              # Sample client request fixtures used in engine test suites
 │   ├── fixtures/specbench_20.json # 20 MIT-licensed SpecBench proposals (external eval only)
-│   └── *.test.ts               # Engine unit, regression, blind, spec-audit, linter, splitter & baseline suites (13 files)
-└── ui/                         # React UI components & browser adapters (1 test file, 19 tests)
+│   ├── fixtures/frozen_blind_120.json # Frozen 120-case out-of-distribution blind suite #1 (untuned: 40 extraction, 40 lint, 40 creep)
+│   ├── fixtures/frozen_blind_2.json # Frozen 120-case blind suite #2 (Hinglish, voice-notes, multi-turn, abstain)
+│   ├── fixtures/frozen_blind_2_real.json # 16 anonymized real public freelance postings (ayesha08/pake-freelancer-dataset)
+│   └── *.test.ts               # Engine unit, regression, blind, spec-audit, linter, splitter & baseline suites (16 files)
+└── ui/                         # React UI components & browser adapters (1 test file, 20 tests)
     ├── AppShell.tsx            # Sidebar/mobile 5-tab nav, counts, keyboard modal & localStorage sync
     ├── RequestReviewTab.tsx    # Request editor, custom vague words, highlights, duplicate & split overrides
     ├── BriefCardsTab.tsx       # Collapsible 6 scope cards, inline edit linter, warning audit & builder-guess boxes
@@ -107,7 +111,7 @@ src/
 ```bash
 npm install      # Install dependencies
 npm run dev      # Start local Vite dev server
-npm test         # Run all 14 Vitest test files (166 tests total)
+npm test         # Run all 17 Vitest test files (192 tests total)
 npm run lint     # Lint all TypeScript/TSX files with Oxlint
 npm run build    # Type-check and build production bundle into dist/
 npm run preview  # Serve built production bundle locally
@@ -118,6 +122,8 @@ npm run preview  # Serve built production bundle locally
 ## Known Limits
 
 - Supports English requests using fixed deterministic rules and a 1,372-phrase lexicon; unfamiliar idioms/metaphors stay `Unclear` or `Unmapped: Review` rather than guessing, and ambiguous unpunctuated `"no X or Y"` splits require explicit confirmation.
+- **Hinglish status (fail-closed Layer A + experimental Layer B):** Hinglish clauses are flagged at segmentation time (`ClauseFlags`), fail closed to `Unclear` (`Hinglish detected: confirm this one manually`) whenever unrecognized or uncertain, and handle explicit SOV exclusions/deferrals/inclusions (`nahi chahiye`, `mat rakhna`, `abhi nahi chahiye`, `chahiye`, `add karo`, etc.) in Layer B; **full Hinglish support is not yet claimed** pending a fresh held-out human-written Hinglish test set.
+- On the frozen out-of-distribution `120`-case blind evaluation (`src/engine/fixtures/frozen_blind_120.json`, evaluated with 95% Wilson CIs), key recall is `87.7%` included / `90.6%` excluded (`referenceDate`-sensitive on historical Oct–Dec 2026 dates), Live Edit Linter accuracy is `82.5%` (`79.2%` warn sensitivity, `87.5%` clean specificity), and ScopeCreep Diff accuracy is `67.5%` (`66.7%` mapped creep recall, `33.3%` unmapped free-form creep detection, `84.6%` clean specificity), showing the gap between tuned benchmarks and unseen phrasing/unmapped creep.
 - Goal statements that imply commerce without explicit store/feature keywords (e.g., `"to sell drawings"` without `"online store"` or `"checkout"`) do not yet trigger follow-up questions on payment methods, printed & shipped vs. digital download delivery, or artwork photography — planned for **Round 3 project-type packs**.
 
 ---

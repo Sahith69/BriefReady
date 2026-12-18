@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import {
+  computeBaselineContentHash,
   diffAgainstScopeBaseline,
   diffBaselineVersions,
   formatScopeReceipt,
@@ -105,6 +106,14 @@ export function ScopeBaselinePanel({
 
   const baselineCounts = useMemo(
     () => (currentBaseline ? summarizeBaselineCounts(currentBaseline) : null),
+    [currentBaseline],
+  );
+
+  const currentBaselineHash = useMemo(
+    () =>
+      currentBaseline
+        ? (currentBaseline.contentHash ?? computeBaselineContentHash(currentBaseline))
+        : '',
     [currentBaseline],
   );
 
@@ -302,8 +311,20 @@ export function ScopeBaselinePanel({
           <div className="kn-row-wrap" style={{ alignItems: 'center', gap: '8px' }}>
             <span className="badge-pill badge-pill-verified">
               <span className="badge-pill-icon" aria-hidden="true">✓</span>
-              <span>Locked on device · v{currentBaselineVer}</span>
+              <span>
+                Locked on device · v{currentBaselineVer} ({currentBaselineHash})
+              </span>
             </span>
+            {currentBaseline.importedFromVersion && (
+              <span className="tag-neutral font-mono">
+                imported from v{currentBaseline.importedFromVersion}
+              </span>
+            )}
+            {currentBaseline.lockedWithUninformedConflicts ? (
+              <span className="badge-pill badge-pill-warning">
+                Locked with {currentBaseline.lockedWithUninformedConflicts} unconfirmed conflict(s)
+              </span>
+            ) : null}
             {versions.length > 1 && onSelectVersion && (
               <div className="kn-row-wrap" role="group" aria-label="Select baseline version">
                 {versions.map((ver) => {
@@ -497,7 +518,7 @@ export function ScopeBaselinePanel({
               aria-live="polite"
               style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}
             >
-              {diffResult.findings.length === 0 ? (
+              {diffResult.findings.length === 0 && diffResult.unmappedClauses.length === 0 ? (
                 <div
                   className="kn-well"
                   style={{
@@ -510,6 +531,29 @@ export function ScopeBaselinePanel({
                 </div>
               ) : (
                 <>
+                  {diffResult.unmappedClauses.length > 0 && (
+                    <div
+                      className="kn-well"
+                      role="status"
+                      style={{
+                        borderColor: 'var(--amber-bd)',
+                        color: 'var(--amber-fg)',
+                        fontSize: '0.84rem',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '6px',
+                      }}
+                    >
+                      <div style={{ fontWeight: 600 }}>
+                        {diffResult.unmappedClauses.length} request{diffResult.unmappedClauses.length === 1 ? '' : 's'} not checked automatically — review manually against baseline v{diffResult.baselineVersion ?? currentBaselineVer}
+                      </div>
+                      <ul style={{ margin: '0', paddingLeft: '18px', color: 'var(--text-body)' }}>
+                        {diffResult.unmappedClauses.map((clause, idx) => (
+                          <li key={`unmapped-${idx}`}>{clause}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
                   {diffResult.findings.map((finding) => {
                     const isDanger = finding.severity === 'danger';
                     const badgeClass = isDanger

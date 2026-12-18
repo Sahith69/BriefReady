@@ -11,6 +11,7 @@ import {
   formatBriefForCopy,
   formatQuestionsForCopy,
   markConflictClientInformed,
+  partitionChecklistItems,
   recordKeptLintWarning,
   removeChecklistItem,
   resolveAmbiguousMatch,
@@ -421,13 +422,9 @@ export function AppShell() {
         return { text: openCards > 0 ? String(openCards) : '✓' };
       }
       case 'checklist': {
-        const openDeliverables = analysis.checklist.filter(
-          (c) =>
-            c.status === 'To be confirmed' &&
-            c.scopeTag !== 'Excluded' &&
-            c.scopeTag !== 'Deferred' &&
-            c.cardId !== 'deadline' &&
-            !/^budget(?:\s+constraint)?:/i.test(c.text),
+        const { deliverables } = partitionChecklistItems(analysis.checklist);
+        const openDeliverables = deliverables.filter(
+          (c) => c.status === 'To be confirmed',
         ).length;
         return { text: openDeliverables > 0 ? String(openDeliverables) : '✓' };
       }

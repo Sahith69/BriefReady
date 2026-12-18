@@ -158,6 +158,22 @@ function isValidCard(card: unknown, expectedId: CardId): boolean {
   );
 }
 
+function isValidClauseFlags(flags: unknown): boolean {
+  if (flags === undefined) {
+    return true;
+  }
+  if (!isPlainRecord(flags)) {
+    return false;
+  }
+  return (
+    typeof flags.hinglish === 'boolean' &&
+    typeof flags.hinglishScore === 'number' &&
+    Number.isFinite(flags.hinglishScore) &&
+    Array.isArray(flags.hinglishMarkers) &&
+    flags.hinglishMarkers.every((m) => typeof m === 'string')
+  );
+}
+
 function isValidCoverage(seg: unknown): boolean {
   if (!isPlainRecord(seg)) {
     return false;
@@ -174,11 +190,31 @@ function isValidCoverage(seg: unknown): boolean {
     typeof seg.isBullet === 'boolean' &&
     (seg.isSplitClause === undefined || typeof seg.isSplitClause === 'boolean') &&
     (seg.uncertainSplit === undefined || typeof seg.uncertainSplit === 'boolean') &&
+    isValidClauseFlags(seg.flags) &&
     typeof seg.status === 'string' &&
     VALID_SENTENCE_STATUS.has(seg.status as SentenceStatus) &&
     (seg.note === undefined || typeof seg.note === 'string') &&
     Array.isArray(seg.linkedItemIds) &&
     seg.linkedItemIds.every((id) => typeof id === 'string')
+  );
+}
+
+function isValidAnalyzedClause(clause: unknown): boolean {
+  if (!isPlainRecord(clause)) {
+    return false;
+  }
+  return (
+    typeof clause.id === 'string' &&
+    typeof clause.text === 'string' &&
+    typeof clause.start === 'number' &&
+    typeof clause.end === 'number' &&
+    Number.isSafeInteger(clause.start) &&
+    Number.isSafeInteger(clause.end) &&
+    clause.start >= 0 &&
+    clause.end >= clause.start &&
+    isValidClauseFlags(clause.flags) &&
+    Array.isArray(clause.items) &&
+    clause.items.every(isValidBriefItem)
   );
 }
 
@@ -190,6 +226,10 @@ function isValidChecklistRow(row: unknown): boolean {
     typeof row.id === 'string' &&
     typeof row.cardId === 'string' &&
     VALID_CARD_IDS.has(row.cardId) &&
+    (row.kind === undefined ||
+      row.kind === 'deliverable' ||
+      row.kind === 'exclusion' ||
+      row.kind === 'constraint') &&
     typeof row.text === 'string' &&
     typeof row.checked === 'boolean' &&
     (row.status === 'Confirmed' || row.status === 'To be confirmed') &&
@@ -277,6 +317,8 @@ function isValidConflict(conflict: unknown): boolean {
       typeof conflict.confirmationDraft === 'string') &&
     (conflict.clientInformed === undefined ||
       typeof conflict.clientInformed === 'boolean') &&
+    (conflict.clientInformedAt === undefined ||
+      typeof conflict.clientInformedAt === 'string') &&
     isValidResolutionHistory(conflict.resolutionHistory)
   );
 }
@@ -350,6 +392,12 @@ function isValidAnalysis(value: unknown): value is BriefAnalysis {
     if (!Object.hasOwn(value.cards, id) || !isValidCard(value.cards[id], id)) {
       return false;
     }
+  }
+  if (
+    value.clauses !== undefined &&
+    (!Array.isArray(value.clauses) || !value.clauses.every(isValidAnalyzedClause))
+  ) {
+    return false;
   }
   if (
     value.dismissedChecklistSourceIds !== undefined &&
@@ -546,32 +594,63 @@ function isValidBaselineNumericBudget(value: unknown): boolean {
   );
 }
 
+function isIsoDateString(val: unknown): val is string {
+  return typeof val === 'string' && val.length <= 64 && !Number.isNaN(Date.parse(val));
+}
+
+function isBoundedString(val: unknown, maxLen: number): val is string {
+  return typeof val === 'string' && val.length <= maxLen;
+}
+
+const MAX_BASELINE_ITEMS = 250;
+
 function isValidScopeBaseline(parsed: unknown): parsed is ScopeBaseline {
   return (
     isPlainRecord(parsed) &&
-    typeof parsed.id === 'string' &&
-    typeof parsed.lockedAt === 'string' &&
+    isBoundedString(parsed.id, 128) &&
+    isIsoDateString(parsed.lockedAt) &&
     (parsed.version === undefined ||
       (typeof parsed.version === 'number' &&
         Number.isSafeInteger(parsed.version) &&
-        parsed.version >= 1)) &&
+        parsed.version >= 1 &&
+        parsed.version <= 10_000)) &&
+    (parsed.contentHash === undefined ||
+      (typeof parsed.contentHash === 'string' &&
+        /^[a-f0-9]{4,16}$/i.test(parsed.contentHash))) &&
+    (parsed.importedFromVersion === undefined ||
+      (typeof parsed.importedFromVersion === 'number' &&
+        Number.isSafeInteger(parsed.importedFromVersion) &&
+        parsed.importedFromVersion >= 1 &&
+        parsed.importedFromVersion <= 10_000)) &&
+    (parsed.lockedWithUninformedConflicts === undefined ||
+      (typeof parsed.lockedWithUninformedConflicts === 'number' &&
+        Number.isSafeInteger(parsed.lockedWithUninformedConflicts) &&
+        parsed.lockedWithUninformedConflicts >= 0 &&
+        parsed.lockedWithUninformedConflicts <= 1000)) &&
     (parsed.schemaVersion === undefined ||
       (typeof parsed.schemaVersion === 'number' &&
         Number.isSafeInteger(parsed.schemaVersion) &&
-        parsed.schemaVersion >= 1)) &&
+        parsed.schemaVersion >= 1 &&
+        parsed.schemaVersion <= 100)) &&
     (parsed.supersedesBaselineId === undefined ||
-      typeof parsed.supersedesBaselineId === 'string') &&
+      isBoundedString(parsed.supersedesBaselineId, 128)) &&
     (parsed.clientAcknowledged === undefined ||
       (isPlainRecord(parsed.clientAcknowledged) &&
-        typeof parsed.clientAcknowledged.acknowledgedAt === 'string' &&
-        typeof parsed.clientAcknowledged.channel === 'string' &&
-        typeof parsed.clientAcknowledged.confirmationQuote === 'string')) &&
+        isIsoDateString(parsed.clientAcknowledged.acknowledgedAt) &&
+        isBoundedString(parsed.clientAcknowledged.channel, 64) &&
+        isBoundedString(parsed.clientAcknowledged.confirmationQuote, 1000))) &&
     Array.isArray(parsed.included) &&
+    parsed.included.length <= MAX_BASELINE_ITEMS &&
     Array.isArray(parsed.excluded) &&
+    parsed.excluded.length <= MAX_BASELINE_ITEMS &&
     Array.isArray(parsed.deferred) &&
+    parsed.deferred.length <= MAX_BASELINE_ITEMS &&
     Array.isArray(parsed.unclear) &&
+    parsed.unclear.length <= MAX_BASELINE_ITEMS &&
     Array.isArray(parsed.rawNegatedClauses) &&
+    parsed.rawNegatedClauses.length <= MAX_BASELINE_ITEMS &&
     Array.isArray(parsed.sourceMessages) &&
+    parsed.sourceMessages.length <= MAX_BASELINE_ITEMS &&
     parsed.included.every(isValidBaselineItem) &&
     parsed.excluded.every(isValidBaselineItem) &&
     parsed.deferred.every(isValidBaselineItem) &&
@@ -727,8 +806,11 @@ const ALLOWED_EXPORT_WRAPPER_KEYS = new Set([
 const ALLOWED_BASELINE_KEYS = new Set([
   'id',
   'version',
+  'contentHash',
+  'importedFromVersion',
   'schemaVersion',
   'supersedesBaselineId',
+  'lockedWithUninformedConflicts',
   'lockedAt',
   'included',
   'excluded',
@@ -861,6 +943,7 @@ export function mergeImportedBaselines(
       ...inc,
       id: `baseline-v${assignedVer}-imported`,
       version: assignedVer,
+      importedFromVersion: inc.importedFromVersion ?? incVer,
     });
   }
 

@@ -5,6 +5,7 @@ import {
   formatChecklistForCopy,
   lintChecklistDismissal,
   lintScopeEdit,
+  partitionChecklistItems,
 } from '../engine/index.ts';
 import type {
   BriefAnalysis,
@@ -82,23 +83,12 @@ export function ChecklistTab({
   const restoreRemoveFocusIdxRef = useRef<number | null>(null);
 
   const checklistCopy = useMemo(() => formatChecklistForCopy(analysis), [analysis]);
-  const isConstraintRow = (row: ChecklistItem): boolean =>
-    row.cardId === 'deadline' || /^budget(?:\s+constraint)?:/i.test(row.text);
-  const isNotInScopeRow = (row: ChecklistItem): boolean =>
-    row.scopeTag === 'Excluded' || row.scopeTag === 'Deferred';
-  const deliverableRows = useMemo(
-    () =>
-      analysis.checklist.filter(
-        (c) => !isConstraintRow(c) && !isNotInScopeRow(c),
-      ),
-    [analysis.checklist],
-  );
-  const notInScopeRows = useMemo(
-    () => analysis.checklist.filter(isNotInScopeRow),
-    [analysis.checklist],
-  );
-  const constraintRows = useMemo(
-    () => analysis.checklist.filter((c) => !isNotInScopeRow(c) && isConstraintRow(c)),
+  const {
+    deliverables: deliverableRows,
+    notInScope: notInScopeRows,
+    constraints: constraintRows,
+  } = useMemo(
+    () => partitionChecklistItems(analysis.checklist),
     [analysis.checklist],
   );
   const completedCount = useMemo(

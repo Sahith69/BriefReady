@@ -178,6 +178,10 @@ export function ReplyLedgerPanel({ hasInput, analysis }: ReplyLedgerPanelProps) 
                         liveConflict?.resolvedAction ?? cRef.resolvedAction;
                       const history =
                         liveConflict?.resolutionHistory ?? cRef.resolutionHistory ?? [];
+                      const informed =
+                        liveConflict?.clientInformed ?? cRef.clientInformed;
+                      const informedAt =
+                        liveConflict?.clientInformedAt ?? cRef.clientInformedAt;
                       return (
                         <li
                           key={cRef.conflictId}
@@ -204,6 +208,12 @@ export function ReplyLedgerPanel({ hasInput, analysis }: ReplyLedgerPanelProps) 
                                     `${idx + 1}. ${formatResolutionStepLabel(step.action)}`,
                                 )
                                 .join(' → ')}
+                              {liveAction === 'kept_original' &&
+                                (informed === false
+                                  ? ' · Client not yet informed'
+                                  : informedAt
+                                    ? ` · Client informed (${informedAt.slice(0, 16).replace('T', ' ')})`
+                                    : '')}
                             </div>
                           )}
                         </li>

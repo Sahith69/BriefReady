@@ -5,6 +5,7 @@ import {
   analyzeBriefRequest,
   applyClientReply,
   createScopeBaseline,
+  diffAgainstScopeBaseline,
   lintScopeEdit,
   recordKeptLintWarning,
   resolveScopeConflict,
@@ -967,7 +968,7 @@ describe('BriefReady production UI rendering, persistence, and XSS safety', () =
     const oversized = parseImportedBaselinesJson('x'.repeat(500_005));
     expect(oversized.ok).toBe(false);
 
-    // Colliding v1 (different scope) in merge mode must renumber to v2 rather than overwriting v1
+    // Colliding v1 (different scope) in merge mode must renumber to v2 with importedFromVersion=1 rather than overwriting v1
     const otherV1 = createScopeBaseline(analyzeBriefRequest('Dental clinic website. Launch 25 Feb 2027.'), {
       lockedAt: '2026-12-19T00:00:00.000Z',
       version: 1,
@@ -975,5 +976,42 @@ describe('BriefReady production UI rendering, persistence, and XSS safety', () =
     const merged = mergeImportedBaselines([v1Base], [otherV1]);
     expect(merged.renumberedCount).toBe(1);
     expect(merged.versions.map((v) => v.version)).toEqual([1, 2]);
+    expect(merged.versions[1]?.importedFromVersion).toBe(1);
+    expect(merged.versions[1]?.contentHash).toMatch(/^[a-f0-9]{6}$/);
+
+    // Invalid ISO lockedAt / oversized version must be rejected cleanly
+    const badDateImport = parseImportedBaselinesJson(
+      JSON.stringify({ schemaVersion: 1, versions: [{ ...v1Base, lockedAt: 'not-a-date' }] }),
+    );
+    expect(badDateImport.ok).toBe(false);
+  });
+
+  it('renders Hinglish safety notice in RequestReviewTab across date-error, vague-only, and unmapped clauses, and shows unmapped clauses in diff results', () => {
+    for (const hinglishText of [
+      'Build a clinic website. Blog nahi chahiye.',
+      'Need a website to sell drawings and 31/2/27 ke andar submit karni hai',
+      'Simple aur clean design hona chahiye',
+      'Iska feel bilkul mast hona chahiye',
+    ]) {
+      const hinglishAnalysis = analyzeBriefRequest(hinglishText);
+      const reviewHtml = renderToStaticMarkup(
+        <RequestReviewTab
+          rawText={hinglishText}
+          hasInput={true}
+          analysis={hinglishAnalysis}
+          onChangeRawText={() => {}}
+          onPickAmbiguousMatch={() => {}}
+          onSwitchTab={() => {}}
+        />,
+      );
+      expect(reviewHtml).toContain('Hinglish detected');
+    }
+
+    const a = analyzeBriefRequest('Bakery website with contact form. Launch 20 Feb 2027.');
+    const v1 = createScopeBaseline(a, { version: 1, lockedAt: '2026-12-18T10:00:00.000Z' });
+    const diffOut = diffAgainstScopeBaseline(v1, 'Add an in-browser DICOM X-ray slice viewer.');
+    expect(diffOut.findings).toHaveLength(0);
+    expect(diffOut.unmappedClauses).toHaveLength(1);
+    expect(diffOut.unmappedClauses[0]).toContain('DICOM X-ray slice viewer');
   });
 });
