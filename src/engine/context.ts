@@ -205,10 +205,17 @@ export function classifyAffixPolarity(
  * Suppresses false-positive lexicon hits when adjacent prev/next words show a
  * conversational filler, phrasal verb, or non-software compound.
  */
+const WHATSAPP_WIDGET_CONTEXT_RE =
+  /\b(?:live\s+chat|chat\s+(?:widget|button|support|icon|box)|whatsapp\s+(?:chat|button|widget|icon|integration|plugin|support|bot)|floating\s+whatsapp)\b|\b(?:no|without|skip|exclude)\s+(?:live\s+chat|whatsapp(?:\s+chat)?)\b/i;
+
+const WHATSAPP_CHANNEL_CONTEXT_RE =
+  /\b(?:send|share|sharing|link|links|group|groups|grps?|redirect|forward|ping|updates?|transfer|bhej|pe|par|via|order\s+details|catalogue|catalog)\b/i;
+
 export function shouldSkipLexiconMatch(
   kind: 'feature' | 'vague' | 'goal',
   key: string,
   win: TokenWindow,
+  clauseContext?: string,
 ): boolean {
   const matchedLower = win.matched.toLowerCase();
 
@@ -259,6 +266,15 @@ export function shouldSkipLexiconMatch(
       key === 'auth' &&
       (matchedLower === 'accounts' || matchedLower === 'account') &&
       FINANCIAL_OR_NON_AUTH_ACCOUNT_PREV.has(win.prevWord)
+    ) {
+      return true;
+    }
+    if (
+      key === 'live_chat' &&
+      /^whatsapp\b/i.test(matchedLower) &&
+      clauseContext &&
+      !WHATSAPP_WIDGET_CONTEXT_RE.test(clauseContext) &&
+      WHATSAPP_CHANNEL_CONTEXT_RE.test(clauseContext)
     ) {
       return true;
     }
@@ -711,6 +727,60 @@ export function scanMorphologicalFeatures(
       scopeTag: 'Included',
       quote: um[0],
       resolvesKeys: ['features', 'file_upload'],
+      start,
+      end,
+    });
+  }
+
+  // Hinglish/English view-photos ("photos dekh sake") -> gallery
+  const VIEW_GALLERY_VERB_RE =
+    /\b(?:photos?|pics?|images?|pictures?)\s+(?:dekh|dekhe|dekhen|dikha|dikhao|view|browse)\b/gi;
+  for (const gm of segText.matchAll(VIEW_GALLERY_VERB_RE)) {
+    const start = gm.index ?? 0;
+    const end = start + gm[0].length;
+    if (hasOverlappingSpan(claimedSpans, start, end)) {
+      continue;
+    }
+    const sig = 'gallery|Confirmed|Included';
+    if (seenSignatures.has(sig)) {
+      continue;
+    }
+    seenSignatures.add(sig);
+    results.push({
+      cardId: 'features',
+      key: 'gallery',
+      text: 'Photo / work gallery',
+      status: 'Confirmed',
+      scopeTag: 'Included',
+      quote: gm[0],
+      resolvesKeys: ['features', 'gallery'],
+      start,
+      end,
+    });
+  }
+
+  // Hinglish/English order placement verbs ("seedha order daal sake", "order rakhna") -> online_ordering
+  const ORDER_VERB_RE =
+    /\b(?:(?:seedha\s+)?orders?\s+(?:daal|de|dena|kar|karna|karni|place|submit)\b|orders?\s+rakhna)\b/gi;
+  for (const om of segText.matchAll(ORDER_VERB_RE)) {
+    const start = om.index ?? 0;
+    const end = start + om[0].length;
+    if (hasOverlappingSpan(claimedSpans, start, end)) {
+      continue;
+    }
+    const sig = 'online_ordering|Confirmed|Included';
+    if (seenSignatures.has(sig)) {
+      continue;
+    }
+    seenSignatures.add(sig);
+    results.push({
+      cardId: 'features',
+      key: 'online_ordering',
+      text: 'Order placement / ordering flow',
+      status: 'Confirmed',
+      scopeTag: 'Included',
+      quote: om[0],
+      resolvesKeys: ['features', 'online_ordering'],
       start,
       end,
     });

@@ -1524,6 +1524,10 @@ export const LEXICON_FEATURE_DEFS: readonly LexiconFeatureDef[] = [
     cardId: 'features',
     phrases: [
       'product catalog',
+      'product catalogue',
+      'catalogue',
+      'online catalog',
+      'online catalogue',
       'catalog management',
       'inventory tracking',
       'inventory management',
@@ -1800,6 +1804,22 @@ export const LEXICON_FEATURE_DEFS: readonly LexiconFeatureDef[] = [
       'high contrast mode',
       'font size switcher',
       'ada compliance',
+    ],
+  },
+  {
+    key: 'popups',
+    label: 'Popups / overlay modals',
+    checklistText: 'Implement popup / modal overlay controls',
+    cardId: 'features',
+    phrases: [
+      'popup',
+      'popups',
+      'pop-up',
+      'pop-ups',
+      'popup modal',
+      'modal popup',
+      'overlay popup',
+      'intrusive popups',
     ],
   },
 ];

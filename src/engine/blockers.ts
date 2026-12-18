@@ -491,6 +491,7 @@ const CONSTRAINT_KEYS = new Set([
   'deadline',
   'deadline_date',
   'deadline_cap',
+  'performance_constraint',
 ]);
 
 /**
@@ -517,7 +518,7 @@ export function inferChecklistItemKind(
  * saved before `kind` existed.
  */
 export function getChecklistItemKind(
-  row: Pick<ChecklistItem, 'kind' | 'cardId' | 'scopeTag'>,
+  row: Pick<ChecklistItem, 'kind' | 'cardId' | 'scopeTag' | 'text'>,
 ): ChecklistItemKind {
   if (row.kind === 'deliverable' || row.kind === 'exclusion' || row.kind === 'constraint') {
     return row.kind;
@@ -525,7 +526,7 @@ export function getChecklistItemKind(
   if (row.scopeTag === 'Excluded' || row.scopeTag === 'Deferred') {
     return 'exclusion';
   }
-  if (row.cardId === 'deadline') {
+  if (row.cardId === 'deadline' || /^performance\s+constraint:/i.test(row.text)) {
     return 'constraint';
   }
   return 'deliverable';
@@ -1019,6 +1020,12 @@ export function buildQuestions(
             '(C) Target a fixed calendar date instead',
           ];
         }
+      } else if (item.reason?.startsWith('Deferred-pending-confirmation')) {
+        const deferPhraseMatch = /client noted "([^"]+)"/.exec(item.reason);
+        const deferNote = deferPhraseMatch?.[1] ?? 'Phase 2';
+        prompt = `Should "${quoted}" wait until later (${deferNote}), or be included in v1?`;
+        priority = 'High';
+        options = ['(A) Defer to later phase (as noted)', '(B) Include in v1', '(C) Leave out'];
       } else if (item.reason?.includes('Tentative wording')) {
         prompt = `Should we include "${quoted}" in v1, or leave it out for later?`;
         priority = 'Medium';
@@ -1061,6 +1068,23 @@ export function buildQuestions(
         isPlatformAmbiguity,
       );
     }
+  }
+
+  // Clarify WhatsApp order redirect vs on-site checkout when WhatsApp is used as order handoff channel
+  if (
+    /\bwhatsapp\b[^.!?\n]{0,40}\b(?:redirect|order|orders|details)\b|\b(?:redirect|order|orders)\b[^.!?\n]{0,40}\bwhatsapp\b/i.test(
+      rawRequest,
+    )
+  ) {
+    pushQuestion({
+      id: 'q-whatsapp-order-flow',
+      cardId: 'features',
+      prompt: 'Should customers place orders via WhatsApp redirect with order details, or through an on-site checkout?',
+      priority: 'High',
+      unlocksCards: computeUnlocksCards('features', cards),
+      options: ['(A) WhatsApp redirect with order details', '(B) On-site order form / checkout', '(C) Support both'],
+      source: 'unclear',
+    });
   }
 
   // Targeted feasibility & specification follow-ups for tight budgets, generic payments, order tracking, and store catalog size

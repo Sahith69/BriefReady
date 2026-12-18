@@ -70,7 +70,62 @@ function resolveAffixAwarePolarity(
   return polarity;
 }
 
+const RELATIVE_DEADLINE_PATTERN_GLOBAL = new RegExp(RELATIVE_DEADLINE_PATTERN.source, 'gi');
 const EXPLICIT_DATE_PATTERN_GLOBAL = new RegExp(EXPLICIT_DATE_PATTERN.source, 'gi');
+
+const EVALUATIVE_SITE_QUALITY_RE =
+  /\b(?:heavy|slow|bhari|laggy|clunky|bloated|ugly|buggy|outdated|complicated|confusing)\b(?:\s*[/,-]\s*(?:heavy|slow|bhari|laggy|clunky|bloated|ugly|buggy|outdated|complicated))?\s*$/i;
+
+const EXPLICIT_WEBSITE_REJECTION_RE =
+  /\b(?:no|without|don'?t\s+(?:need|want)|do\s+not\s+(?:need|want)|skip|exclude|avoid)\s+(?:a\s+|an\s+|the\s+)?(?:[a-z]+\s+)?web\s*sites?\b|\bno\s+(?:web\s*sites?|site)\b|\bnot\s+(?:a|an)\s+(?:web\s*site|site)\b|\bweb\s*sites?\s+(?:nahi|nhi|not\s+(?:needed|required|wanted))\b/i;
+
+const EXTERNAL_EVENT_START_CONTEXT_RE =
+  /\b(?:admissions?|classes?|school|college|batch(?:es)?|course|session|term|sale|event|festival|season|campaign|conference|exams?)\b[^.!?\n]{0,28}\b(?:start(?:s|ing)?|begin(?:s|ning)?|open(?:s|ing)?)\b|\b(?:admissions?|classes?|session|exams?)\b[^.!?\n]{0,18}\b(?:start|begin|open)\b/i;
+
+const PAYMENT_PROVIDER_ALIASES = new Set([
+  'upi',
+  'upi support',
+  'upi payment',
+  'upi payments',
+  'upi qr',
+  'upi autopay',
+  'gpay',
+  'google pay',
+  'phonepe',
+  'paytm',
+  'amazon pay',
+  'bharatpe',
+  'bhim',
+  'bhim upi',
+  'razorpay',
+  'cashfree',
+  'instamojo',
+  'payu',
+  'ccavenue',
+  'billdesk',
+  'easebuzz',
+  'stripe',
+  'stripe checkout',
+  'paypal',
+  'square payments',
+  'netbanking',
+  'net banking',
+]);
+
+function formatPaymentProviderLabel(raw: string): string {
+  const lower = raw.toLowerCase();
+  if (lower.includes('gpay') || lower.includes('google pay')) return 'GPay';
+  if (lower.includes('upi')) return 'UPI';
+  if (lower.includes('phonepe')) return 'PhonePe';
+  if (lower.includes('paytm')) return 'Paytm';
+  if (lower.includes('razorpay')) return 'Razorpay';
+  if (lower.includes('stripe')) return 'Stripe';
+  if (lower.includes('paypal')) return 'PayPal';
+  if (lower.includes('cashfree')) return 'Cashfree';
+  if (lower.includes('instamojo')) return 'Instamojo';
+  if (lower.includes('net')) return 'NetBanking';
+  return trimPunctuation(raw);
+}
 
 export interface ExtractedClaim {
   cardId: CardId;
@@ -90,6 +145,7 @@ export interface ExtractOptions {
   referenceDate?: Date;
   inPagesSection?: boolean;
   customVagueWords?: string[];
+  hinglishContext?: boolean;
 }
 
 /**
@@ -101,6 +157,8 @@ export function extractClaimsFromSegment(
   options: ExtractOptions,
 ): ExtractedClaim[] {
   const claims: ExtractedClaim[] = [];
+  const classifyAt = (idx: number) =>
+    classifyPolarity(segText, idx, { hinglishContext: options.hinglishContext });
 
   // 1. Site Goals (lexicon phrases + guarded e-commerce shop/store rules)
   const claimedGoalSpans: Array<{ start: number; end: number }> = [];
@@ -152,7 +210,26 @@ export function extractClaimsFromSegment(
 
     const win = extractTokenWindow(segText, mStart, mEnd);
     const affixPolarity = classifyAffixPolarity(win);
-    const polarity = classifyPolarity(segText, mStart);
+    const polarity = classifyAt(mStart);
+    const leftGoalPrefix = segText.slice(Math.max(0, mStart - 28), mStart);
+    if (def.key === 'site_website' && EVALUATIVE_SITE_QUALITY_RE.test(leftGoalPrefix)) {
+      if (affixPolarity === 'Excluded' || polarity.scopeTag === 'Excluded') {
+        const qualityQuote = extractContextualClause(segText, mStart);
+        claims.push({
+          cardId: 'features',
+          key: 'performance_constraint',
+          text: 'Performance constraint: avoid heavy or slow site',
+          status: 'Confirmed',
+          scopeTag: 'Included',
+          quote: qualityQuote,
+          reason: 'Quality/performance constraint (not a PWA deliverable or website exclusion)',
+          resolvesKeys: ['features'],
+        });
+      }
+      claimedGoalSpans.push({ start: mStart, end: mEnd });
+      continue;
+    }
+
     const isAmbiguousPlatform =
       def.key === 'site_platform_ambiguous' &&
       affixPolarity !== 'Excluded' &&
@@ -164,6 +241,14 @@ export function extractClaimsFromSegment(
           reason: 'Clarify whether you need a marketing website, web app, or mobile app',
         }
       : resolveAffixAwarePolarity(polarity, affixPolarity);
+    if (
+      def.key === 'site_website' &&
+      resolved.scopeTag === 'Excluded' &&
+      !affixPolarity &&
+      !EXPLICIT_WEBSITE_REJECTION_RE.test(extractContextualClause(segText, mStart))
+    ) {
+      continue;
+    }
     const isIncluded =
       resolved.status === 'Confirmed' && resolved.scopeTag === 'Included';
     if (hasIncludedGoal && isIncluded) {
@@ -195,7 +280,7 @@ export function extractClaimsFromSegment(
   // 2. Page Count
   const pageMatch = PAGE_COUNT_PATTERN.exec(segText);
   if (pageMatch) {
-    const polarity = classifyPolarity(segText, pageMatch.index);
+    const polarity = classifyAt(pageMatch.index);
     const matchedQuote = trimPunctuation(pageMatch[0]);
     claims.push({
       cardId: 'pages',
@@ -216,7 +301,7 @@ export function extractClaimsFromSegment(
       continue;
     }
     seenPageKeys.add(np.key);
-    const polarity = classifyPolarity(segText, np.index);
+    const polarity = classifyAt(np.index);
     claims.push({
       cardId: 'pages',
       key: np.key,
@@ -242,7 +327,7 @@ export function extractClaimsFromSegment(
       const mStart = supportMatch.index;
       const mEnd = mStart + supportMatch[0].length;
       claimedFeatureSpans.push({ start: mStart, end: mEnd });
-      const polarity = classifyPolarity(segText, mStart);
+      const polarity = classifyAt(mStart);
       seenFeatureSignatures.add(
         `${SUPPORT_24_7_DEF.key}|${polarity.status}|${polarity.scopeTag ?? ''}`,
       );
@@ -263,17 +348,57 @@ export function extractClaimsFromSegment(
     }
   }
 
+  const featureClaimsInSeg: Array<{
+    claim: ExtractedClaim;
+    isAlias: boolean;
+    rawMatched: string;
+    hitIndex: number;
+  }> = [];
+
   for (const hit of FEATURE_LEXICON_SCANNER.scan(segText)) {
     if (hasOverlappingSpan(claimedFeatureSpans, hit.index, hit.end)) {
       continue;
     }
     const win = extractTokenWindow(segText, hit.index, hit.end);
-    if (shouldSkipLexiconMatch('feature', hit.meta.key, win)) {
+    const clauseContext = segText.slice(
+      Math.max(0, hit.index - 48),
+      Math.min(segText.length, hit.end + 48),
+    );
+    if (shouldSkipLexiconMatch('feature', hit.meta.key, win, clauseContext)) {
       continue;
     }
     const affixPolarity = classifyAffixPolarity(win);
-    const polarity = classifyPolarity(segText, hit.index);
+    const polarity = classifyAt(hit.index);
     const resolved = resolveAffixAwarePolarity(polarity, affixPolarity);
+    const matchedLower = hit.matched.toLowerCase();
+    const isPaymentAlias =
+      hit.meta.key === 'payments' && PAYMENT_PROVIDER_ALIASES.has(matchedLower);
+
+    // If an earlier non-excluded payments item already exists in this segment, fold
+    // provider/alias hits (GPay, UPI, Razorpay, Paytm, PhonePe) cleanly into one payments item.
+    if (hit.meta.key === 'payments' && resolved.scopeTag !== 'Excluded') {
+      const existingPayments = featureClaimsInSeg.find(
+        (f) => f.claim.key === 'payments' && f.claim.scopeTag !== 'Excluded',
+      );
+      if (existingPayments && isPaymentAlias) {
+        claimedFeatureSpans.push({ start: hit.index, end: hit.end });
+        const providerLabel = formatPaymentProviderLabel(hit.matched);
+        const afterProvider = segText.slice(hit.end, Math.min(segText.length, hit.end + 28));
+        const isTentativeNote =
+          /^\s*(?:ya\s+kuch|or\s+something|or\s+similar|maybe|suggested)\b/i.test(afterProvider) ||
+          matchedLower === 'razorpay';
+        const suffix = isTentativeNote
+          ? `${providerLabel} — optional suggestion, confirm`
+          : providerLabel;
+        if (!existingPayments.claim.text.includes(providerLabel)) {
+          existingPayments.claim.text = existingPayments.claim.text.includes('(')
+            ? existingPayments.claim.text.replace(/\)$/, `, ${suffix})`)
+            : `${existingPayments.claim.text} (${suffix})`;
+        }
+        continue;
+      }
+    }
+
     const sig = `${hit.meta.key}|${resolved.status}|${resolved.scopeTag ?? ''}`;
     if (seenFeatureSignatures.has(sig)) {
       continue;
@@ -285,7 +410,7 @@ export function extractClaimsFromSegment(
       : resolved.scopeTag === 'Excluded' || resolved.scopeTag === 'Deferred'
         ? extractContextualClause(segText, hit.index)
         : trimPunctuation(hit.matched);
-    claims.push({
+    const created: ExtractedClaim = {
       cardId: hit.meta.cardId,
       key: hit.meta.key,
       text: hit.meta.label,
@@ -294,7 +419,14 @@ export function extractClaimsFromSegment(
       quote,
       reason: resolved.reason,
       resolvesKeys: ['features', hit.meta.key],
+    };
+    featureClaimsInSeg.push({
+      claim: created,
+      isAlias: isPaymentAlias,
+      rawMatched: hit.matched,
+      hitIndex: hit.index,
     });
+    claims.push(created);
   }
 
   for (const morph of scanMorphologicalFeatures(
@@ -309,7 +441,7 @@ export function extractClaimsFromSegment(
             scopeTag: morph.scopeTag,
             reason: morph.reason,
           }
-        : classifyPolarity(segText, morph.start);
+        : classifyAt(morph.start);
     const quote =
       polarity.scopeTag === 'Excluded' || polarity.scopeTag === 'Deferred'
         ? extractContextualClause(segText, morph.start)
@@ -331,7 +463,7 @@ export function extractClaimsFromSegment(
   const clientContentMatch = CLIENT_CONTENT_OWNER_PATTERN.exec(segText);
   const builderContentMatch = BUILDER_CONTENT_OWNER_PATTERN.exec(segText);
   if (clientContentMatch) {
-    const polarity = classifyPolarity(segText, clientContentMatch.index);
+    const polarity = classifyAt(clientContentMatch.index);
     claims.push({
       cardId: 'content',
       key: 'content_owner',
@@ -343,7 +475,7 @@ export function extractClaimsFromSegment(
       resolvesKeys: ['content_owner'],
     });
   } else if (builderContentMatch) {
-    const polarity = classifyPolarity(segText, builderContentMatch.index);
+    const polarity = classifyAt(builderContentMatch.index);
     claims.push({
       cardId: 'content',
       key: 'content_owner',
@@ -358,7 +490,7 @@ export function extractClaimsFromSegment(
 
   const assetMatch = UNCLEAR_ASSET_PATTERN.exec(segText);
   if (assetMatch) {
-    const polarity = classifyPolarity(segText, assetMatch.index);
+    const polarity = classifyAt(assetMatch.index);
     if (polarity.status === 'Unclear') {
       claims.push({
         cardId: 'content',
@@ -377,14 +509,32 @@ export function extractClaimsFromSegment(
   const explicitDateMatches = Array.from(
     segText.matchAll(EXPLICIT_DATE_PATTERN_GLOBAL),
   );
-  const relativeDateMatch = RELATIVE_DEADLINE_PATTERN.exec(segText);
+  RELATIVE_DEADLINE_PATTERN_GLOBAL.lastIndex = 0;
+  const relativeDateMatches = Array.from(
+    segText.matchAll(RELATIVE_DEADLINE_PATTERN_GLOBAL),
+  ).filter((m) => {
+    const idx = m.index ?? 0;
+    const end = idx + m[0].length;
+    const localWindow = segText.slice(Math.max(0, idx - 35), Math.min(segText.length, end + 45));
+    // Skip event anchors like "next month se admissions start ho rhe h" unless "launch"/"live" also qualifies them
+    if (
+      EXTERNAL_EVENT_START_CONTEXT_RE.test(localWindow) &&
+      !/\b(?:launch|go\s*live|make\s+it\s+live|deliver|ready|ship)\b[^.!?\n]{0,20}$/i.test(
+        segText.slice(Math.max(0, idx - 25), idx),
+      )
+    ) {
+      return false;
+    }
+    return true;
+  });
+  const relativeDateMatch = relativeDateMatches[0] ?? null;
   const weekdayMatch = WEEKDAY_ONLY_PATTERN.exec(segText);
 
   let hasActiveExplicitDate = false;
   for (const explicitDateMatch of explicitDateMatches) {
     const matchIndex = explicitDateMatch.index ?? 0;
     const rawDateToken = trimPunctuation(explicitDateMatch[0]);
-    const polarity = classifyPolarity(segText, matchIndex);
+    const polarity = classifyAt(matchIndex);
     const dateInspection = inspectExplicitDate(rawDateToken, options.referenceDate);
     const hasDateValidationIssue =
       !dateInspection.isValid ||
@@ -416,9 +566,11 @@ export function extractClaimsFromSegment(
   }
 
   if (!hasActiveExplicitDate && relativeDateMatch) {
-    const polarity = classifyPolarity(segText, relativeDateMatch.index);
+    const relIndex = relativeDateMatch.index ?? 0;
+    const polarity = classifyAt(relIndex);
     const relPhrase = trimPunctuation(relativeDateMatch[0]);
-    if (polarity.status === 'Confirmed' && polarity.scopeTag === 'Included') {
+    const isApproxRelative = /\b(?:like|about|around|approx(?:imately)?|roughly)\b/i.test(relPhrase);
+    if (polarity.status === 'Confirmed' && polarity.scopeTag === 'Included' && !isApproxRelative) {
       claims.push({
         cardId: 'deadline',
         key: 'deadline_cap',
@@ -447,15 +599,17 @@ export function extractClaimsFromSegment(
         cardId: 'deadline',
         key: 'deadline_cap',
         text: `Timeline mention: ${relPhrase}`,
-        status: polarity.status,
-        scopeTag: polarity.scopeTag,
+        status: isApproxRelative ? 'Unclear' : polarity.status,
+        scopeTag: isApproxRelative ? undefined : polarity.scopeTag,
         quote: relPhrase,
-        reason: polarity.reason,
+        reason: isApproxRelative
+          ? 'Approximate relative timeline — confirm target date'
+          : polarity.reason,
         resolvesKeys: ['deadline'],
       });
     }
   } else if (explicitDateMatches.length === 0 && weekdayMatch) {
-    const polarity = classifyPolarity(segText, weekdayMatch.index);
+    const polarity = classifyAt(weekdayMatch.index);
     claims.push({
       cardId: 'deadline',
       key: 'deadline_date',
@@ -477,7 +631,7 @@ export function extractClaimsFromSegment(
   // 7. Definition of Done & Budget
   const doneMatch = DONE_CRITERIA_PATTERN.exec(segText);
   if (doneMatch) {
-    const polarity = classifyPolarity(segText, doneMatch.index);
+    const polarity = classifyAt(doneMatch.index);
     const doneClause = extractContextualClause(segText, doneMatch.index);
     claims.push({
       cardId: 'done',
@@ -493,21 +647,43 @@ export function extractClaimsFromSegment(
 
   const budgetMatch = BUDGET_PATTERN.exec(segText);
   if (budgetMatch) {
-    const polarity = classifyPolarity(segText, budgetMatch.index);
+    const polarity = classifyAt(budgetMatch.index);
+    const budgetQuote = trimPunctuation(budgetMatch[0]);
+    const budgetWin = segText.slice(
+      Math.max(0, budgetMatch.index - 20),
+      Math.min(segText.length, budgetMatch.index + budgetMatch[0].length + 20),
+    );
+    const isRangeOrApproxBudget =
+      /\d+\s*-\s*\d+/.test(budgetQuote) ||
+      /\b(?:around|approx(?:imately)?|roughly)\b/i.test(budgetWin);
+    const isUnclearBudget = isRangeOrApproxBudget || polarity.status === 'Unclear';
+    const rangeMatch = /(\$|₹|€|£)?\s*(\d+(?:\.\d+)?)\s*-\s*(\d+(?:\.\d+)?)\s*([kKmM])\b/.exec(
+      budgetQuote,
+    );
+    let formattedBudgetText = `Budget constraint: ${budgetQuote}`;
+    if (rangeMatch && isUnclearBudget) {
+      const curr = rangeMatch[1] ?? '';
+      const scale = rangeMatch[4].toLowerCase() === 'm' ? 1_000_000 : 1_000;
+      const lo = Math.round(Number(rangeMatch[2]) * scale).toLocaleString('en-US');
+      const hi = Math.round(Number(rangeMatch[3]) * scale).toLocaleString('en-US');
+      formattedBudgetText = `Budget constraint: approx ${curr}${lo}–${hi} (soft cap: "${budgetQuote}")`;
+    }
     claims.push({
       cardId: 'goal',
       key: 'budget',
-      text: `Budget constraint: ${trimPunctuation(budgetMatch[0])}`,
-      status: polarity.status,
-      scopeTag: polarity.scopeTag,
-      quote: trimPunctuation(budgetMatch[0]),
-      reason: polarity.reason,
+      text: formattedBudgetText,
+      status: isUnclearBudget ? 'Unclear' : polarity.status,
+      scopeTag: isUnclearBudget ? undefined : polarity.scopeTag,
+      quote: budgetQuote,
+      reason: isUnclearBudget
+        ? (polarity.reason ?? 'Approximate or range budget (confirm exact cap)')
+        : polarity.reason,
       resolvesKeys: ['budget'],
     });
   } else {
     const spokenBudget = extractSpokenBudget(segText);
     if (spokenBudget) {
-      const polarity = classifyPolarity(segText, segText.indexOf(spokenBudget.quote));
+      const polarity = classifyAt(segText.indexOf(spokenBudget.quote));
       const isUnclear = spokenBudget.ambiguous || polarity.status === 'Unclear';
       claims.push({
         cardId: 'goal',
@@ -535,7 +711,7 @@ export function extractClaimsFromSegment(
         c.scopeTag === 'Included',
     )
   ) {
-    const polarity = classifyPolarity(segText, sellMatch.index);
+    const polarity = classifyAt(sellMatch.index);
     const sellQuote = trimPunctuation(sellMatch[0]);
     if (polarity.scopeTag === 'Excluded') {
       claims.push({

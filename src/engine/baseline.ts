@@ -438,7 +438,10 @@ export function summarizeBaselineCounts(baseline: ScopeBaseline): {
   unclearCount: number;
 } {
   const deliverablesCount = baseline.included.filter(
-    (item) => item.key !== 'budget' && item.cardId !== 'deadline',
+    (item) =>
+      item.key !== 'budget' &&
+      item.key !== 'performance_constraint' &&
+      item.cardId !== 'deadline',
   ).length;
   return {
     deliverablesCount,
