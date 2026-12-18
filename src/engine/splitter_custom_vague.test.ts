@@ -98,33 +98,7 @@ describe('Improvement 2: Messy-Chat Clause Splitter & Custom Vague Words', () =>
     ).toBe(true);
   });
 
-  it('handles Hinglish exclusions, vague terms, and vague acknowledgements without bleeding negation', () => {
-    const raw = '[17/12/2026, 8:15 PM] Rohan: need bakery website blog nahi chahiye upi chahiye mast look';
-    const res = analyzeBriefRequest(raw);
-
-    const blog = res.items.find((i) => i.key === 'blog');
-    const upi = res.items.find((i) => i.key === 'payments');
-    const mast = res.items.find((i) => i.status === 'Unclear' && /mast/i.test(i.quote ?? i.text));
-
-    expect(blog?.scopeTag).toBe('Excluded');
-    expect(upi?.status).toBe('Confirmed');
-    expect(upi?.scopeTag).toBe('Included');
-    expect(mast).toBeDefined();
-
-    // Respects negation on Hinglish vague terms ("not mast")
-    const negRes = analyzeBriefRequest('need bakery website not mast with upi');
-    expect(negRes.items.some((i) => /mast/i.test(i.quote ?? i.text))).toBe(false);
-
-    // Ignores Hinglish vague reply acknowledgements
-    const r1 = applyClientReply(res, 'theek hai');
-    expect(r1.lastReplyOutcome?.ignoredAsVague).toBe(true);
-
-    // Recognizes common Romanized Hindi nouns ("tasveer", "khata")
-    const hindiNouns = analyzeBriefRequest('tasveer gallery chahiye khata nahi chahiye');
-    expect(hindiNouns.items.some((i) => i.key === 'gallery' && i.scopeTag === 'Included')).toBe(true);
-    expect(hindiNouns.items.some((i) => i.key === 'auth' && i.scopeTag === 'Excluded')).toBe(true);
-
-    // Ambiguous cross-concept negation in a client reply stays Unclear instead of guessing
+  it('keeps ambiguous cross-concept negation in a client reply as Unclear', () => {
     const base = analyzeBriefRequest('Build a bakery website.');
     const ambigReply = applyClientReply(base, 'no login or online ordering');
     expect(ambigReply.items.some((i) => i.status === 'Unclear')).toBe(true);
@@ -133,7 +107,7 @@ describe('Improvement 2: Messy-Chat Clause Splitter & Custom Vague Words', () =>
     ).toBe(false);
   });
 
-  it('evaluates 40 messy-chat messages (25 tuning + 15 held-out) across timestamps, run-ons, negations, and Hinglish', () => {
+  it('evaluates 40 messy-chat messages (25 tuning + 15 held-out) across timestamps, run-ons, and negations', () => {
     interface MessyCase {
       id: string;
       split: 'tuning' | 'heldout';
@@ -153,38 +127,38 @@ describe('Improvement 2: Messy-Chat Clause Splitter & Custom Vague Words', () =>
       { id: 'MC-05', split: 'tuning', text: 'no login or online ordering', expectUnclear: true },
       { id: 'MC-06', split: 'tuning', text: 'no blog and upi', expectUnclear: true },
       { id: 'MC-07', split: 'tuning', text: 'no reviews or star ratings', expectExcluded: /review|rating/i },
-      { id: 'MC-08', split: 'tuning', text: 'need bakery website blog nahi chahiye upi chahiye', expectExcluded: /blog/i, expectIncluded: /upi|payment/i, expectSplitClause: true },
+      { id: 'MC-08', split: 'tuning', text: 'need bakery website skip blog online ordering with upi', expectExcluded: /blog/i, expectIncluded: /upi|payment/i, expectSplitClause: true },
       { id: 'MC-09', split: 'tuning', text: 'photography portfolio no analytics photo gallery launch 15 Jan 2027', expectExcluded: /analytics/i, expectIncluded: /gallery/i, expectSplitClause: true },
       { id: 'MC-10', split: 'tuning', text: 'saas landing page skip live chat contact form', expectExcluded: /chat/i, expectIncluded: /contact/i, expectSplitClause: true },
-      { id: 'MC-11', split: 'tuning', text: 'tutoring website bina login contact form chahiye', expectExcluded: /login|account/i, expectIncluded: /contact/i, expectSplitClause: true },
+      { id: 'MC-11', split: 'tuning', text: 'tutoring website without login contact form', expectExcluded: /login|account/i, expectIncluded: /contact/i, expectSplitClause: true },
       { id: 'MC-12', split: 'tuning', text: 'online store no ads payment gateway phase 2 blog', expectExcluded: /ad/i, expectIncluded: /payment/i, expectSplitClause: true },
-      { id: 'MC-13', split: 'tuning', text: 'cafe website mast look no reviews', expectExcluded: /review/i, expectUnclear: true, expectSplitClause: true },
+      { id: 'MC-13', split: 'tuning', text: 'cafe website sleek look no reviews', expectExcluded: /review/i, expectUnclear: true, expectSplitClause: true },
       { id: 'MC-14', split: 'tuning', text: 'gym site without analytics online booking', expectExcluded: /analytics/i, expectIncluded: /booking/i, expectSplitClause: true },
-      { id: 'MC-15', split: 'tuning', text: 'need clinic site jaldi launch', expectUnclear: true },
+      { id: 'MC-15', split: 'tuning', text: 'need clinic site launch soon', expectUnclear: true },
       { id: 'MC-16', split: 'tuning', text: '2026-12-17 10:00 - Priya: law firm site contact form no blog', expectExcluded: /blog/i, expectIncluded: /contact/i, expectSplitClause: true },
       { id: 'MC-17', split: 'tuning', text: 'florist shop site skip social media photo gallery', expectExcluded: /social/i, expectIncluded: /gallery/i, expectSplitClause: true },
-      { id: 'MC-18', split: 'tuning', text: 'need auto repair site live chat mat lagana booking chahiye', expectExcluded: /chat/i, expectIncluded: /booking/i, expectSplitClause: true },
-      { id: 'MC-19', split: 'tuning', text: 'real estate website tasveer gallery chahiye khata nahi chahiye', expectExcluded: /login|account/i, expectIncluded: /gallery/i, expectSplitClause: true },
+      { id: 'MC-18', split: 'tuning', text: 'need auto repair site no live chat appointment booking', expectExcluded: /chat/i, expectIncluded: /booking/i, expectSplitClause: true },
+      { id: 'MC-19', split: 'tuning', text: 'real estate website photo gallery no login', expectExcluded: /login|account/i, expectIncluded: /gallery/i, expectSplitClause: true },
       { id: 'MC-20', split: 'tuning', text: 'no analytics or payment gateway', expectUnclear: true },
-      { id: 'MC-21', split: 'tuning', text: 'bakery site simple sa design', expectUnclear: true },
+      { id: 'MC-21', split: 'tuning', text: 'bakery site simple design', expectUnclear: true },
       { id: 'MC-22', split: 'tuning', text: 'vet clinic site no chatbot appointment booking budget ₹30,000', expectExcluded: /chat/i, expectIncluded: /booking/i, expectSplitClause: true },
       { id: 'MC-23', split: 'tuning', text: 'architecture portfolio without blog contact form', expectExcluded: /blog/i, expectIncluded: /contact/i, expectSplitClause: true },
       { id: 'MC-24', split: 'tuning', text: 'nonprofit website no ads online payments', expectExcluded: /ad/i, expectIncluded: /payment/i, expectSplitClause: true },
-      { id: 'MC-25', split: 'tuning', text: 'bakery site reviews hata do upi chahiye', expectExcluded: /review/i, expectIncluded: /upi|payment/i, expectSplitClause: true },
+      { id: 'MC-25', split: 'tuning', text: 'bakery site skip reviews online ordering with upi', expectExcluded: /review/i, expectIncluded: /upi|payment/i, expectSplitClause: true },
 
       // 15 held-out cases
       { id: 'MC-H01', split: 'heldout', text: '[18/12/2026, 11:05 AM] Kabir: yoga studio site no login booking form launch 20 Feb 2027', expectExcluded: /login|account/i, expectIncluded: /booking/i, expectSplitClause: true },
       { id: 'MC-H02', split: 'heldout', text: 'music school website skip blog contact form', expectExcluded: /blog/i, expectIncluded: /contact/i, expectSplitClause: true },
       { id: 'MC-H03', split: 'heldout', text: 'no analytics photo gallery with contact form', expectExcluded: /analytics/i, expectIncluded: /gallery/i, expectSplitClause: true },
       { id: 'MC-H04', split: 'heldout', text: 'no reviews or booking', expectUnclear: true },
-      { id: 'MC-H05', split: 'heldout', text: '18/12/26, 09:30 - Meera: jewellery store site no blog upi chahiye', expectExcluded: /blog/i, expectIncluded: /upi|payment/i, expectSplitClause: true },
-      { id: 'MC-H06', split: 'heldout', text: 'coaching centre website analytics mat daalna contact form chahiye', expectExcluded: /analytics/i, expectIncluded: /contact/i, expectSplitClause: true },
-      { id: 'MC-H07', split: 'heldout', text: 'pet grooming site jhakaas look', expectUnclear: true },
+      { id: 'MC-H05', split: 'heldout', text: '18/12/26, 09:30 - Meera: jewellery store site no blog online ordering with upi', expectExcluded: /blog/i, expectIncluded: /upi|payment/i, expectSplitClause: true },
+      { id: 'MC-H06', split: 'heldout', text: 'coaching centre website skip analytics contact form', expectExcluded: /analytics/i, expectIncluded: /contact/i, expectSplitClause: true },
+      { id: 'MC-H07', split: 'heldout', text: 'pet grooming site modern look', expectUnclear: true },
       { id: 'MC-H08', split: 'heldout', text: 'restaurant site no live chat menu page', expectExcluded: /chat/i, expectSplitClause: true },
       { id: 'MC-H09', split: 'heldout', text: 'no chatbot online ordering with upi', expectExcluded: /chat/i, expectIncluded: /upi|payment/i, expectSplitClause: true },
-      { id: 'MC-H10', split: 'heldout', text: 'boutique store bina reviews photo gallery chahiye', expectExcluded: /review/i, expectIncluded: /gallery/i, expectSplitClause: true },
+      { id: 'MC-H10', split: 'heldout', text: 'boutique store without reviews photo gallery', expectExcluded: /review/i, expectIncluded: /gallery/i, expectSplitClause: true },
       { id: 'MC-H11', split: 'heldout', text: 'no social media or contact form', expectUnclear: true },
-      { id: 'MC-H12', split: 'heldout', text: 'dental clinic site fatafat launch', expectUnclear: true },
+      { id: 'MC-H12', split: 'heldout', text: 'dental clinic site asap launch', expectUnclear: true },
       { id: 'MC-H13', split: 'heldout', text: 'travel agency website no ads booking system budget ₹50,000', expectExcluded: /ad/i, expectIncluded: /booking/i, expectSplitClause: true },
       { id: 'MC-H14', split: 'heldout', text: 'interior design portfolio no blog photo gallery', expectExcluded: /blog/i, expectIncluded: /gallery/i, expectSplitClause: true },
       { id: 'MC-H15', split: 'heldout', text: 'craft shop website skip analytics online payments', expectExcluded: /analytics/i, expectIncluded: /payment/i, expectSplitClause: true },
@@ -224,19 +198,18 @@ describe('Improvement 2: Messy-Chat Clause Splitter & Custom Vague Words', () =>
     expect(heldoutPassed).toBe(15);
   });
 
-  it('splits Hinglish "matlab" and "and isse" boundaries cleanly without splitting inside "not"', () => {
+  it('splits "make it" boundaries cleanly without splitting inside "not" and keeps invalid dates Unclear', () => {
     const input =
-      "Need a website to sell drawings make it creative as it's for art or keep it simple matlab not much complicated options and isse 31/2/27 ke andar submit karni hai";
+      "Need a website to sell drawings make it creative as it's for art or keep it simple launch by 31/2/27";
     const res = analyzeBriefRequest(input);
     const texts = res.coverage.map((c) => c.text);
 
     expect(texts).toEqual([
       'Need a website to sell drawings',
       "make it creative as it's for art or keep it simple",
-      'matlab not much complicated options',
-      'and isse 31/2/27 ke andar submit karni hai',
+      'launch',
+      'by 31/2/27',
     ]);
-    expect(res.items.some((i) => i.status === 'Unclear' && /not much complicated/i.test(i.quote ?? ''))).toBe(true);
     expect(res.items.some((i) => i.cardId === 'deadline' && i.status === 'Unclear' && i.quote === '31/2/27')).toBe(true);
 
     // Ensure "no\b" does not split inside words starting with "no" like "now" or "not"

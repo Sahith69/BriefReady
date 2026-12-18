@@ -25,7 +25,7 @@ import type {
 } from './types.ts';
 
 const VAGUE_TOKEN_PATTERN =
-  /\b(?:hi|hello|hey|thanks|thank\s+you|sounds\s+good|looks\s+good|works\s+for\s+me|all\s+good|ok(?:ay)?|sure|yes|yeah|yep|cool|great|fine|noted|got\s+it|theek\s+hai|thik\s+hai|sahi\s+hai|acha\s+hai|accha\s+hai|badhiya(?:\s+hai)?|badiya|chalta\s+hai|chalega|dekhte\s+hain|dekhenge|ho\s+ja?ayega|kar\s+lo|bilkul|ekdum|zaroor|pakka|haan|han|ji)\b/gi;
+  /\b(?:hi|hello|hey|thanks|thank\s+you|sounds\s+good|looks\s+good|works\s+for\s+me|all\s+good|ok(?:ay)?|sure|yes|yeah|yep|cool|great|fine|noted|got\s+it)\b/gi;
 
 const LEADING_NON_ANSWER_PREFIX =
   /^(?:(?:hi|hello|hey|thanks|thank\s+you|sounds\s+good|looks\s+good|works\s+for\s+me|ok(?:ay)?|sure|cool|great|fine)[!.,\s]+)+/i;

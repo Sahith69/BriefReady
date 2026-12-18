@@ -16,16 +16,13 @@ const CHAT_NOISE_RE =
   /^(?:[-=_*]{3,}|<media omitted>|image omitted|video omitted|audio omitted|messages and calls are end-to-end encrypted\.?)$/i;
 
 const CLAUSE_BOUNDARY_RE =
-  /\s+(?=(?:no\b|without\b|bina\b|exclude\b|avoid\b|don't\s+(?:need|want|add)|do\s+not\s+(?:need|want|add)|matlab\b|yaani\b|make\s+it\b|(?:and|aur)\s+(?:isse|ise|isko)\b|launch(?:ing)?(?:\s+(?:by|on|before))?|go\s+live(?:\s+(?:by|on|before))?|live\s+(?:by|no\s+later\s+than)|by\s+(?:mon(?:day)?|tue(?:sday)?|wed(?:nesday)?|thu(?:rsday)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?|next\s+week|end\s+of|\d)|before\s+\d|deadline\b|budget\b|max(?:imum)?\s+budget\b|under\s+(?:₹|rs\.?|inr|\$|usd|€|eur|£|gbp)|phase\s*2\b|v2\b)|(?<!don't\s|do\s+not\s|never\s)skip\b)|(?<=\b(?:(?:nahi|nhi|nai|nahin)\s+(?:chahiye|chahie|chaiye)|mat\s+(?:daalna|dalna|lagana|rakhna)|(?:hata|nikal)\s+do))\s+/gi;
-
-const HINGLISH_SUFFIX_BOUNDARY_RE =
-  /\b(?:(?:live|online|photo|social|email|star|contact|ai|video|user|member)\s+)?[a-z]+\s+(?:(?:nahi|nhi|nai|nahin)\s+(?:chahiye|chahie|chaiye)|mat\s+(?:daalna|dalna|lagana|rakhna)|(?:hata|nikal)\s+do)\b/gi;
+  /\s+(?=(?:no\b|without\b|exclude\b|avoid\b|don't\s+(?:need|want|add)|do\s+not\s+(?:need|want|add)|make\s+it\b|launch(?:ing)?(?:\s+(?:by|on|before))?|go\s+live(?:\s+(?:by|on|before))?|live\s+(?:by|no\s+later\s+than)|by\s+(?:mon(?:day)?|tue(?:sday)?|wed(?:nesday)?|thu(?:rsday)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?|next\s+week|end\s+of|\d)|before\s+\d|deadline\b|budget\b|max(?:imum)?\s+budget\b|under\s+(?:₹|rs\.?|inr|\$|usd|€|eur|£|gbp)|phase\s*2\b|v2\b)|(?<!don't\s|do\s+not\s|never\s)skip\b)/gi;
 
 const NEGATED_PREFIX_RE =
-  /^(?:no|skip|without|bina|exclude|avoid|don't\s+(?:need|want|add)|do\s+not\s+(?:need|want|add))\s+/i;
+  /^(?:no|skip|without|exclude|avoid|don't\s+(?:need|want|add)|do\s+not\s+(?:need|want|add))\s+/i;
 
 const NEGATION_TERMINATION_RE =
-  /^((?:no|skip|without|bina|exclude|avoid)\s+(?:user\s+|member\s+)?(?:login|log-in|sign-in|signin|accounts?|auth|authentication|blog|news|articles?|chat|chatbot|live\s+chat|analytics|tracking|reviews?|ratings?|testimonials?|ads?|advertising|social\s+(?:media|links?)|search|filter|seo|cms|notifications?|alerts?|email\s+alerts?|sms|whatsapp))\s+(?!(?:or|and|with|for|on|in|to|from|plus|nor|nahi|nhi|nai|nahin|mat)\b)([a-z0-9₹$€£].+)$/i;
+  /^((?:no|skip|without|exclude|avoid)\s+(?:user\s+|member\s+)?(?:login|log-in|sign-in|signin|accounts?|auth|authentication|blog|news|articles?|chat|chatbot|live\s+chat|analytics|tracking|reviews?|ratings?|testimonials?|ads?|advertising|social\s+(?:media|links?)|search|filter|seo|cms|notifications?|alerts?|email\s+alerts?|sms|whatsapp))\s+(?!(?:or|and|with|for|on|in|to|from|plus|nor)\b)([a-z0-9₹$€£].+)$/i;
 
 const CONCEPT_GROUPS: ReadonlyArray<readonly [string, RegExp]> = [
   ['auth', /\b(?:login|log-in|sign-in|signin|accounts?|auth|authentication|2fa|sso)\b/i],
@@ -172,14 +169,6 @@ export function splitMessyChatSegments(segments: TextSegment[]): SplitSegment[] 
         }
         if (before.split(/\s+/).filter(Boolean).length >= 2 && after.length >= 2) {
           splitPoints.add(m.index + m[0].length);
-        }
-      }
-
-      HINGLISH_SUFFIX_BOUNDARY_RE.lastIndex = 0;
-      while ((m = HINGLISH_SUFFIX_BOUNDARY_RE.exec(body)) !== null) {
-        const before = body.slice(0, m.index).trim();
-        if (before.split(/\s+/).filter(Boolean).length >= 2) {
-          splitPoints.add(m.index);
         }
       }
     }

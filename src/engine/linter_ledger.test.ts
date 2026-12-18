@@ -780,19 +780,4 @@ describe('Improvement 1: Live Edit Linter & Multi-Reply Ledger', () => {
     lintScopeEdit('once' + ' '.repeat(30000) + 'x', base, { targetCardId: 'features' });
     expect(performance.now() - t0).toBeLessThan(1000);
   });
-
-  it('catches unmapped trailing and prefix Hinglish exclusions in lintScopeEdit', () => {
-    const hinglish = analyzeBriefRequest(
-      'Build a website. certificate nahi chahiye. bina discount.',
-    );
-    const certWarn = lintScopeEdit('Add certificate', hinglish, {
-      targetCardId: 'features',
-    });
-    expect(certWarn.some((w) => w.kind === 'readds_excluded')).toBe(true);
-
-    const discWarn = lintScopeEdit('Add discount', hinglish, {
-      targetCardId: 'features',
-    });
-    expect(discWarn.some((w) => w.kind === 'readds_excluded')).toBe(true);
-  });
 });

@@ -549,10 +549,7 @@ const BUDGET_REGEX = /(?:₹|rs\.?|inr|\$|usd|€|eur|£|gbp)\s*[\d,]+(?:\s*[kKm
 const DURATION_CAP_REGEX = /\b(?:within|no\s+later\s+than|in\s+under|inside|under|max(?:imum)?|by)\s+\d+\s*(?:day|days|week|weeks|month|months)\b/i;
 const EXTRA_LINT_VAGUE_REGEX = /\b(?:engaging|nice|polished|sleek|intuitive|seamless|minimalist|contemporary)\b/i;
 const NEGATED_CHUNK_REGEX =
-  /^(?:[a-z,'-]+\s+){0,6}?(?:no|not|without|bina|never(?:\s+(?:add|include|allow|build|have))?|don't\s+add|do\s+not\s+add|dont\s+add|exclude|skip|hold\s+off\s+on|leave\s+out|won't\s+be\s+taking|don't\s+need|do\s+not\s+need|don't\s+want|do\s+not\s+want|rather\s+not(?:\s+have)?|won't\s+have|not\s+worried\s+about|avoid)\s+(.+)$/i;
-
-const HINGLISH_TRAILING_NEG_CHUNK_REGEX =
-  /^(.+?)\s+(?:(?:nahi|nhi|nai|nahin)\s+(?:chahiye|chahie|chaiye)|mat\s+(?:daalna|dalna|lagana|rakhna)|(?:hata|nikal)\s+do)$/i;
+  /^(?:[a-z,'-]+\s+){0,6}?(?:no|not|without|never(?:\s+(?:add|include|allow|build|have))?|don't\s+add|do\s+not\s+add|dont\s+add|exclude|skip|hold\s+off\s+on|leave\s+out|won't\s+be\s+taking|don't\s+need|do\s+not\s+need|don't\s+want|do\s+not\s+want|rather\s+not(?:\s+have)?|won't\s+have|not\s+worried\s+about|avoid)\s+(.+)$/i;
 const EXPLICIT_DATE_IN_TEXT_REGEX =
   /(?:\b\d{4}-\d{1,2}-\d{1,2}\b|\b\d{1,2}\/\d{1,2}(?:\/\d{2,4})?\b|\b\d{1,2}\s+(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)(?:\s+\d{4})?\b|\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+\d{1,2}(?:st|nd|rd|th)?(?:,?\s+\d{4})?\b)/i;
 
@@ -1174,7 +1171,7 @@ function getClientNegatedClauses(analysis: BriefAnalysis): Array<{
       if (!chunk) {
         continue;
       }
-      const m = NEGATED_CHUNK_REGEX.exec(chunk) ?? HINGLISH_TRAILING_NEG_CHUNK_REGEX.exec(chunk);
+      const m = NEGATED_CHUNK_REGEX.exec(chunk);
       if (!m) {
         continue;
       }
