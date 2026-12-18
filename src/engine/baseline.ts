@@ -285,7 +285,9 @@ export function diffAgainstScopeBaseline(
     .filter(
       (seg) =>
         classifyPolarity(seg.text, seg.text.length).scopeTag !== 'Excluded' &&
-        !/^(?:no|not|skip|without|exclude|avoid|never|don't|do\s+not)\b/i.test(seg.text),
+        !/^(?:(?:still|also|yes|confirmed)\s+)?(?:no|not|skip|without|exclude|avoid|never|don't|do\s+not)\b/i.test(
+          seg.text,
+        ),
     );
 
   // 1. Re-requested exclusions (mapped items + positive concept hits + unmapped raw negated clauses)

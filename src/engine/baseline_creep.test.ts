@@ -107,6 +107,7 @@ describe('Improvement 3: Locked Scope Baseline & ScopeCreep Diff', () => {
 
     expect(diffAgainstScopeBaseline(baseline, '').findings).toHaveLength(0);
     expect(diffAgainstScopeBaseline(baseline, 'Sounds good, thanks!').findings).toHaveLength(0);
+    expect(diffAgainstScopeBaseline(baseline, 'Still no blog, please proceed.').findings).toHaveLength(0);
     expect(
       diffAgainstScopeBaseline(baseline, 'Confirmed: online ordering with UPI, no blog, budget ₹40,000, live 15 Jan 2027.')
         .findings,
