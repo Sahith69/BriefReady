@@ -17,6 +17,7 @@ import type { KnockTabId } from './types.ts';
 interface ChecklistTabProps {
   hasInput: boolean;
   analysis: BriefAnalysis;
+  customVagueWords?: string[];
   onToggleItem: (checklistId: string) => void;
   onEditItem: (checklistId: string, text: string) => void;
   onAddItem: (cardId: CardId, text: string) => void;
@@ -38,6 +39,7 @@ function sourceItemIdForChecklistRow(row: ChecklistItem): string | undefined {
 export function ChecklistTab({
   hasInput,
   analysis,
+  customVagueWords = [],
   onToggleItem,
   onEditItem,
   onAddItem,
@@ -85,8 +87,9 @@ export function ChecklistTab({
       targetCardId: editingRow.cardId,
       editingItemId: sourceItemIdForChecklistRow(editingRow),
       isBuilderGuess: false,
+      customVagueWords,
     });
-  }, [analysis, deferredDraftText, editingRow]);
+  }, [analysis, deferredDraftText, editingRow, customVagueWords]);
 
   const addWarningKey = `${newTaskCard}:${deferredNewTaskText}`;
   const liveAddWarnings = useMemo(() => {
@@ -96,8 +99,9 @@ export function ChecklistTab({
     return lintScopeEdit(deferredNewTaskText, analysis, {
       targetCardId: newTaskCard,
       isBuilderGuess: false,
+      customVagueWords,
     });
-  }, [analysis, hasInput, newTaskCard, deferredNewTaskText]);
+  }, [analysis, hasInput, newTaskCard, deferredNewTaskText, customVagueWords]);
 
   useEffect(() => {
     if (editingId) {
@@ -226,7 +230,10 @@ export function ChecklistTab({
                 aria-pressed={viewMode === 'export'}
                 className={`kn-seg-btn${viewMode === 'export' ? ' is-active' : ''}`}
                 disabled={!hasInput}
-                onClick={() => setViewMode('export')}
+                onClick={() => {
+                  setPendingDismissId(null);
+                  setViewMode('export');
+                }}
               >
                 Export Preview
               </button>

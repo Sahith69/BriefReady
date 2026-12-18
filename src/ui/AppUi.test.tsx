@@ -8,6 +8,8 @@ import {
   lintScopeEdit,
   resolveScopeConflict,
   setCardBuilderGuess,
+  toggleChecklistItem,
+  updateBriefItem,
 } from '../engine/index.ts';
 import { AppShell } from './AppShell.tsx';
 import { BriefCardsTab } from './BriefCardsTab.tsx';
@@ -23,6 +25,7 @@ import {
   loadCustomVagueWords,
   loadSavedWorkspace,
   loadScopeBaseline,
+  reapplyCustomVagueWords,
   resolveInitialWorkspace,
   saveCustomVagueWords,
   saveScopeBaseline,
@@ -682,6 +685,116 @@ describe('BriefReady production UI rendering, persistence, and XSS safety', () =
 
     // Clear / New erases the locked baseline from device storage
     clearSavedWorkspace(store);
+    expect(loadScopeBaseline(store)).toBeNull();
+  });
+
+  it('uses valid ScopeBaselinePanel tokens/badges, wires customVagueWords cleanly without dropping replies, enforces 24px touch targets, and validates baseline sub-fields', () => {
+    // 1. ScopeBaselinePanel uses real CSS tokens, badge pills, <h2> heading, and shows relativeDeadline
+    const unlockedPanelHtml = renderToStaticMarkup(
+      <ScopeBaselinePanel
+        hasInput
+        baseline={null}
+        customVagueWords={[]}
+        onLockBaseline={() => {}}
+        onUnlockBaseline={() => {}}
+        onCopyText={() => {}}
+      />,
+    );
+    expect(unlockedPanelHtml).toContain('class="kn-well"');
+    expect(unlockedPanelHtml).not.toContain('kn-quote-block');
+
+    const relAnalysis = analyzeBriefRequest('Bakery website. Launch by Friday.');
+    const relBaseline = createScopeBaseline(relAnalysis, { lockedAt: '2026-12-18T11:30:00.000Z' });
+    const panelHtml = renderToStaticMarkup(
+      <ScopeBaselinePanel
+        hasInput
+        baseline={relBaseline}
+        customVagueWords={[]}
+        onLockBaseline={() => {}}
+        onUnlockBaseline={() => {}}
+        onCopyText={() => {}}
+      />,
+    );
+    expect(panelHtml).toContain('<h2 class="kn-eyebrow">Locked Scope Baseline');
+    expect(panelHtml).toContain('badge-pill badge-pill-verified');
+    expect(panelHtml).toContain('Timeline (unclear): Friday');
+    expect(panelHtml).not.toContain('kn-badge');
+    expect(panelHtml).not.toContain('kn-quote-block');
+    expect(panelHtml).not.toContain('--text-secondary');
+    expect(panelHtml).not.toContain('--text-primary');
+    expect(panelHtml).not.toContain('--emerald-border');
+
+    // 2. AppShell tabpanel uses aria-label instead of broken hidden rail aria-labelledby
+    const shellHtml = renderToStaticMarkup(<AppShell />);
+    expect(shellHtml).toContain('role="tabpanel" aria-label="Review &amp; Quotes"');
+
+    // 3. RequestReviewTab custom vague remove button satisfies 24x24px minimum target
+    const reviewHtml = renderToStaticMarkup(
+      <RequestReviewTab
+        rawText="Make it punchy"
+        hasInput
+        analysis={analyzeBriefRequest('Make it punchy', { customVagueWords: ['punchy'] })}
+        customVagueWords={['punchy']}
+        onChangeCustomVagueWords={() => {}}
+        onChangeRawText={() => {}}
+        onPickAmbiguousMatch={() => {}}
+        onSwitchTab={() => {}}
+      />,
+    );
+    expect(reviewHtml).toContain('min-width:24px;min-height:24px');
+
+    // 4. BriefCardsTab builder guess live linter catches custom vague words
+    const cardsWithCustomGuess = setCardBuilderGuess(
+      analyzeBriefRequest('Bakery website.'),
+      'goal',
+      'Make hero punchy',
+    );
+    const briefHtml = renderToStaticMarkup(
+      <BriefCardsTab
+        hasInput
+        analysis={cardsWithCustomGuess}
+        customVagueWords={['punchy']}
+        onUpdateItem={() => {}}
+        onSetBuilderGuess={() => {}}
+        onCopyText={() => {}}
+        onSwitchTab={() => {}}
+        defaultExpanded
+      />,
+    );
+    expect(briefHtml).toContain('Adds vague wording');
+    expect(briefHtml).toContain('punchy');
+
+    // 5. reapplyCustomVagueWords preserves replies, manual edits, and checklist toggles
+    const multiTurn = applyClientReply(
+      analyzeBriefRequest('Bakery website. Make the homepage punchy.'),
+      '4 pages and make it breezy.',
+    );
+    const siteItem = multiTurn.items.find((i) => i.key === 'site_website')!;
+    const edited = updateBriefItem(multiTurn, siteItem.id, { text: 'Artisan bakery site' });
+    const toggled = toggleChecklistItem(edited, edited.checklist[0].id);
+    const withCustom = reapplyCustomVagueWords(toggled, ['punchy', 'breezy']);
+
+    expect(withCustom.messages).toHaveLength(2);
+    expect(withCustom.items.some((i) => i.text === 'Artisan bakery site')).toBe(true);
+    expect(withCustom.checklist.some((c) => c.checked)).toBe(true);
+    expect(withCustom.items.filter((i) => i.key?.startsWith('vague:custom:'))).toHaveLength(2);
+
+    const clearedCustom = reapplyCustomVagueWords(withCustom, []);
+    expect(clearedCustom.messages).toHaveLength(2);
+    expect(clearedCustom.items.some((i) => i.key?.startsWith('vague:custom:'))).toBe(false);
+
+    // 6. loadScopeBaseline rejects corrupted nested rawNegatedClauses / explicitDate / sourceMessages
+    const store = createMemoryStorage();
+    saveScopeBaseline(relBaseline, store);
+    const corruptRaw = JSON.parse(store.getItem('briefready.scopeBaseline.v1')!);
+    corruptRaw.rawNegatedClauses = [{ quote: 123 }];
+    store.setItem('briefready.scopeBaseline.v1', JSON.stringify(corruptRaw));
+    expect(loadScopeBaseline(store)).toBeNull();
+
+    saveScopeBaseline(relBaseline, store);
+    const corruptDate = JSON.parse(store.getItem('briefready.scopeBaseline.v1')!);
+    corruptDate.explicitDate = { token: 42 };
+    store.setItem('briefready.scopeBaseline.v1', JSON.stringify(corruptDate));
     expect(loadScopeBaseline(store)).toBeNull();
   });
 });

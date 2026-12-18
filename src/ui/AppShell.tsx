@@ -38,6 +38,7 @@ import {
   loadCustomVagueWords,
   loadSavedWorkspace,
   loadScopeBaseline,
+  reapplyCustomVagueWords,
   resolveInitialWorkspace,
   saveCustomVagueWords,
   saveScopeBaseline,
@@ -146,11 +147,28 @@ export function AppShell() {
       return;
     }
     const onStorage = (e: StorageEvent) => {
-      if (e.key === 'briefready.workspace.v1' && e.newValue === null) {
+      if (e.key === null || (e.key === 'briefready.workspace.v1' && e.newValue === null)) {
+        setCustomVagueWords([]);
+        setScopeBaseline(null);
         setWorkspace({
           rawText: '',
           analysis: analyzeBriefRequest(''),
         });
+        return;
+      }
+      if (e.key === 'briefready.scopeBaseline.v1') {
+        setScopeBaseline(loadScopeBaseline());
+      } else if (e.key === 'briefready.customVagueWords.v1') {
+        const nextWords = loadCustomVagueWords();
+        setCustomVagueWords(nextWords);
+        setWorkspace((prev) =>
+          prev.rawText.trim()
+            ? {
+                ...prev,
+                analysis: reapplyCustomVagueWords(prev.analysis, nextWords),
+              }
+            : prev,
+        );
       }
     };
     window.addEventListener('storage', onStorage);
@@ -260,7 +278,7 @@ export function AppShell() {
     if (rawText.trim()) {
       setWorkspace((prev) => ({
         ...prev,
-        analysis: analyzeBriefRequest(prev.rawText, { customVagueWords: nextWords }),
+        analysis: reapplyCustomVagueWords(prev.analysis, nextWords),
       }));
     }
   };
@@ -643,7 +661,7 @@ export function AppShell() {
             <div
               id="kn-tabpanel-active"
               role="tabpanel"
-              aria-labelledby={`kn-rail-tab-${activeTab}`}
+              aria-label={NAV_TABS.find((t) => t.id === activeTab)?.label ?? 'Workspace panel'}
             >
               {activeTab === 'review' && (
                 <RequestReviewTab
@@ -667,6 +685,7 @@ export function AppShell() {
                 <BriefCardsTab
                   hasInput={hasActiveWorkspace}
                   analysis={analysis}
+                  customVagueWords={customVagueWords}
                   onUpdateItem={(itemId: string, patch: ItemPatch) => {
                     updateAnalysis((prev) => updateBriefItem(prev, itemId, patch));
                     announce('Updated brief item.');
@@ -683,6 +702,7 @@ export function AppShell() {
                 <ChecklistTab
                   hasInput={hasActiveWorkspace}
                   analysis={analysis}
+                  customVagueWords={customVagueWords}
                   onToggleItem={(id) =>
                     updateAnalysis((prev) => toggleChecklistItem(prev, id))
                   }

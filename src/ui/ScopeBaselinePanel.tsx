@@ -24,8 +24,18 @@ export function ScopeBaselinePanel({
   onUnlockBaseline,
   onCopyText,
 }: ScopeBaselinePanelProps) {
+  const [prevBaselineId, setPrevBaselineId] = useState<string | null>(
+    baseline?.id ?? null,
+  );
   const [creepInput, setCreepInput] = useState('');
   const [diffResult, setDiffResult] = useState<ScopeCreepDiffResult | null>(null);
+
+  const currentBaselineId = baseline?.id ?? null;
+  if (prevBaselineId !== currentBaselineId) {
+    setPrevBaselineId(currentBaselineId);
+    setCreepInput('');
+    setDiffResult(null);
+  }
 
   const receiptText = useMemo(
     () => (baseline ? formatScopeReceipt(baseline) : ''),
@@ -48,11 +58,11 @@ export function ScopeBaselinePanel({
     >
       <div className="kn-row-between" style={{ marginBottom: '10px' }}>
         <div>
-          <span className="kn-eyebrow">Locked Scope Baseline &amp; ScopeCreep Diff</span>
+          <h2 className="kn-eyebrow">Locked Scope Baseline &amp; ScopeCreep Diff</h2>
           <p
             style={{
               fontSize: '0.84rem',
-              color: 'var(--text-secondary)',
+              color: 'var(--text-muted)',
               marginTop: '4px',
             }}
           >
@@ -111,11 +121,11 @@ export function ScopeBaselinePanel({
 
       {!baseline ? (
         <div
-          className="kn-quote-block"
+          className="kn-well"
           style={{ color: 'var(--text-muted)', fontSize: '0.82rem' }}
         >
           No baseline locked yet. Review your cards and click{' '}
-          <strong style={{ color: 'var(--text-primary)' }}>
+          <strong style={{ color: 'var(--text)' }}>
             Lock Scope Baseline
           </strong>{' '}
           to freeze a device-only snapshot (erased by Clear or New).
@@ -123,38 +133,53 @@ export function ScopeBaselinePanel({
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
           <div className="kn-row-wrap" style={{ alignItems: 'center', gap: '8px' }}>
-            <span className="kn-badge kn-badge-emerald">
-              Locked on device
+            <span className="badge-pill badge-pill-verified">
+              <span className="badge-pill-icon" aria-hidden="true">✓</span>
+              <span>Locked on device</span>
             </span>
-            <span className="font-mono" style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
+            <span className="font-mono" style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
               {baseline.included.length} included · {baseline.excluded.length} excluded
-              {baseline.explicitDate ? ` · Date: ${baseline.explicitDate.quote}` : ''}
+              {baseline.explicitDate
+                ? ` · Date: ${baseline.explicitDate.quote}`
+                : baseline.relativeDeadline
+                  ? ` · Timeline (unclear): ${baseline.relativeDeadline.quote}`
+                  : ''}
               {baseline.numericBudget ? ` · Budget: ${baseline.numericBudget.quote}` : ''}
             </span>
           </div>
 
           <div>
-            <label
-              htmlFor="kn-creep-diff-input"
-              style={{
-                display: 'block',
-                fontSize: '0.8rem',
-                fontWeight: 600,
-                color: 'var(--text-secondary)',
-                marginBottom: '6px',
-              }}
-            >
-              Check later client message against locked baseline
-            </label>
+            <div className="kn-row-between" style={{ marginBottom: '6px' }}>
+              <label
+                htmlFor="kn-creep-diff-input"
+                style={{
+                  fontSize: '0.8rem',
+                  fontWeight: 600,
+                  color: 'var(--text-muted)',
+                }}
+              >
+                Check later client message against locked baseline
+              </label>
+              <span id="kn-creep-shortcut-hint" className="kn-caption">
+                Ctrl/Cmd+Enter to check
+              </span>
+            </div>
             <textarea
               id="kn-creep-diff-input"
               className="kn-textarea"
               rows={3}
+              aria-describedby="kn-creep-shortcut-hint"
               value={creepInput}
               onChange={(e) => {
                 setCreepInput(e.target.value);
                 if (!e.target.value.trim()) {
                   setDiffResult(null);
+                }
+              }}
+              onKeyDown={(e) => {
+                if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && creepInput.trim()) {
+                  e.preventDefault();
+                  handleCheckCreep();
                 }
               }}
               placeholder='Paste a follow-up client message (e.g. "Actually add a blog" or "Let us push it to next week")'
@@ -187,13 +212,14 @@ export function ScopeBaselinePanel({
             <div
               role="region"
               aria-label="ScopeCreep diff results"
+              aria-live="polite"
               style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}
             >
               {diffResult.findings.length === 0 ? (
                 <div
-                  className="kn-quote-block"
+                  className="kn-well"
                   style={{
-                    borderColor: 'var(--emerald-border)',
+                    borderColor: 'var(--emerald-bd)',
                     color: 'var(--emerald-fg)',
                     fontSize: '0.84rem',
                   }}
@@ -203,14 +229,14 @@ export function ScopeBaselinePanel({
               ) : (
                 <>
                   {diffResult.findings.map((finding) => {
-                    const badgeClass =
-                      finding.severity === 'danger'
-                        ? 'kn-badge kn-badge-rose'
-                        : 'kn-badge kn-badge-amber';
+                    const isDanger = finding.severity === 'danger';
+                    const badgeClass = isDanger
+                      ? 'badge-pill badge-pill-danger'
+                      : 'badge-pill badge-pill-warning';
                     return (
                       <div
                         key={finding.id}
-                        className="kn-quote-block"
+                        className="kn-well"
                         style={{
                           display: 'flex',
                           flexDirection: 'column',
@@ -219,8 +245,13 @@ export function ScopeBaselinePanel({
                       >
                         <div className="kn-row-between" style={{ alignItems: 'center' }}>
                           <span className={badgeClass}>
-                            {finding.label}
-                            {finding.status === 'Unclear' ? ' · Unclear' : ''}
+                            <span className="badge-pill-icon" aria-hidden="true">
+                              {isDanger ? '✕' : '!'}
+                            </span>
+                            <span>
+                              {finding.label}
+                              {finding.status === 'Unclear' ? ' · Unclear' : ''}
+                            </span>
                           </span>
                           <button
                             type="button"
@@ -233,13 +264,13 @@ export function ScopeBaselinePanel({
                             <span>Copy Reply</span>
                           </button>
                         </div>
-                        <div style={{ fontSize: '0.84rem', color: 'var(--text-primary)' }}>
+                        <div style={{ fontSize: '0.84rem', color: 'var(--text)' }}>
                           {finding.details}
                         </div>
                         {finding.earlierQuote && (
                           <div
                             className="font-mono"
-                            style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}
+                            style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}
                           >
                             Cited ({finding.earlierSourceLabel ?? 'Original Request'}): &ldquo;{finding.earlierQuote}&rdquo;
                           </div>
@@ -247,7 +278,7 @@ export function ScopeBaselinePanel({
                         <div
                           style={{
                             fontSize: '0.8rem',
-                            color: 'var(--text-secondary)',
+                            color: 'var(--text-muted)',
                             borderTop: '1px solid var(--border-subtle)',
                             paddingTop: '6px',
                           }}

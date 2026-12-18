@@ -170,6 +170,21 @@ export function RequestReviewTab({
     (item) => (item.ambiguousMatches?.length ?? 0) > 1,
   );
 
+  const addCustomWordsFromInput = () => {
+    if (!onChangeCustomVagueWords) {
+      return;
+    }
+    const nextToAdd = customVagueInput
+      .split(',')
+      .map((part) => part.trim().toLowerCase())
+      .filter((w) => w.length >= 2);
+    if (nextToAdd.length > 0) {
+      const merged = Array.from(new Set([...customVagueWords, ...nextToAdd])).slice(0, 50);
+      onChangeCustomVagueWords(merged);
+    }
+    setCustomVagueInput('');
+  };
+
   return (
     <div className="kn-stack">
       <div className="kn-split-grid kn-split-grid--stretch">
@@ -226,11 +241,7 @@ export function RequestReviewTab({
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') {
                         e.preventDefault();
-                        const word = customVagueInput.trim().toLowerCase();
-                        if (word.length >= 2 && !customVagueWords.includes(word)) {
-                          onChangeCustomVagueWords([...customVagueWords, word]);
-                        }
-                        setCustomVagueInput('');
+                        addCustomWordsFromInput();
                       }
                     }}
                     placeholder="e.g. flashy, punchy, futuristic..."
@@ -238,14 +249,12 @@ export function RequestReviewTab({
                   <button
                     type="button"
                     className="btn-secondary btn-sm"
-                    disabled={customVagueInput.trim().length < 2}
-                    onClick={() => {
-                      const word = customVagueInput.trim().toLowerCase();
-                      if (word.length >= 2 && !customVagueWords.includes(word)) {
-                        onChangeCustomVagueWords([...customVagueWords, word]);
-                      }
-                      setCustomVagueInput('');
-                    }}
+                    disabled={
+                      !customVagueInput
+                        .split(',')
+                        .some((part) => part.trim().length >= 2)
+                    }
+                    onClick={addCustomWordsFromInput}
                   >
                     Add word
                   </button>
@@ -258,7 +267,7 @@ export function RequestReviewTab({
                         <button
                           type="button"
                           className="kn-link-btn"
-                          style={{ minWidth: '20px', minHeight: '20px', padding: '0 4px', marginLeft: '4px' }}
+                          style={{ minWidth: '24px', minHeight: '24px', padding: '0 4px', marginLeft: '4px' }}
                           aria-label={`Remove custom vague word: ${word}`}
                           onClick={() =>
                             onChangeCustomVagueWords(customVagueWords.filter((w) => w !== word))

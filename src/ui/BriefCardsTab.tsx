@@ -24,6 +24,7 @@ import type { KnockTabId } from './types.ts';
 interface BriefCardsTabProps {
   hasInput: boolean;
   analysis: BriefAnalysis;
+  customVagueWords?: string[];
   onUpdateItem: (itemId: string, patch: ItemPatch) => void;
   onSetBuilderGuess: (cardId: CardId, guessText: string) => void;
   onCopyText: (label: string, text: string) => void;
@@ -58,6 +59,7 @@ function formatCardStatusCounts(
 export function BriefCardsTab({
   hasInput,
   analysis,
+  customVagueWords = [],
   onUpdateItem,
   onSetBuilderGuess,
   onCopyText,
@@ -107,8 +109,9 @@ export function BriefCardsTab({
       targetStatus: editing.status,
       targetScopeTag: editing.status === 'Confirmed' ? editing.scopeTag : undefined,
       isBuilderGuess: false,
+      customVagueWords,
     });
-  }, [analysis, editing, deferredEditingText]);
+  }, [analysis, editing, deferredEditingText, customVagueWords]);
 
   const toggleAllCards = () => {
     const nextState = !allExpanded;
@@ -161,13 +164,19 @@ export function BriefCardsTab({
   };
 
   const moveEditingToBuilderGuess = () => {
-    if (!editing || !editing.text.trim()) {
+    const trimmed = editing?.text.trim();
+    if (!editing || !trimmed) {
       return;
     }
     const existingGuess = analysis.cards[editing.cardId].builderGuess?.trim();
-    const nextGuess = existingGuess
-      ? `${existingGuess}; ${editing.text.trim()}`
-      : editing.text.trim();
+    const parts = existingGuess
+      ? existingGuess.split(';').map((p) => p.trim().toLowerCase())
+      : [];
+    const nextGuess = !existingGuess
+      ? trimmed
+      : parts.includes(trimmed.toLowerCase())
+        ? existingGuess
+        : `${existingGuess}; ${trimmed}`;
     onSetBuilderGuess(editing.cardId, nextGuess);
     cancelEdit();
   };
@@ -591,6 +600,7 @@ export function BriefCardsTab({
                                 ? lintScopeEdit(card.builderGuess, analysis, {
                                     targetCardId: cardId,
                                     isBuilderGuess: true,
+                                    customVagueWords,
                                   })
                                 : []
                             }

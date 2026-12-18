@@ -1,6 +1,16 @@
-import { CARD_ORDER, analyzeBriefRequest } from '../engine/index.ts';
+import {
+  CARD_ORDER,
+  analyzeBriefRequest,
+  createSourceIndex,
+  extractClaimsFromSegment,
+  recomputeAnalysis,
+  resolveQuoteSpan,
+  segmentMessage,
+  splitMessyChatSegments,
+} from '../engine/index.ts';
 import type {
   BriefAnalysis,
+  BriefItem,
   CardId,
   CardReadiness,
   PointStatus,
@@ -437,6 +447,50 @@ function isValidBaselineItem(value: unknown): boolean {
   );
 }
 
+function isValidRawNegatedClause(value: unknown): boolean {
+  if (!isPlainRecord(value)) return false;
+  return (
+    typeof value.quote === 'string' &&
+    typeof value.messageLabel === 'string' &&
+    (value.concept === undefined || typeof value.concept === 'string')
+  );
+}
+
+function isValidBaselineExplicitDate(value: unknown): boolean {
+  if (!isPlainRecord(value)) return false;
+  return (
+    typeof value.token === 'string' &&
+    typeof value.quote === 'string' &&
+    typeof value.sourceMessageLabel === 'string'
+  );
+}
+
+function isValidBaselineRelativeDeadline(value: unknown): boolean {
+  if (!isPlainRecord(value)) return false;
+  return typeof value.quote === 'string' && typeof value.sourceMessageLabel === 'string';
+}
+
+function isValidBaselineNumericBudget(value: unknown): boolean {
+  if (!isPlainRecord(value)) return false;
+  const validCurrency =
+    value.currency === undefined ||
+    value.currency === 'INR' ||
+    value.currency === 'USD' ||
+    value.currency === 'EUR' ||
+    value.currency === 'GBP';
+  const validAmount =
+    value.amount === undefined ||
+    (typeof value.amount === 'number' && Number.isFinite(value.amount));
+  return (
+    typeof value.digits === 'string' &&
+    typeof value.raw === 'string' &&
+    typeof value.quote === 'string' &&
+    typeof value.sourceMessageLabel === 'string' &&
+    validCurrency &&
+    validAmount
+  );
+}
+
 export function loadScopeBaseline(
   storage: (Pick<Storage, 'getItem'> & Partial<Pick<Storage, 'removeItem'>>) | undefined =
     getBrowserStorage(),
@@ -463,7 +517,13 @@ export function loadScopeBaseline(
       !parsed.included.every(isValidBaselineItem) ||
       !parsed.excluded.every(isValidBaselineItem) ||
       !parsed.deferred.every(isValidBaselineItem) ||
-      !parsed.unclear.every(isValidBaselineItem)
+      !parsed.unclear.every(isValidBaselineItem) ||
+      !parsed.rawNegatedClauses.every(isValidRawNegatedClause) ||
+      !parsed.sourceMessages.every(isValidMessage) ||
+      (parsed.explicitDate !== undefined && !isValidBaselineExplicitDate(parsed.explicitDate)) ||
+      (parsed.relativeDeadline !== undefined &&
+        !isValidBaselineRelativeDeadline(parsed.relativeDeadline)) ||
+      (parsed.numericBudget !== undefined && !isValidBaselineNumericBudget(parsed.numericBudget))
     ) {
       storage.removeItem?.(BASELINE_STORAGE_KEY);
       return null;
@@ -600,4 +660,118 @@ export function resolveInitialWorkspace(
     rawText: '',
     analysis: analyzeBriefRequest('', { customVagueWords }),
   };
+}
+
+/**
+ * Updates `vague:custom:*` detections across every client message in an active
+ * analysis without discarding replies, builder edits, conflicts, or checklist state.
+ */
+export function reapplyCustomVagueWords(
+  analysis: BriefAnalysis,
+  customVagueWords: string[],
+): BriefAnalysis {
+  const cleanWords = Array.from(
+    new Set(
+      customVagueWords
+        .map((w) => w.trim().toLowerCase())
+        .filter((w) => w.length >= 2),
+    ),
+  ).slice(0, 50);
+
+  const preservedItems = analysis.items.filter(
+    (item) => !(item.provenance !== 'builder' && item.key?.startsWith('vague:custom:')),
+  );
+
+  if (cleanWords.length === 0) {
+    return recomputeAnalysis({
+      ...analysis,
+      items: preservedItems,
+    });
+  }
+
+  const nextItems: BriefItem[] = [...preservedItems];
+  const existingKeysByMsg = new Map<string, Set<string>>();
+  for (const item of preservedItems) {
+    let set = existingKeysByMsg.get(item.sourceMessageId);
+    if (!set) {
+      set = new Set<string>();
+      existingKeysByMsg.set(item.sourceMessageId, set);
+    }
+    if (item.key) {
+      set.add(item.key.toLowerCase());
+    }
+    if (item.quote) {
+      set.add(`quote:${item.quote.trim().toLowerCase()}`);
+    }
+  }
+
+  let seq = 0;
+  for (const msg of analysis.messages) {
+    if (!msg.text.trim()) {
+      continue;
+    }
+    const sourceIndex = createSourceIndex(msg.text, msg.id);
+    const segments = splitMessyChatSegments(segmentMessage(sourceIndex.normalized));
+    const msgSeen = existingKeysByMsg.get(msg.id) ?? new Set<string>();
+    const mode = msg.id === 'original' ? 'initial' : 'reply';
+
+    for (const seg of segments) {
+      if (seg.isChatNoise) {
+        continue;
+      }
+      const rawSegSpan = sourceIndex.mapNormRangeToRaw(seg.start, seg.end);
+      const claims = extractClaimsFromSegment(seg.text, {
+        mode,
+        hasConfirmedExplicitDate: true,
+        customVagueWords: cleanWords,
+      });
+      for (const claim of claims) {
+        if (!claim.key.startsWith('vague:custom:')) {
+          continue;
+        }
+        const word = claim.key.slice('vague:custom:'.length);
+        if (
+          msgSeen.has(claim.key) ||
+          msgSeen.has(`vague:${word}`) ||
+          msgSeen.has(`quote:${word}`)
+        ) {
+          continue;
+        }
+        const spanRes = resolveQuoteSpan(
+          sourceIndex,
+          claim.quote,
+          msg.id,
+          seg.text,
+          rawSegSpan,
+        );
+        if (!spanRes.matched) {
+          continue;
+        }
+        msgSeen.add(claim.key);
+        msgSeen.add(`quote:${word}`);
+        seq += 1;
+        const exactQuote = spanRes.span
+          ? msg.text.slice(spanRes.span.start, spanRes.span.end)
+          : claim.quote;
+        nextItems.push({
+          id: `item-custom-vague-${msg.id}-${seq}-${word.replace(/[^a-z0-9]+/g, '-')}`,
+          cardId: 'goal',
+          key: claim.key,
+          text: claim.text,
+          status: 'Unclear',
+          provenance: msg.id === 'original' ? 'client' : 'reply',
+          quote: exactQuote,
+          span: spanRes.span,
+          ambiguousMatches: spanRes.ambiguousMatches,
+          reason: claim.reason,
+          sourceMessageId: msg.id,
+        });
+      }
+    }
+  }
+
+  return recomputeAnalysis({
+    ...analysis,
+    items: nextItems,
+  });
 }
