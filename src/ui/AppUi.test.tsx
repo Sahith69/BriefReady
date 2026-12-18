@@ -4,6 +4,7 @@ import {
   SUPPORTED_LINT_CONCEPT_GROUPS,
   analyzeBriefRequest,
   applyClientReply,
+  createScopeBaseline,
   lintScopeEdit,
   resolveScopeConflict,
   setCardBuilderGuess,
@@ -15,13 +16,16 @@ import { EditLintWarnings } from './EditLintWarnings.tsx';
 import { HighlightedText } from './HighlightedText.tsx';
 import { RepliesTab } from './RepliesTab.tsx';
 import { RequestReviewTab } from './RequestReviewTab.tsx';
+import { ScopeBaselinePanel } from './ScopeBaselinePanel.tsx';
 import { buildHighlightSlices } from './highlight.ts';
 import {
   clearSavedWorkspace,
   loadCustomVagueWords,
   loadSavedWorkspace,
+  loadScopeBaseline,
   resolveInitialWorkspace,
   saveCustomVagueWords,
+  saveScopeBaseline,
   saveWorkspace,
 } from './storage.ts';
 
@@ -494,6 +498,10 @@ describe('BriefReady production UI rendering, persistence, and XSS safety', () =
       <RepliesTab
         hasInput
         analysis={resolved}
+        baseline={null}
+        customVagueWords={[]}
+        onLockBaseline={() => {}}
+        onUnlockBaseline={() => {}}
         onApplyReply={() => {}}
         onResolveConflict={() => {}}
         onCopyText={() => {}}
@@ -635,5 +643,45 @@ describe('BriefReady production UI rendering, persistence, and XSS safety', () =
 
     clearSavedWorkspace(store);
     expect(loadCustomVagueWords(store)).toEqual([]);
+  });
+
+  it('renders ScopeBaselinePanel, persists locked baseline locally, and clears it on Clear/New', () => {
+    const base = analyzeBriefRequest(
+      "Bakery website with online ordering using UPI. We don't need a blog. Budget ₹40,000. Live no later than 15 Jan 2027.",
+    );
+    const unlockedHtml = renderToStaticMarkup(
+      <ScopeBaselinePanel
+        hasInput
+        baseline={null}
+        customVagueWords={[]}
+        onLockBaseline={() => {}}
+        onUnlockBaseline={() => {}}
+        onCopyText={() => {}}
+      />,
+    );
+    expect(unlockedHtml).toContain('Lock Scope Baseline');
+
+    const baseline = createScopeBaseline(base, { lockedAt: '2026-12-18T11:00:00.000Z' });
+    const lockedHtml = renderToStaticMarkup(
+      <ScopeBaselinePanel
+        hasInput
+        baseline={baseline}
+        customVagueWords={[]}
+        onLockBaseline={() => {}}
+        onUnlockBaseline={() => {}}
+        onCopyText={() => {}}
+      />,
+    );
+    expect(lockedHtml).toContain('Locked on device');
+    expect(lockedHtml).toContain('Copy Scope Receipt');
+    expect(lockedHtml).toContain('Check Scope Creep');
+
+    const store = createMemoryStorage();
+    expect(saveScopeBaseline(baseline, store)).toBe(true);
+    expect(loadScopeBaseline(store)?.explicitDate?.token).toBe('15 jan 2027');
+
+    // Clear / New erases the locked baseline from device storage
+    clearSavedWorkspace(store);
+    expect(loadScopeBaseline(store)).toBeNull();
   });
 });

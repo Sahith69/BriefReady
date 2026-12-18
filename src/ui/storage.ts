@@ -5,12 +5,14 @@ import type {
   CardReadiness,
   PointStatus,
   Provenance,
+  ScopeBaseline,
   ScopeTag,
   SentenceStatus,
 } from '../engine/index.ts';
 
 const STORAGE_KEY = 'briefready.workspace.v1';
 const CUSTOM_VAGUE_STORAGE_KEY = 'briefready.customVagueWords.v1';
+const BASELINE_STORAGE_KEY = 'briefready.scopeBaseline.v1';
 const MAX_STORAGE_BYTES = 500_000;
 const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
@@ -414,6 +416,96 @@ export function clearSavedWorkspace(
   try {
     storage.removeItem(STORAGE_KEY);
     storage.removeItem(CUSTOM_VAGUE_STORAGE_KEY);
+    storage.removeItem(BASELINE_STORAGE_KEY);
+  } catch {
+    // Ignore storage errors gracefully.
+  }
+}
+
+function isValidBaselineItem(value: unknown): boolean {
+  if (!isPlainRecord(value)) return false;
+  return (
+    typeof value.id === 'string' &&
+    typeof value.cardId === 'string' &&
+    VALID_CARD_IDS.has(value.cardId) &&
+    typeof value.key === 'string' &&
+    typeof value.text === 'string' &&
+    typeof value.quote === 'string' &&
+    typeof value.sourceMessageLabel === 'string' &&
+    typeof value.status === 'string' &&
+    VALID_POINT_STATUS.has(value.status as PointStatus)
+  );
+}
+
+export function loadScopeBaseline(
+  storage: (Pick<Storage, 'getItem'> & Partial<Pick<Storage, 'removeItem'>>) | undefined =
+    getBrowserStorage(),
+): ScopeBaseline | null {
+  if (!storage) {
+    return null;
+  }
+  try {
+    const raw = storage.getItem(BASELINE_STORAGE_KEY);
+    if (!raw) {
+      return null;
+    }
+    const parsed = safeJsonParse(raw);
+    if (
+      !isPlainRecord(parsed) ||
+      typeof parsed.id !== 'string' ||
+      typeof parsed.lockedAt !== 'string' ||
+      !Array.isArray(parsed.included) ||
+      !Array.isArray(parsed.excluded) ||
+      !Array.isArray(parsed.deferred) ||
+      !Array.isArray(parsed.unclear) ||
+      !Array.isArray(parsed.rawNegatedClauses) ||
+      !Array.isArray(parsed.sourceMessages) ||
+      !parsed.included.every(isValidBaselineItem) ||
+      !parsed.excluded.every(isValidBaselineItem) ||
+      !parsed.deferred.every(isValidBaselineItem) ||
+      !parsed.unclear.every(isValidBaselineItem)
+    ) {
+      storage.removeItem?.(BASELINE_STORAGE_KEY);
+      return null;
+    }
+    return parsed as unknown as ScopeBaseline;
+  } catch {
+    try {
+      storage.removeItem?.(BASELINE_STORAGE_KEY);
+    } catch {
+      // Ignore storage errors.
+    }
+    return null;
+  }
+}
+
+export function saveScopeBaseline(
+  baseline: ScopeBaseline,
+  storage: Pick<Storage, 'setItem'> | undefined = getBrowserStorage(),
+): boolean {
+  if (!storage) {
+    return false;
+  }
+  try {
+    const serialized = JSON.stringify(baseline);
+    if (serialized.length > MAX_STORAGE_BYTES) {
+      return false;
+    }
+    storage.setItem(BASELINE_STORAGE_KEY, serialized);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function clearScopeBaseline(
+  storage: Pick<Storage, 'removeItem'> | undefined = getBrowserStorage(),
+): void {
+  if (!storage) {
+    return;
+  }
+  try {
+    storage.removeItem(BASELINE_STORAGE_KEY);
   } catch {
     // Ignore storage errors gracefully.
   }

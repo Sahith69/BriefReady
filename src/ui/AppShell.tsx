@@ -5,6 +5,7 @@ import {
   addChecklistItem,
   analyzeBriefRequest,
   applyClientReply,
+  createScopeBaseline,
   editChecklistItem,
   formatBriefForCopy,
   formatQuestionsForCopy,
@@ -15,7 +16,7 @@ import {
   toggleChecklistItem,
   updateBriefItem,
 } from '../engine/index.ts';
-import type { BriefAnalysis, CardId, ItemPatch } from '../engine/index.ts';
+import type { BriefAnalysis, CardId, ItemPatch, ScopeBaseline } from '../engine/index.ts';
 import { BriefCardsTab } from './BriefCardsTab.tsx';
 import { ChecklistTab } from './ChecklistTab.tsx';
 import { copyPlainText } from './clipboardExport.ts';
@@ -32,11 +33,14 @@ import { RepliesTab } from './RepliesTab.tsx';
 import { RequestReviewTab } from './RequestReviewTab.tsx';
 import {
   clearSavedWorkspace,
+  clearScopeBaseline,
   hasWorkspaceContent,
   loadCustomVagueWords,
   loadSavedWorkspace,
+  loadScopeBaseline,
   resolveInitialWorkspace,
   saveCustomVagueWords,
+  saveScopeBaseline,
   saveWorkspace,
 } from './storage.ts';
 import type { KnockTabId } from './types.ts';
@@ -58,11 +62,13 @@ function loadInitialWorkspace(): {
   rawText: string;
   analysis: BriefAnalysis;
   customVagueWords: string[];
+  scopeBaseline: ScopeBaseline | null;
 } {
   const customVagueWords = loadCustomVagueWords();
   return {
     ...resolveInitialWorkspace(loadSavedWorkspace(), customVagueWords),
     customVagueWords,
+    scopeBaseline: loadScopeBaseline(),
   };
 }
 
@@ -75,6 +81,9 @@ export function AppShell() {
   const { rawText, analysis } = workspace;
   const [customVagueWords, setCustomVagueWords] = useState<string[]>(
     initial.customVagueWords,
+  );
+  const [scopeBaseline, setScopeBaseline] = useState<ScopeBaseline | null>(
+    initial.scopeBaseline,
   );
 
   const [activeTab, setActiveTab] = useState<KnockTabId>('review');
@@ -236,6 +245,8 @@ export function AppShell() {
     if (!bounded.trim()) {
       setCustomVagueWords([]);
       saveCustomVagueWords([]);
+      setScopeBaseline(null);
+      clearScopeBaseline();
     }
     setWorkspace({
       rawText: bounded,
@@ -258,12 +269,29 @@ export function AppShell() {
     copySeqRef.current += 1;
     clearSavedWorkspace();
     setCustomVagueWords([]);
+    setScopeBaseline(null);
     setWorkspace({
       rawText: '',
       analysis: analyzeBriefRequest(''),
     });
     setActiveTab('review');
     showNotice('Started a fresh blank brief.');
+  };
+
+  const handleLockBaseline = () => {
+    if (!hasActiveWorkspace) {
+      return;
+    }
+    const next = createScopeBaseline(analysis);
+    setScopeBaseline(next);
+    saveScopeBaseline(next);
+    showNotice('Locked scope baseline on this device.');
+  };
+
+  const handleUnlockBaseline = () => {
+    setScopeBaseline(null);
+    clearScopeBaseline();
+    showNotice('Unlocked scope baseline.');
   };
 
   const updateAnalysis = (updater: (prev: BriefAnalysis) => BriefAnalysis) => {
@@ -551,6 +579,20 @@ export function AppShell() {
                   </button>
                   <button
                     type="button"
+                    className="btn-secondary btn-sm"
+                    disabled={!hasActiveWorkspace}
+                    onClick={() => {
+                      if (!scopeBaseline) {
+                        handleLockBaseline();
+                      }
+                      handleSwitchTab('replies', true);
+                    }}
+                  >
+                    <ShieldCheckIcon size={14} />
+                    <span>{scopeBaseline ? 'Baseline Locked' : 'Lock Baseline'}</span>
+                  </button>
+                  <button
+                    type="button"
                     className="btn-primary btn-sm"
                     disabled={!hasActiveWorkspace}
                     onClick={() =>
@@ -679,6 +721,10 @@ export function AppShell() {
                 <RepliesTab
                   hasInput={hasActiveWorkspace}
                   analysis={analysis}
+                  baseline={scopeBaseline}
+                  customVagueWords={customVagueWords}
+                  onLockBaseline={handleLockBaseline}
+                  onUnlockBaseline={handleUnlockBaseline}
                   onApplyReply={(replyText, targetItemId) =>
                     updateAnalysis((prev) =>
                       applyClientReply(prev, replyText, { targetItemId, customVagueWords }),
