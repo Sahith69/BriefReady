@@ -5,7 +5,7 @@ import {
   GOAL_LEXICON_SCANNER,
   VAGUE_LEXICON_SCANNER,
 } from './lexicon.ts';
-import { classifyPolarity } from './rules.ts';
+import { classifyPolarity, inspectExplicitDate } from './rules.ts';
 import { normalizeTypoText } from './typo.ts';
 import type {
   BriefAnalysis,
@@ -23,6 +23,7 @@ export interface LintEditOptions {
   isBuilderGuess?: boolean;
   targetStatus?: PointStatus;
   targetScopeTag?: ScopeTag;
+  customVagueWords?: string[];
 }
 
 export interface SupportedConceptGroup {
@@ -572,9 +573,11 @@ for (const group of SUPPORTED_LINT_CONCEPT_GROUPS) {
   }
 }
 
-const BUDGET_REGEX = /(?:₹|rs\.?|inr|\$|usd|€|eur|£|gbp)\s*[\d,]+(?:\s*[kKmM])?|[\d,]+\s*(?:rupees|dollars|euros)/i;
-const DURATION_CAP_REGEX = /\b(?:within|no\s+later\s+than|in\s+under|inside|under|max(?:imum)?|by)\s+\d+\s*(?:day|days|week|weeks|month|months)\b/i;
-const EXTRA_LINT_VAGUE_REGEX = /\b(?:engaging|nice|polished|sleek|intuitive|seamless|minimalist|contemporary)\b/i;
+const BUDGET_REGEX =
+  /(₹|rs\.?|inr|\$|usd|€|eur|£|gbp)\s*([\d,]+(?:\.\d+)?)(?:\s*([kKmM])\b)?|([\d,]+(?:\.\d+)?)(?:\s*([kKmM]))?\s*(rupees|dollars|euros|pounds|usd|inr|eur|gbp|rs\.?)\b/i;
+const DURATION_CAP_REGEX =
+  /\b(?:within|no\s+later\s+than|not\s+later\s+than|in\s+under|inside|under|max(?:imum)?|by)\s+\d+(?:\s+(?:working|business|calendar))?\s*(?:day|days|week|weeks|month|months)\b/i;
+const EXTRA_LINT_VAGUE_REGEX = /\b(?:engaging|nice|polished|sleek|intuitive|seamless|minimalist|contemporary)\b/gi;
 const NEGATED_CHUNK_REGEX =
   /^(?:[a-z,'-]+\s+){0,6}?(?:no|not|without|never(?:\s+(?:add|include|allow|build|have))?|don't\s+add|do\s+not\s+add|dont\s+add|exclude|skip|hold\s+off\s+on|leave\s+out|won't\s+be\s+taking|don't\s+need|do\s+not\s+need|don't\s+want|do\s+not\s+want|rather\s+not(?:\s+have)?|won't\s+have|not\s+worried\s+about|avoid)\s+(.+)$/i;
 const EXPLICIT_DATE_IN_TEXT_REGEX =
@@ -587,14 +590,38 @@ export function extractNormalizedDateToken(text: string): string | null {
   return m ? normalizeText(m[0]) : null;
 }
 
-export function extractNormalizedBudget(text: string): { raw: string; digits: string } | null {
+function canonicalCurrency(token: string): 'INR' | 'USD' | 'EUR' | 'GBP' {
+  const clean = token.trim().toLowerCase().replace(/\.$/, '');
+  if (clean === '₹' || clean === 'rs' || clean === 'inr' || clean === 'rupees') return 'INR';
+  if (clean === '$' || clean === 'usd' || clean === 'dollars') return 'USD';
+  if (clean === '€' || clean === 'eur' || clean === 'euros') return 'EUR';
+  return 'GBP';
+}
+
+export interface NormalizedBudget {
+  raw: string;
+  digits: string;
+  currency: 'INR' | 'USD' | 'EUR' | 'GBP';
+  amount: number;
+}
+
+export function extractNormalizedBudget(text: string): NormalizedBudget | null {
   const m = BUDGET_REGEX.exec(text);
   if (!m) {
     return null;
   }
   const raw = normalizeText(m[0]);
-  const digits = raw.replace(/[^0-9]/g, '');
-  return digits ? { raw, digits } : null;
+  const currencyToken = m[1] ?? m[6] ?? '';
+  const numStr = (m[2] ?? m[4] ?? '').replace(/,/g, '');
+  const multToken = (m[3] ?? m[5] ?? '').trim().toLowerCase();
+  const parsed = Number.parseFloat(numStr);
+  if (!Number.isFinite(parsed) || parsed <= 0) {
+    return null;
+  }
+  const multiplier = multToken === 'k' ? 1_000 : multToken === 'm' ? 1_000_000 : 1;
+  const amount = Math.round(parsed * multiplier * 100) / 100;
+  const digits = String(Math.round(amount));
+  return digits ? { raw, digits, currency: canonicalCurrency(currencyToken), amount } : null;
 }
 
 export function normalizeText(text: string): string {
@@ -1103,7 +1130,7 @@ function extractPositiveEditClauses(repairedText: string): {
   };
 }
 
-function isDisjointSpecificSubchannel(
+export function isDisjointSpecificSubchannel(
   concept: string,
   exclusionText: string,
   editText: string,
@@ -1146,6 +1173,7 @@ function isBatchSkipMessage(rawText: string, messageId: string): boolean {
 interface ClientCorpusCache {
   normCorpus: string;
   corpusConcepts: Set<string>;
+  corpusTextConcepts?: Set<string>;
   clientKeys: Set<string>;
   negatedClauses?: Array<{ quote: string; phrase: string; messageId: string }>;
 }
@@ -1176,6 +1204,43 @@ function getAnalysisLintCache(analysis: BriefAnalysis): ClientCorpusCache {
   const entry: ClientCorpusCache = { normCorpus, corpusConcepts, clientKeys };
   ANALYSIS_LINT_CACHE.set(analysis, entry);
   return entry;
+}
+
+function isSupersededByAdoptedReply(
+  analysis: BriefAnalysis,
+  messageId: string,
+  quote: string,
+  phrase: string,
+): boolean {
+  const adopted = analysis.conflicts.filter(
+    (c) => c.resolvedAction === 'adopted_reply' && c.originalMessageId === messageId,
+  );
+  if (adopted.length === 0) {
+    return false;
+  }
+  const qNorm = normalizeText(quote);
+  const pNorm = normalizeText(phrase);
+  const clauseConcepts = detectConceptsInText(stripConditionalSuffix(quote)).map(
+    (c) => c.concept,
+  );
+  for (const conflict of adopted) {
+    const origNorm = normalizeText(conflict.originalQuote);
+    if (
+      (origNorm && (origNorm.includes(qNorm) || qNorm.includes(origNorm))) ||
+      (pNorm.length >= 3 && origNorm.includes(pNorm))
+    ) {
+      return true;
+    }
+    const conflictConcept = KEY_TO_CONCEPT.get(conflict.key.toLowerCase())?.concept;
+    if (
+      conflictConcept &&
+      clauseConcepts.includes(conflictConcept) &&
+      !isDisjointSpecificSubchannel(conflictConcept, quote, conflict.originalQuote)
+    ) {
+      return true;
+    }
+  }
+  return false;
 }
 
 export function getClientNegatedClauses(analysis: BriefAnalysis): Array<{
@@ -1230,6 +1295,9 @@ export function getClientNegatedClauses(analysis: BriefAnalysis): Array<{
       if (!phrase || /^later\s+than\b/i.test(phrase) || /^(?:today|agree|want\s+(?:that|it))$/i.test(phrase)) {
         continue;
       }
+      if (isSupersededByAdoptedReply(analysis, msg.id, quote, phrase)) {
+        continue;
+      }
       results.push({ quote, phrase, messageId: msg.id });
     }
   }
@@ -1247,7 +1315,8 @@ function matchesClientCorpus(
   text: string,
   analysis: BriefAnalysis,
 ): boolean {
-  const { normCorpus, corpusConcepts, clientKeys } = getAnalysisLintCache(analysis);
+  const cache = getAnalysisLintCache(analysis);
+  const { normCorpus, corpusConcepts, clientKeys } = cache;
   const normEdit = normalizeText(text);
 
   if (normEdit.length >= 4 && normCorpus.includes(normEdit)) {
@@ -1270,11 +1339,23 @@ function matchesClientCorpus(
 
   // Check if all extracted concepts in the edit already exist in non-excluded client items or client text
   const editConcepts = detectConceptsInText(text);
-  const corpusTextConcepts = new Set(
-    detectConceptsInText(normCorpus)
-      .filter((c) => !analysis.items.some((i) => i.scopeTag === 'Excluded' && (KEY_TO_CONCEPT.get((i.key ?? '').toLowerCase())?.concept === c.concept)))
-      .map((c) => c.concept),
-  );
+  if (!cache.corpusTextConcepts) {
+    const excludedConcepts = new Set<string>();
+    for (const item of analysis.items) {
+      if (item.scopeTag === 'Excluded' && item.key) {
+        const mapped = KEY_TO_CONCEPT.get(item.key.toLowerCase())?.concept;
+        if (mapped) {
+          excludedConcepts.add(mapped);
+        }
+      }
+    }
+    cache.corpusTextConcepts = new Set(
+      detectConceptsInText(normCorpus)
+        .filter((c) => !excludedConcepts.has(c.concept))
+        .map((c) => c.concept),
+    );
+  }
+  const corpusTextConcepts = cache.corpusTextConcepts;
   if (
     editConcepts.length > 0 &&
     editConcepts.every((c) => corpusConcepts.has(c.concept) || corpusTextConcepts.has(c.concept))
@@ -1344,13 +1425,6 @@ export function lintScopeEdit(
       const editConcepts = detectConceptsInText(clauseText);
 
       for (const ex of excludedItems) {
-        if (
-          options?.editingItemId &&
-          ex.id === options.editingItemId &&
-          options.targetScopeTag !== 'Included'
-        ) {
-          continue;
-        }
         const exClause = getEnclosingClauseForItem(ex, analysis);
         const srcMsg = analysis.messages.find((m) => m.id === ex.sourceMessageId);
         // Ignore temporary "don't add X" batch-skip distractors inside compound requests
@@ -1496,14 +1570,23 @@ export function lintScopeEdit(
       const editBudget = extractNormalizedBudget(trimmed);
       const origExcluded = originalItem.scopeTag === 'Excluded';
 
-      const droppedDate = Boolean(
-        origDateToken && (!editDateToken || editDateToken !== origDateToken),
+      const origDateInfo = origDateToken ? inspectExplicitDate(origDateToken) : null;
+      const editDateInfo = editDateToken ? inspectExplicitDate(editDateToken) : null;
+      const sameCanonicalDate = Boolean(
+        origDateToken &&
+          editDateToken &&
+          (origDateToken === editDateToken ||
+            (origDateInfo?.canonicalDate &&
+              editDateInfo?.canonicalDate &&
+              origDateInfo.canonicalDate === editDateInfo.canonicalDate)),
       );
+      const droppedDate = Boolean(origDateToken && !sameCanonicalDate);
       const droppedCap = origHasDurationCap && !editHasDurationCap;
       const droppedBudget = Boolean(
         origBudget &&
           (!editBudget ||
-            editBudget.digits !== origBudget.digits ||
+            editBudget.amount !== origBudget.amount ||
+            editBudget.currency !== origBudget.currency ||
             (!APPROXIMATE_MODIFIER_REGEX.test(origSource) &&
               APPROXIMATE_MODIFIER_REGEX.test(trimmed))),
       );
@@ -1577,28 +1660,72 @@ export function lintScopeEdit(
       break;
     }
     if (!addedVague && polarity.scopeTag !== 'Excluded') {
-      const extraVague = EXTRA_LINT_VAGUE_REGEX.exec(trimmed);
-      if (extraVague) {
-        const win = extractTokenWindow(
-          trimmed,
-          extraVague.index,
-          extraVague.index + extraVague[0].length,
-        );
-        const isNegated =
-          win.prevWord === 'no' ||
-          win.prevWord === 'not' ||
-          win.prevWord === 'without' ||
-          win.prevWord2 === 'not';
-        if (!isNegated) {
-          const term = extraVague[0].toLowerCase();
-          warnings.push({
-            id: `lint-vague-${term}`,
-            kind: 'adds_vague_wording',
-            severity: 'warning',
-            title: 'Adds vague wording',
-            message: `Uses unspecific wording "${extraVague[0]}" — clarify measurable criteria or keep as Builder guess.`,
-            matchedKey: `vague:${term}`,
-          });
+      const findUnnegatedMatch = (re: RegExp): string | null => {
+        re.lastIndex = 0;
+        let match: RegExpExecArray | null;
+        while ((match = re.exec(trimmed)) !== null) {
+          const win = extractTokenWindow(
+            trimmed,
+            match.index,
+            match.index + match[0].length,
+          );
+          const isNegated =
+            win.prevWord === 'no' ||
+            win.prevWord === 'not' ||
+            win.prevWord === 'without' ||
+            win.prevWord2 === 'not';
+          if (!isNegated) {
+            return match[0];
+          }
+          if (match[0].length === 0) {
+            re.lastIndex += 1;
+          }
+        }
+        return null;
+      };
+
+      const extraMatched = findUnnegatedMatch(EXTRA_LINT_VAGUE_REGEX);
+      if (extraMatched) {
+        const term = extraMatched.toLowerCase();
+        warnings.push({
+          id: `lint-vague-${term}`,
+          kind: 'adds_vague_wording',
+          severity: 'warning',
+          title: 'Adds vague wording',
+          message: `Uses unspecific wording "${extraMatched}" — clarify measurable criteria or keep as Builder guess.`,
+          matchedKey: `vague:${term}`,
+        });
+        addedVague = true;
+      }
+
+      if (!addedVague && options?.customVagueWords?.length) {
+        for (const rawWord of options.customVagueWords) {
+          const word = rawWord.trim();
+          if (word.length < 2) {
+            continue;
+          }
+          const startBoundary = /[a-z0-9]/i.test(word[0]) ? '(?<![a-z0-9])' : '';
+          const endBoundary = /[a-z0-9]/i.test(word[word.length - 1])
+            ? '(?![a-z0-9])'
+            : '';
+          const customRe = new RegExp(
+            `${startBoundary}${escapeRegex(word)}${endBoundary}`,
+            'gi',
+          );
+          const customMatched = findUnnegatedMatch(customRe);
+          if (customMatched) {
+            const term = word.toLowerCase();
+            warnings.push({
+              id: `lint-vague-custom-${term}`,
+              kind: 'adds_vague_wording',
+              severity: 'warning',
+              title: 'Adds vague wording',
+              message: `Uses unspecific wording "${customMatched}" — clarify measurable criteria or keep as Builder guess.`,
+              matchedKey: `vague:custom:${term}`,
+            });
+            addedVague = true;
+            break;
+          }
         }
       }
     }
@@ -1636,12 +1763,27 @@ export function lintChecklistDismissal(
   checklistItem: ChecklistItem,
   analysis: BriefAnalysis,
 ): EditLintWarning | null {
+  let quote = checklistItem.quote ?? checklistItem.text;
+  let sourceMessageId = checklistItem.sourceMessageId;
+
   if (checklistItem.provenance === 'builder') {
-    return null;
+    if (!checklistItem.editedFromItemId || checklistItem.editedFromItemId.startsWith('chk-user-')) {
+      return null;
+    }
+    const stripped = checklistItem.editedFromItemId.startsWith('chk-')
+      ? checklistItem.editedFromItemId.slice(4)
+      : checklistItem.editedFromItemId;
+    const itemId = stripped.startsWith('tbc-') ? stripped.slice(4) : stripped;
+    const originItem = analysis.items.find((i) => i.id === itemId);
+    if (!originItem || originItem.provenance === 'builder') {
+      return null;
+    }
+    quote = originItem.quote ?? originItem.text;
+    sourceMessageId = originItem.sourceMessageId;
   }
-  const quote = checklistItem.quote ?? checklistItem.text;
-  const msgLabel = checklistItem.sourceMessageId
-    ? messageLabelFor(analysis, checklistItem.sourceMessageId)
+
+  const msgLabel = sourceMessageId
+    ? messageLabelFor(analysis, sourceMessageId)
     : 'Client Request';
 
   return {

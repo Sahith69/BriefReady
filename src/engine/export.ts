@@ -1,7 +1,7 @@
 import { CARD_ORDER, CARD_TITLES } from './blockers.ts';
 import type { BriefAnalysis, BriefItem } from './types.ts';
 
-function sanitizeExportField(value: string): string {
+export function sanitizeExportField(value: string): string {
   const chars: string[] = [];
   for (let i = 0; i < value.length; i += 1) {
     const code = value.charCodeAt(i);

@@ -9,11 +9,16 @@ export interface SplitSegment extends TextSegment {
 const CHAT_TIMESTAMP_PREFIX_RE =
   /^(?:\[\s*\d{1,4}[/-]\d{1,2}[/-]\d{1,4}(?:,\s*|\s+)\d{1,2}:\d{2}(?::\d{2})?(?:\s*[AP]M)?\s*\]|\[\s*\d{1,2}:\d{2}(?:\s*[AP]M)?,\s*\d{1,4}[/-]\d{1,2}[/-]\d{1,4}\s*\]|\d{1,4}[/-]\d{1,2}[/-]\d{1,4}(?:,\s*|\s+)\d{1,2}:\d{2}(?::\d{2})?(?:\s*[AP]M)?\s*[-–])\s*(?:[^:\n]{1,40}:\s*)?/i;
 
+const SECTION_OR_EXCLUSION_LABEL_RE =
+  /^(?:goal|pages?|features?|content|deadline|timeline|budget|scope|notes?|requirements?|deliverables?|summary|overview|excluded|exclusions?|out\s+of\s+scope|do\s+not\s+include|not\s+included|skip|phase\s*(?:\d|two)|v\d|version\s*\d)\s*:/i;
+
 const CHAT_SENDER_PREFIX_RE =
-  /^(?!goal|pages?|features?|content|deadline|timeline|budget|scope|notes?|requirements?|deliverables?|summary|overview|phase\s*\d)\s*([A-Z][a-zA-Z]+(?:\s+[A-Z][a-zA-Z]+){0,2}|client|customer|user|me|you|\+\d[\d\s-]{6,15})\s*:\s+/i;
+  /^(?:[A-Z][a-zA-Z]+(?:\s+[A-Z][a-zA-Z]+){0,2}|[Cc]lient|[Cc]ustomer|[Uu]ser|[Mm]e|[Yy]ou|\+\d[\d\s-]{6,15})\s*:\s+/;
 
 const CHAT_NOISE_RE =
   /^(?:[-=_*]{3,}|<media omitted>|image omitted|video omitted|audio omitted|messages and calls are end-to-end encrypted\.?)$/i;
+
+const MAX_SPLITS_PER_SEGMENT = 200;
 
 const CLAUSE_BOUNDARY_RE =
   /\s+(?=(?:no\b|without\b|exclude\b|avoid\b|don't\s+(?:need|want|add)|do\s+not\s+(?:need|want|add)|make\s+it\b|launch(?:ing)?(?:\s+(?:by|on|before))?|go\s+live(?:\s+(?:by|on|before))?|live\s+(?:by|no\s+later\s+than)|by\s+(?:mon(?:day)?|tue(?:sday)?|wed(?:nesday)?|thu(?:rsday)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?|next\s+week|end\s+of|\d)|before\s+\d|deadline\b|budget\b|max(?:imum)?\s+budget\b|under\s+(?:₹|rs\.?|inr|\$|usd|€|eur|£|gbp)|phase\s*2\b|v2\b)|(?<!don't\s|do\s+not\s|never\s)skip\b)/gi;
@@ -22,7 +27,7 @@ const NEGATED_PREFIX_RE =
   /^(?:no|skip|without|exclude|avoid|don't\s+(?:need|want|add)|do\s+not\s+(?:need|want|add))\s+/i;
 
 const NEGATION_TERMINATION_RE =
-  /^((?:no|skip|without|exclude|avoid)\s+(?:user\s+|member\s+)?(?:login|log-in|sign-in|signin|accounts?|auth|authentication|blog|news|articles?|chat|chatbot|live\s+chat|analytics|tracking|reviews?|ratings?|testimonials?|ads?|advertising|social\s+(?:media|links?)|search|filter|seo|cms|notifications?|alerts?|email\s+alerts?|sms|whatsapp))\s+(?!(?:or|and|with|for|on|in|to|from|plus|nor)\b)([a-z0-9₹$€£].+)$/i;
+  /^((?:no|skip|without|exclude|avoid|don't\s+(?:need|want|add)|do\s+not\s+(?:need|want|add))\s+(?:user\s+|member\s+)?(?:login|log-in|sign-in|signin|accounts?|auth|authentication|blog|news|articles?|chat|chatbot|live\s+chat|analytics|tracking|reviews?|ratings?|testimonials?|ads?|advertising|social\s+(?:media|links?)|search|filter|seo|cms|notifications?|alerts?|email\s+alerts?|sms|whatsapp|payment\s+gateway|online\s+payments?|payments?|online\s+ordering|booking|appointments?|contact\s+form|faq|newsletter|portfolio|gallery|mobile\s+app))\s+(?!(?:or|and|with|for|on|in|to|from|plus|nor)\b)([a-z0-9₹$€£].+)$/i;
 
 const CONCEPT_GROUPS: ReadonlyArray<readonly [string, RegExp]> = [
   ['auth', /\b(?:login|log-in|sign-in|signin|accounts?|auth|authentication|2fa|sso)\b/i],
@@ -95,7 +100,7 @@ export function stripChatFormatting(seg: TextSegment): {
   if (tsMatch) {
     offset += tsMatch[0].length;
     working = working.slice(tsMatch[0].length);
-  } else {
+  } else if (!SECTION_OR_EXCLUSION_LABEL_RE.test(working)) {
     const senderMatch = CHAT_SENDER_PREFIX_RE.exec(working);
     if (senderMatch) {
       offset += senderMatch[0].length;
@@ -144,35 +149,48 @@ export function splitMessyChatSegments(segments: TextSegment[]): SplitSegment[] 
 
     const body = stripped.text;
     const baseStart = stripped.start;
-    const hasEndingOrInternalPunct = /[.;!?]/.test(body);
-    const wordCount = body.trim().split(/\s+/).filter(Boolean).length;
+    const hasPunct = /[.;!?]/.test(body);
+    const hasFourWords = hasAtLeastWords(body, 4);
 
-    // Collect candidate split offsets within unpunctuated run-on `body`
+    // Collect candidate split offsets within unpunctuated run-on `body` in O(N) time
     const splitPoints = new Set<number>();
 
-    if (!hasEndingOrInternalPunct && wordCount >= 4) {
+    if (!hasPunct && hasFourWords) {
       CLAUSE_BOUNDARY_RE.lastIndex = 0;
       let m: RegExpExecArray | null;
       while ((m = CLAUSE_BOUNDARY_RE.exec(body)) !== null) {
-        const before = body.slice(0, m.index).trim();
-        const after = body.slice(m.index + m[0].length).trim();
+        if (splitPoints.size >= MAX_SPLITS_PER_SEGMENT) {
+          break;
+        }
+        // Check bounded 32-char context window instead of slicing/splitting entire prefix/suffix
+        const tailBefore = body.slice(Math.max(0, m.index - 32), m.index).trimEnd();
+        const afterStart = m.index + m[0].length;
+        const headAfter = body.slice(afterStart, Math.min(body.length, afterStart + 32)).trimStart();
         // Do not split conditional clauses like "if budget allows" or "when we launch"
-        if (/\b(?:if|when|once|unless|whether|don't|do\s+not|never|and|or|to|with|for|that|which)\s*$/i.test(before)) {
+        if (/\b(?:if|when|once|unless|whether|don't|do\s+not|never|and|or|to|with|for|that|which)\s*$/i.test(tailBefore)) {
           continue;
         }
         // Do not split "launch by <date>" / "go live by <date>" into two fragments
-        if (/\b(?:launch(?:ing)?|go\s+live|live)\s*$/i.test(before) && /^(?:by|on|before)\b/i.test(after)) {
+        if (/\b(?:launch(?:ing)?|go\s+live|live)\s*$/i.test(tailBefore) && /^(?:by|on|before)\b/i.test(headAfter)) {
+          continue;
+        }
+        // Do not split "<feature> in phase 2" / "<feature> as a v2" away from its deferral cue
+        if (
+          /^(?:phase\s*2|v2)\b/i.test(headAfter) &&
+          /\b(?:in|for|as|as\s+a|can\s+be\s+a|be\s+a|during)\s*$/i.test(tailBefore)
+        ) {
           continue;
         }
         // Do not split generic opener "hey need a project by <date>" when there is only 1 clause cue
         if (
-          /^(?:hey|hi|hello)?\s*(?:i\s+)?(?:need|want)\s+(?:a|an)\s+project$/i.test(before) &&
-          /^by\s+/i.test(after)
+          m.index <= 40 &&
+          /^(?:hey|hi|hello)?\s*(?:i\s+)?(?:need|want)\s+(?:a|an)\s+project$/i.test(tailBefore.trim()) &&
+          /^by\s+/i.test(headAfter)
         ) {
           continue;
         }
-        if (before.split(/\s+/).filter(Boolean).length >= 2 && after.length >= 2) {
-          splitPoints.add(m.index + m[0].length);
+        if (hasTwoWordsBefore(body, m.index) && headAfter.length >= 2) {
+          splitPoints.add(afterStart);
         }
       }
     }
@@ -233,4 +251,32 @@ export function splitMessyChatSegments(segments: TextSegment[]): SplitSegment[] 
   }
 
   return out;
+}
+
+function hasAtLeastWords(text: string, minWords: number): boolean {
+  let words = 0;
+  let inWord = false;
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text.charCodeAt(i);
+    const isSpace = ch === 32 || ch === 9 || ch === 10 || ch === 13 || ch === 12 || (ch >= 0x2000 && ch <= 0x200b) || ch === 0xa0;
+    if (isSpace) {
+      inWord = false;
+    } else if (!inWord) {
+      inWord = true;
+      words += 1;
+      if (words >= minWords) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function hasTwoWordsBefore(text: string, endIndex: number): boolean {
+  let i = endIndex - 1;
+  while (i >= 0 && /\s/.test(text[i])) i -= 1;
+  if (i < 0) return false;
+  while (i >= 0 && !/\s/.test(text[i])) i -= 1;
+  while (i >= 0 && /\s/.test(text[i])) i -= 1;
+  return i >= 0;
 }

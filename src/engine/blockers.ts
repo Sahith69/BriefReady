@@ -1204,7 +1204,7 @@ export function recomputeCoverage(
   });
 }
 
-function normalizeDateTextForCompare(text: string): string {
+export function normalizeDateTextForCompare(text: string): string {
   return text
     .replace(/^target\s+(?:launch\s+)?date:\s*/i, '')
     .trim()
@@ -1402,9 +1402,17 @@ export function syncMissingDecisions(items: BriefItem[]): BriefItem[] {
     },
   ];
 
+  const hasUserGapOverride = (cardId: CardId, canonicalId: string): boolean =>
+    activeItems.some(
+      (i) =>
+        i.id === canonicalId ||
+        i.id === `edited-${canonicalId}` ||
+        (i.cardId === cardId && i.status === 'Missing'),
+    );
+
   const missingItems: BriefItem[] = [];
   for (const def of missingDefs) {
-    if (!def.needed || activeItems.some((i) => i.id === def.id)) {
+    if (!def.needed || hasUserGapOverride(def.cardId, def.id)) {
       continue;
     }
     const existing = existingMissingById.get(def.id);

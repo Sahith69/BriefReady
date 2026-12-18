@@ -69,6 +69,8 @@ function resolveAffixAwarePolarity(
   return polarity;
 }
 
+const EXPLICIT_DATE_PATTERN_GLOBAL = new RegExp(EXPLICIT_DATE_PATTERN.source, 'gi');
+
 export interface ExtractedClaim {
   cardId: CardId;
   key: string;
@@ -370,8 +372,9 @@ export function extractClaimsFromSegment(
   }
 
   // 6. Dates & Deadlines (all explicit date mentions + relative fallback)
+  EXPLICIT_DATE_PATTERN_GLOBAL.lastIndex = 0;
   const explicitDateMatches = Array.from(
-    segText.matchAll(new RegExp(EXPLICIT_DATE_PATTERN.source, 'gi')),
+    segText.matchAll(EXPLICIT_DATE_PATTERN_GLOBAL),
   );
   const relativeDateMatch = RELATIVE_DEADLINE_PATTERN.exec(segText);
   const weekdayMatch = WEEKDAY_ONLY_PATTERN.exec(segText);
@@ -541,6 +544,7 @@ export function extractClaimsFromSegment(
 
   // 8. Vague Terms (skip negated or phrasal/non-style prev/next-word uses)
   const seenVagueKeys = new Set<string>();
+  const seenVagueQuotes = new Set<string>();
   for (const hit of VAGUE_LEXICON_SCANNER.scan(segText)) {
     const vagueKey = `vague:${hit.meta.term.toLowerCase()}`;
     if (seenVagueKeys.has(vagueKey)) {
@@ -559,6 +563,7 @@ export function extractClaimsFromSegment(
       continue;
     }
     seenVagueKeys.add(vagueKey);
+    seenVagueQuotes.add(hit.matched.trim().toLowerCase());
     claims.push({
       cardId: hit.meta.cardId,
       key: vagueKey,
@@ -579,37 +584,38 @@ export function extractClaimsFromSegment(
         continue;
       }
       seenCustom.add(normalizedWord);
-      if (seenVagueKeys.has(`vague:${normalizedWord}`)) {
+      if (seenVagueKeys.has(`vague:${normalizedWord}`) || seenVagueQuotes.has(normalizedWord)) {
         continue;
       }
       const escaped = normalizedWord.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      const customRe = new RegExp(`(?:^|[^a-z0-9])(${escaped})(?:$|[^a-z0-9])`, 'i');
-      const m = customRe.exec(segText);
-      if (!m) {
-        continue;
+      const customRe = new RegExp(`(?:^|[^a-z0-9])(${escaped})(?=$|[^a-z0-9])`, 'gi');
+      let m: RegExpExecArray | null;
+      while ((m = customRe.exec(segText)) !== null) {
+        const matched = m[1];
+        const leadingLen = m[0].length - matched.length;
+        const matchStart = m.index + leadingLen;
+        const beforeCustom = segText.slice(Math.max(0, matchStart - 32), matchStart);
+        if (
+          /\b(?:not|no|never|nothing|isn't|aren't|is\s+not|are\s+not|doesn't\s+need\s+to\s+be|don't\s+need(?:\s+(?:it|anything))?\s+to\s+be)(?:\s+(?:too|very|overly))?\s*$/i.test(
+            beforeCustom,
+          )
+        ) {
+          continue;
+        }
+        const customKey = `vague:custom:${normalizedWord}`;
+        seenVagueKeys.add(customKey);
+        seenVagueQuotes.add(normalizedWord);
+        claims.push({
+          cardId: 'goal',
+          key: customKey,
+          text: `Vague term (custom): "${matched}"`,
+          status: 'Unclear',
+          quote: matched,
+          reason: `Custom vague term "${matched}" — ask client for specific, measurable criteria`,
+          resolvesKeys: [],
+        });
+        break;
       }
-      const matched = m[1];
-      const leadingLen = m[0].toLowerCase().indexOf(matched.toLowerCase());
-      const matchStart = m.index + Math.max(0, leadingLen);
-      const beforeCustom = segText.slice(Math.max(0, matchStart - 32), matchStart);
-      if (
-        /\b(?:not|no|never|nothing|isn't|aren't|is\s+not|are\s+not|doesn't\s+need\s+to\s+be|don't\s+need(?:\s+(?:it|anything))?\s+to\s+be)(?:\s+(?:too|very|overly))?\s*$/i.test(
-          beforeCustom,
-        )
-      ) {
-        continue;
-      }
-      const customKey = `vague:custom:${normalizedWord}`;
-      seenVagueKeys.add(customKey);
-      claims.push({
-        cardId: 'goal',
-        key: customKey,
-        text: `Vague term (custom): "${matched}"`,
-        status: 'Unclear',
-        quote: matched,
-        reason: `Custom vague term "${matched}" — ask client for specific, measurable criteria`,
-        resolvesKeys: [],
-      });
     }
   }
 

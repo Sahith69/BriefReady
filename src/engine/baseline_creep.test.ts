@@ -6,7 +6,9 @@ import {
   diffAgainstScopeBaseline,
   formatScopeReceipt,
   generateScopeCreepReply,
+  resolveScopeConflict,
   setCardBuilderGuess,
+  updateBriefItem,
 } from './index.ts';
 
 describe('Improvement 3: Locked Scope Baseline & ScopeCreep Diff', () => {
@@ -127,5 +129,94 @@ describe('Improvement 3: Locked Scope Baseline & ScopeCreep Diff', () => {
     expect(reply).not.toMatch(/[$₹€£]\s*\d/);
     expect(reply).not.toMatch(/\b\d+\s*(?:hours?|hrs?|days?|weeks?|months?)\b/i);
     expect(reply).not.toMatch(/\b\d{1,2}\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\b/i);
+  });
+
+  it('handles canonical date/budget equivalence, tentative/invalid dates, relative->explicit transitions, newly added date/budget, disjoint subchannels, compound clauses, site pivots, adopted exclusions, and sanitization', () => {
+    // 1. Canonical date & budget equivalence + currency mismatch + tentative/ambiguous dates
+    const usdBase = createScopeBaseline(
+      analyzeBriefRequest(
+        'Bakery website with \u202Eevil\u001b[31m contact form. Budget $5,000. Live 15 Jan 2027.',
+      ),
+    );
+    expect(usdBase.sourceMessages.every((m) => m.text === '')).toBe(true);
+    const receipt = formatScopeReceipt(usdBase);
+    expect(receipt).not.toContain('\u202E');
+    expect(receipt).not.toContain('\u001b');
+
+    expect(
+      diffAgainstScopeBaseline(usdBase, 'Confirming budget $5k and launch 2027-01-15.').findings,
+    ).toHaveLength(0);
+    expect(
+      diffAgainstScopeBaseline(usdBase, 'Actually budget is ₹5,000.').findings.some(
+        (f) => f.kind === 'changed_budget',
+      ),
+    ).toBe(true);
+    expect(
+      diffAgainstScopeBaseline(usdBase, 'Maybe launch on June 20?').findings.some(
+        (f) => f.kind === 'unclear_shift' && f.status === 'Unclear',
+      ),
+    ).toBe(true);
+    expect(
+      diffAgainstScopeBaseline(usdBase, 'How about 03/04/2027?').findings.some(
+        (f) => f.kind === 'unclear_shift' && f.status === 'Unclear',
+      ),
+    ).toBe(true);
+
+    // 2. Non-deadline weekday/today phrases & compound excluded+included clauses & disjoint subchannels
+    const notifBase = createScopeBaseline(
+      analyzeBriefRequest("Bakery website. No email alerts. Don't need a blog. Live Friday."),
+    );
+    expect(notifBase.relativeDeadline).toBeDefined();
+
+    // "Friday" -> explicit date flags changed_date, not unclear_shift
+    const relToExplicit = diffAgainstScopeBaseline(notifBase, 'Launch on 25 Jan 2027.');
+    expect(relToExplicit.findings.some((f) => f.kind === 'changed_date' && f.status === 'Flagged')).toBe(true);
+
+    // Non-timeline weekday & today mentions must not false-fire
+    const safeHours = diffAgainstScopeBaseline(notifBase, 'Add opening hours Monday-Friday and show today’s menu.');
+    expect(safeHours.hasUnclearShift).toBe(false);
+
+    // Disjoint subchannel ("No email alerts" -> "Add SMS alerts") is new_scope, not rerequested_exclusion
+    const smsDiff = diffAgainstScopeBaseline(notifBase, 'Add SMS alerts.');
+    expect(smsDiff.findings.some((f) => f.kind === 'new_scope')).toBe(true);
+    expect(smsDiff.findings.some((f) => f.kind === 'rerequested_exclusion')).toBe(false);
+
+    // Compound clause keeping blog excluded while adding gallery
+    const compoundDiff = diffAgainstScopeBaseline(notifBase, 'Add photo gallery and still no blog.');
+    expect(compoundDiff.findings.some((f) => f.kind === 'new_scope')).toBe(true);
+    expect(compoundDiff.findings.some((f) => f.kind === 'rerequested_exclusion')).toBe(false);
+
+    // 3. Adding date & budget when baseline had none + site mode pivot (website -> ecommerce)
+    const bareAnalysis = analyzeBriefRequest('Bakery website.');
+    const editedBare = updateBriefItem(
+      bareAnalysis,
+      bareAnalysis.items.find((i) => i.key === 'site_website')!.id,
+      { text: 'Artisan bakery showcase site', status: 'Confirmed', scopeTag: 'Included' },
+    );
+    const bareBaseline = createScopeBaseline(editedBare);
+    expect(bareBaseline.included.some((i) => i.text === 'Artisan bakery showcase site')).toBe(true);
+
+    const addedConstraints = diffAgainstScopeBaseline(
+      bareBaseline,
+      'Convert this into an e-commerce store, budget $4,000, launch 20 Feb 2027.',
+    );
+    expect(addedConstraints.findings.filter((f) => f.kind === 'new_scope').length).toBeGreaterThanOrEqual(3);
+
+    // 4. Adopted exclusion conflict does not haunt baseline as a rerequested exclusion
+    const conflicted = applyClientReply(
+      analyzeBriefRequest("Bakery website. We don't need a blog."),
+      'Actually add a blog',
+    );
+    const adopted = resolveScopeConflict(conflicted, conflicted.conflicts[0].id, 'adopted_reply');
+    const adoptedBase = createScopeBaseline(adopted);
+    expect(
+      diffAgainstScopeBaseline(adoptedBase, 'Confirmed: keep blog posts.').findings.some(
+        (f) => f.kind === 'rerequested_exclusion',
+      ),
+    ).toBe(false);
+
+    // 5. Caps multi-hundred-KB follow-up safely
+    const hugeMsg = 'Add live chat. '.repeat(9000);
+    expect(() => diffAgainstScopeBaseline(bareBaseline, hugeMsg)).not.toThrow();
   });
 });

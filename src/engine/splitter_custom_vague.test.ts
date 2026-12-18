@@ -215,4 +215,45 @@ describe('Improvement 2: Messy-Chat Clause Splitter & Custom Vague Words', () =>
     const notSplit = analyzeBriefRequest('Build a clinic site not too expensive');
     expect(notSplit.coverage.map((s) => s.text)).toEqual(['Build a clinic site not too expensive']);
   });
+
+  it('preserves section/exclusion labels, handles extended negation termination, deduplicates overlapping custom vague words, auto-resolves uncertain_split replies, and avoids O(N^2) slowdown on repeated clauses', () => {
+    // 1. Section & exclusion prefixes must not be stripped as chat sender names
+    const labelled = analyzeBriefRequest(
+      'Excluded: blog\nOut of scope: login\nPhase two: booking calendar',
+    );
+    expect(labelled.items.some((i) => i.key === 'blog' && i.scopeTag === 'Excluded')).toBe(true);
+    expect(labelled.items.some((i) => i.key === 'auth' && i.scopeTag === 'Excluded')).toBe(true);
+    expect(labelled.items.some((i) => i.key === 'booking' && i.scopeTag === 'Deferred')).toBe(true);
+
+    // 2. Extended negation termination nouns & verbs
+    const term = analyzeBriefRequest("don't want booking online ordering");
+    expect(term.items.some((i) => i.key === 'booking' && i.scopeTag === 'Excluded')).toBe(true);
+    expect(term.items.some((i) => i.key === 'payments' && i.scopeTag === 'Included')).toBe(true);
+
+    // 3. Built-in vague term "flashy" + custom "flashy" emits no duplicate, and "not punchy, keep it punchy" catches 2nd occurrence
+    const vagueRes = analyzeBriefRequest('Make it flashy and not punchy, keep it punchy', {
+      customVagueWords: ['flashy', 'punchy'],
+    });
+    expect(vagueRes.items.filter((i) => /flashy/i.test(i.quote ?? i.text))).toHaveLength(1);
+    expect(vagueRes.items.some((i) => /punchy/i.test(i.quote ?? i.text) && i.status === 'Unclear')).toBe(true);
+
+    // 4. Uncertain split auto-resolves once a reply answers all split features; chat-noise reply lines are ignored
+    const splitBase = analyzeBriefRequest('Website. No login and online ordering');
+    expect(splitBase.items.some((i) => i.key?.startsWith('uncertain_split:'))).toBe(true);
+    const clarified = applyClientReply(
+      splitBase,
+      '<Media omitted>\nNo login, include online ordering',
+    );
+    expect(clarified.items.some((i) => i.key?.startsWith('uncertain_split:'))).toBe(false);
+    expect(clarified.items.some((i) => i.key === 'auth' && i.scopeTag === 'Excluded')).toBe(true);
+    expect(clarified.items.some((i) => i.key === 'payments' && i.scopeTag === 'Included')).toBe(true);
+
+    // 5. P7 repeated-clause performance guard (2,000+ clauses complete in linear time)
+    const hugeRunon = `${'no login '.repeat(2000)}${'and '.repeat(1000)}contact form`;
+    const t0 = performance.now();
+    const hugeRes = analyzeBriefRequest(hugeRunon);
+    const elapsedMs = performance.now() - t0;
+    expect(hugeRes.items.some((i) => i.key === 'auth' && i.scopeTag === 'Excluded')).toBe(true);
+    expect(elapsedMs).toBeLessThan(150);
+  });
 });

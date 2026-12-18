@@ -1,15 +1,17 @@
+import { sanitizeExportField } from './export.ts';
 import {
   KEY_TO_CONCEPT,
   detectConceptsInText,
   extractNormalizedBudget,
   extractNormalizedDateToken,
   getClientNegatedClauses,
+  isDisjointSpecificSubchannel,
   messageLabelFor,
   normalizeText,
 } from './linter.ts';
 import { analyzeBriefRequest } from './parser.ts';
 import { isVagueAcknowledgementOnly } from './reply.ts';
-import { classifyPolarity } from './rules.ts';
+import { classifyPolarity, inspectExplicitDate } from './rules.ts';
 import type {
   BriefAnalysis,
   BriefItem,
@@ -19,14 +21,71 @@ import type {
   ScopeCreepFinding,
 } from './types.ts';
 
+const MAX_DIFF_CHARS = 100_000;
+
+const MULTIWORD_RELATIVE_TIME_RE =
+  /\b(?:next\s+week|this\s+week|next\s+month|this\s+month|next\s+quarter|this\s+quarter|end\s+of\s+(?:the\s+)?(?:week|month|quarter|year))\b/i;
+
+const SINGLEWORD_RELATIVE_TIME_RE =
+  /\b(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|tomorrow|today|tonight|soon|asap|later|earlier|sometime)\b/i;
+
 const RELATIVE_TIME_RE =
-  /\b(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|mon|tue|wed|thu|fri|sat|sun|next\s+week|this\s+week|next\s+month|this\s+month|end\s+of\s+(?:week|month|quarter|year)|tomorrow|today|tonight|soon|asap|later|earlier|sometime)\b/i;
+  /\b(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|next\s+week|this\s+week|next\s+month|this\s+month|next\s+quarter|this\s+quarter|end\s+of\s+(?:the\s+)?(?:week|month|quarter|year)|tomorrow|today|tonight|soon|asap|later|earlier|sometime)\b/i;
+
+const NON_DEADLINE_TIME_NOISE_RE =
+  /\b(?:monday|mon|tuesday|tue|wednesday|wed|thursday|thu|friday|fri|saturday|sat|sunday|sun)\s*(?:[-–]|to|through)\s*(?:monday|mon|tuesday|tue|wednesday|wed|thursday|thu|friday|fri|saturday|sat|sunday|sun)\b|\b(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)\s+(?:hours?|schedule|shifts?|classes?|sessions?|availability)\b|\btoday['’]?s\s+(?:menu|specials?|news|deals?|offers?|prices?|hours?|schedule)\b|\b(?:later|earlier)\s+(?:in\s+(?:the\s+)?(?:page|footer|header|flow|phase|checkout)|on\s+(?:the\s+)?(?:page|site))\b/gi;
+
+const TIMELINE_CONTEXT_RE =
+  /\b(?:launch|deliver|delivery|live|go\s+live|ship|release|deadline|target|timeline|schedule|due|finish|complete|done|ready|push(?:\s+it)?|move(?:\s+it)?|need\s+(?:it|this|that|the\s+(?:site|website|project))|by|before|until)\b/i;
+
+const TENTATIVE_DATE_RE =
+  /\b(?:maybe|perhaps|possibly|roughly|approx(?:imately)?|around|tentative(?:ly)?|probably|unsure|not\s+sure)\b/i;
 
 const APPROXIMATE_BUDGET_RE =
   /\b(?:around|approx(?:imately)?|roughly|about|maybe|stretch|flexible)\b/i;
 
+const POSITIVE_COMPOUND_SPLIT_RE =
+  /\s*(?:[,;]+|\b(?:and|but)\s+(?=(?:(?:still|also|please)\s+)?(?:no|not|never|skip(?:ping)?|without|avoid|exclude|leave\s+out|hold\s+off|don't|do\s+not|add|include|enable|build|make|keep|we\s+(?:want|need)|also\s+(?:add|include|no|skip))\b))\s*/i;
+
+const NEGATED_START_RE =
+  /^(?:(?:still|also|yes|confirmed|confirming|keep|please)\s+)*(?:no|not|skip(?:ping)?|without|exclude(?:d|ing)?|avoid|never|omit(?:ting)?|leave\s+out|hold\s+off|don't|do\s+not)\b|\bstays?\s+excluded\b|\bout\s+of\s+scope\b/i;
+
 const NEGATED_RAW_STRIP_RE =
   /^(?:no|not|without|never(?:\s+(?:add|include|allow|build|have))?|don't\s+add|do\s+not\s+add|dont\s+add|exclude|skip|hold\s+off\s+on|leave\s+out|don't\s+need|do\s+not\s+need|don't\s+want|do\s+not\s+want|avoid)\s+/i;
+
+function extractRelativeTimelineMention(text: string): string | null {
+  const cleaned = text.replace(NON_DEADLINE_TIME_NOISE_RE, ' ');
+  const multi = MULTIWORD_RELATIVE_TIME_RE.exec(cleaned);
+  if (multi) {
+    return multi[0];
+  }
+  const single = SINGLEWORD_RELATIVE_TIME_RE.exec(cleaned);
+  if (single && TIMELINE_CONTEXT_RE.test(cleaned)) {
+    return single[0];
+  }
+  return null;
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function containsWholePhraseOrPlural(haystack: string, phrase: string): boolean {
+  const re = new RegExp(
+    `(?:^|[^a-z0-9])${escapeRegExp(phrase)}(?:e?s)?(?:$|[^a-z0-9])`,
+    'i',
+  );
+  return re.test(haystack);
+}
+
+function areDatesCanonicalEqual(rawA: string, rawB: string): boolean {
+  const a = inspectExplicitDate(rawA);
+  const b = inspectExplicitDate(rawB);
+  if (a.canonicalDate && b.canonicalDate) {
+    return a.canonicalDate === b.canonicalDate;
+  }
+  return extractNormalizedDateToken(rawA) === extractNormalizedDateToken(rawB);
+}
 
 function toBaselineItem(
   item: BriefItem,
@@ -34,6 +93,10 @@ function toBaselineItem(
 ): ScopeBaselineItem {
   const key = item.key ?? '';
   const concept = KEY_TO_CONCEPT.get(key.toLowerCase())?.concept;
+  const sourceMessageLabel =
+    item.provenance === 'builder'
+      ? 'Builder edit'
+      : messageLabelFor(analysis, item.sourceMessageId);
   return {
     id: item.id,
     cardId: item.cardId,
@@ -41,7 +104,7 @@ function toBaselineItem(
     concept,
     text: item.text,
     quote: item.quote ?? item.text,
-    sourceMessageLabel: messageLabelFor(analysis, item.sourceMessageId),
+    sourceMessageLabel,
     scopeTag: item.scopeTag,
     status: item.status,
   };
@@ -67,21 +130,22 @@ export function generateScopeCreepReply(
     'kind' | 'newItemText' | 'earlierQuote' | 'earlierSourceLabel'
   >,
 ): string {
+  const safeNew = sanitizeExportField(finding.newItemText);
   const earlierRef = finding.earlierQuote
-    ? `${finding.earlierSourceLabel ?? 'Original Request'}: "${finding.earlierQuote}"`
+    ? `${sanitizeExportField(finding.earlierSourceLabel ?? 'Original Request')}: "${sanitizeExportField(finding.earlierQuote)}"`
     : 'our locked scope';
 
   switch (finding.kind) {
     case 'rerequested_exclusion':
-      return `Earlier you noted (${earlierRef}). Your latest message asks for "${finding.newItemText}". That is outside our locked scope — please confirm if you want to keep the locked scope or handle this as a separate change.`;
+      return `Earlier you noted (${earlierRef}). Your latest message asks for "${safeNew}". That is outside our locked scope — please confirm if you want to keep the locked scope or handle this as a separate change.`;
     case 'new_scope':
-      return `Your latest message adds "${finding.newItemText}", which was not in our locked scope. Please confirm if you want to keep the locked scope or discuss this as a separate addition.`;
+      return `Your latest message adds "${safeNew}", which was not in our locked scope. Please confirm if you want to keep the locked scope or discuss this as a separate addition.`;
     case 'changed_date':
-      return `Earlier you stated (${earlierRef}). Your latest message mentions "${finding.newItemText}". Please confirm which target date applies so we can align on the timeline.`;
+      return `Earlier you stated (${earlierRef}). Your latest message mentions "${safeNew}". Please confirm which target date applies so we can align on the timeline.`;
     case 'changed_budget':
-      return `Earlier you stated (${earlierRef}). Your latest message mentions "${finding.newItemText}". Please confirm which budget applies so we can keep the scope aligned.`;
+      return `Earlier you stated (${earlierRef}). Your latest message mentions "${safeNew}". Please confirm which budget applies so we can keep the scope aligned.`;
     case 'unclear_shift':
-      return `Earlier you noted (${earlierRef}). Your latest message mentions "${finding.newItemText}", which is still unclear. Please confirm an exact date or budget figure.`;
+      return `Earlier you noted (${earlierRef}). Your latest message mentions "${safeNew}", which is still unclear. Please confirm an exact date or budget figure.`;
   }
 }
 
@@ -93,8 +157,11 @@ export function createScopeBaseline(
   analysis: BriefAnalysis,
   options?: { lockedAt?: string },
 ): ScopeBaseline {
-  const clientItems = analysis.items.filter(
-    (item) => item.provenance !== 'builder' && item.status !== 'Missing',
+  // Include client/reply items and explicitly Confirmed builder-edited card items; exclude Missing gaps & unconfirmed builder notes
+  const groundedItems = analysis.items.filter(
+    (item) =>
+      item.status !== 'Missing' &&
+      (item.provenance !== 'builder' || item.status === 'Confirmed'),
   );
 
   const included: ScopeBaselineItem[] = [];
@@ -102,7 +169,7 @@ export function createScopeBaseline(
   const deferred: ScopeBaselineItem[] = [];
   const unclear: ScopeBaselineItem[] = [];
 
-  for (const item of clientItems) {
+  for (const item of groundedItems) {
     const entry = toBaselineItem(item, analysis);
     if (item.scopeTag === 'Excluded') {
       excluded.push(entry);
@@ -117,19 +184,28 @@ export function createScopeBaseline(
 
   let explicitDate: ScopeBaseline['explicitDate'];
   let relativeDeadline: ScopeBaseline['relativeDeadline'];
-  for (const item of clientItems) {
+  for (const item of groundedItems) {
     if (item.cardId !== 'deadline') continue;
+    if (item.scopeTag === 'Excluded' || item.scopeTag === 'Deferred') continue;
     const source = `${item.quote ?? ''} ${item.text}`;
     const token = extractNormalizedDateToken(source);
-    if (token && item.status === 'Confirmed') {
+    if (token && item.status === 'Confirmed' && item.scopeTag === 'Included') {
       explicitDate = {
         token,
         quote: item.quote ?? item.text,
-        sourceMessageLabel: messageLabelFor(analysis, item.sourceMessageId),
+        sourceMessageLabel:
+          item.provenance === 'builder'
+            ? 'Builder edit'
+            : messageLabelFor(analysis, item.sourceMessageId),
       };
       break;
     }
-    if (!relativeDeadline && (item.status === 'Unclear' || RELATIVE_TIME_RE.test(source))) {
+    if (
+      !relativeDeadline &&
+      item.status === 'Unclear' &&
+      !token &&
+      RELATIVE_TIME_RE.test(source)
+    ) {
       relativeDeadline = {
         quote: item.quote ?? item.text,
         sourceMessageLabel: messageLabelFor(analysis, item.sourceMessageId),
@@ -138,26 +214,47 @@ export function createScopeBaseline(
   }
 
   let numericBudget: ScopeBaseline['numericBudget'];
-  for (const item of clientItems) {
+  for (const item of groundedItems) {
     if (item.key !== 'budget') continue;
+    if (item.status !== 'Confirmed' || item.scopeTag !== 'Included') continue;
     const source = `${item.quote ?? ''} ${item.text}`;
     const parsed = extractNormalizedBudget(source);
     if (parsed) {
       numericBudget = {
         digits: parsed.digits,
         raw: parsed.raw,
+        currency: parsed.currency,
+        amount: parsed.amount,
         quote: item.quote ?? item.text,
-        sourceMessageLabel: messageLabelFor(analysis, item.sourceMessageId),
+        sourceMessageLabel:
+          item.provenance === 'builder'
+            ? 'Builder edit'
+            : messageLabelFor(analysis, item.sourceMessageId),
       };
       break;
     }
   }
 
-  const rawNegatedClauses = getClientNegatedClauses(analysis).map((neg) => ({
-    quote: neg.quote,
-    concept: detectConceptsInText(neg.quote)[0]?.concept,
-    messageLabel: messageLabelFor(analysis, neg.messageId),
-  }));
+  const includedConceptSet = new Set(
+    included.map((i) => i.concept).filter((c): c is string => Boolean(c)),
+  );
+  const excludedConceptSet = new Set(
+    excluded.map((i) => i.concept).filter((c): c is string => Boolean(c)),
+  );
+  const rawNegatedClauses = getClientNegatedClauses(analysis)
+    .map((neg) => ({
+      quote: neg.quote,
+      concept: detectConceptsInText(neg.quote)[0]?.concept,
+      messageLabel: messageLabelFor(analysis, neg.messageId),
+    }))
+    .filter(
+      (neg) =>
+        !(
+          neg.concept &&
+          includedConceptSet.has(neg.concept) &&
+          !excludedConceptSet.has(neg.concept)
+        ),
+    );
 
   return {
     id: `baseline-${Date.now()}`,
@@ -170,7 +267,7 @@ export function createScopeBaseline(
     relativeDeadline,
     numericBudget,
     rawNegatedClauses,
-    sourceMessages: analysis.messages.map((m) => ({ ...m })),
+    sourceMessages: analysis.messages.map((m) => ({ id: m.id, label: m.label, text: '' })),
   };
 }
 
@@ -181,7 +278,7 @@ export function createScopeBaseline(
 export function formatScopeReceipt(baseline: ScopeBaseline): string {
   const lines: string[] = [
     'LOCKED SCOPE RECEIPT',
-    `Locked: ${baseline.lockedAt}`,
+    `Locked: ${sanitizeExportField(baseline.lockedAt)}`,
     '',
     'Included Scope:',
   ];
@@ -190,7 +287,9 @@ export function formatScopeReceipt(baseline: ScopeBaseline): string {
     lines.push('- (None confirmed yet)');
   } else {
     for (const item of baseline.included) {
-      lines.push(`- ${item.text} (${item.sourceMessageLabel}: "${item.quote}")`);
+      lines.push(
+        `- ${sanitizeExportField(item.text)} (${sanitizeExportField(item.sourceMessageLabel)}: "${sanitizeExportField(item.quote)}")`,
+      );
     }
   }
 
@@ -199,35 +298,41 @@ export function formatScopeReceipt(baseline: ScopeBaseline): string {
     lines.push('- (None stated)');
   } else {
     for (const item of baseline.excluded) {
-      lines.push(`- ${item.text} (${item.sourceMessageLabel}: "${item.quote}")`);
+      lines.push(
+        `- ${sanitizeExportField(item.text)} (${sanitizeExportField(item.sourceMessageLabel)}: "${sanitizeExportField(item.quote)}")`,
+      );
     }
   }
 
   if (baseline.deferred.length > 0) {
     lines.push('', 'Deferred (Later Phase):');
     for (const item of baseline.deferred) {
-      lines.push(`- ${item.text} (${item.sourceMessageLabel}: "${item.quote}")`);
+      lines.push(
+        `- ${sanitizeExportField(item.text)} (${sanitizeExportField(item.sourceMessageLabel)}: "${sanitizeExportField(item.quote)}")`,
+      );
     }
   }
 
   lines.push('', 'Timeline & Budget:');
   lines.push(
     baseline.explicitDate
-      ? `- Target launch date: ${baseline.explicitDate.quote} (${baseline.explicitDate.sourceMessageLabel})`
+      ? `- Target launch date: ${sanitizeExportField(baseline.explicitDate.quote)} (${sanitizeExportField(baseline.explicitDate.sourceMessageLabel)})`
       : baseline.relativeDeadline
-        ? `- Target timeline (still unclear): "${baseline.relativeDeadline.quote}" (${baseline.relativeDeadline.sourceMessageLabel})`
+        ? `- Target timeline (still unclear): "${sanitizeExportField(baseline.relativeDeadline.quote)}" (${sanitizeExportField(baseline.relativeDeadline.sourceMessageLabel)})`
         : '- Target launch date: Not confirmed',
   );
   lines.push(
     baseline.numericBudget
-      ? `- Stated budget: ${baseline.numericBudget.quote} (${baseline.numericBudget.sourceMessageLabel})`
+      ? `- Stated budget: ${sanitizeExportField(baseline.numericBudget.quote)} (${sanitizeExportField(baseline.numericBudget.sourceMessageLabel)})`
       : '- Stated budget: Not stated',
   );
 
   if (baseline.unclear.length > 0) {
     lines.push('', 'Open / Unclear Items:');
     for (const item of baseline.unclear) {
-      lines.push(`- ${item.text} (${item.sourceMessageLabel}: "${item.quote}")`);
+      lines.push(
+        `- ${sanitizeExportField(item.text)} (${sanitizeExportField(item.sourceMessageLabel)}: "${sanitizeExportField(item.quote)}")`,
+      );
     }
   }
 
@@ -243,7 +348,7 @@ export function diffAgainstScopeBaseline(
   messageText: string,
   options?: { customVagueWords?: string[] },
 ): ScopeCreepDiffResult {
-  const trimmed = messageText.trim();
+  const trimmed = messageText.trim().slice(0, MAX_DIFF_CHARS);
   if (!trimmed || isVagueAcknowledgementOnly(trimmed)) {
     return {
       messageText,
@@ -265,11 +370,23 @@ export function diffAgainstScopeBaseline(
   const baselineIncludedConcepts = new Set(
     baseline.included.map((i) => i.concept).filter((c): c is string => Boolean(c)),
   );
-  const baselineExcludedByKey = new Map<string, ScopeBaselineItem>();
-  const baselineExcludedByConcept = new Map<string, ScopeBaselineItem>();
+  const hasBaselineSiteGoal = Array.from(baselineIncludedKeys).some((k) =>
+    k.startsWith('site_'),
+  );
+  const baselineExcludedByKey = new Map<string, ScopeBaselineItem[]>();
+  const baselineExcludedByConcept = new Map<string, ScopeBaselineItem[]>();
   for (const ex of baseline.excluded) {
-    if (ex.key) baselineExcludedByKey.set(ex.key.toLowerCase(), ex);
-    if (ex.concept) baselineExcludedByConcept.set(ex.concept, ex);
+    if (ex.key) {
+      const k = ex.key.toLowerCase();
+      const list = baselineExcludedByKey.get(k) ?? [];
+      list.push(ex);
+      baselineExcludedByKey.set(k, list);
+    }
+    if (ex.concept) {
+      const list = baselineExcludedByConcept.get(ex.concept) ?? [];
+      list.push(ex);
+      baselineExcludedByConcept.set(ex.concept, list);
+    }
   }
 
   const flaggedConcepts = new Set<string>();
@@ -277,24 +394,25 @@ export function diffAgainstScopeBaseline(
   const positiveSegments = parsed.coverage
     .flatMap((seg) =>
       seg.text
-        .split(/[,;]+/)
+        .split(POSITIVE_COMPOUND_SPLIT_RE)
         .map((part) => part.trim())
-        .filter(Boolean)
+        .filter((part) => part.length >= 2 && /[a-z0-9]/i.test(part))
         .map((text) => ({ text })),
     )
     .filter(
       (seg) =>
         classifyPolarity(seg.text, seg.text.length).scopeTag !== 'Excluded' &&
-        !/^(?:(?:still|also|yes|confirmed)\s+)?(?:no|not|skip|without|exclude|avoid|never|don't|do\s+not)\b/i.test(
-          seg.text,
-        ),
+        !NEGATED_START_RE.test(seg.text),
     );
 
   // 1. Re-requested exclusions (mapped items + positive concept hits + unmapped raw negated clauses)
   for (const seg of positiveSegments) {
     const conceptsInSeg = detectConceptsInText(seg.text);
     for (const c of conceptsInSeg) {
-      const matchedEx = baselineExcludedByConcept.get(c.concept);
+      const candidates = baselineExcludedByConcept.get(c.concept);
+      const matchedEx = candidates?.find(
+        (ex) => !isDisjointSpecificSubchannel(c.concept, ex.quote, seg.text),
+      );
       if (matchedEx && !flaggedConcepts.has(c.concept)) {
         flaggedConcepts.add(c.concept);
         const draft: Omit<ScopeCreepFinding, 'replyText'> = {
@@ -318,12 +436,24 @@ export function diffAgainstScopeBaseline(
       const stripped = normalizeText(neg.quote.replace(NEGATED_RAW_STRIP_RE, ''));
       if (
         stripped.length >= 4 &&
-        normSeg.includes(stripped) &&
+        containsWholePhraseOrPlural(normSeg, stripped) &&
         !flaggedKeys.has(`raw:${stripped}`)
       ) {
-        const alreadyCaughtByConcept =
-          neg.concept && flaggedConcepts.has(neg.concept);
-        if (alreadyCaughtByConcept) continue;
+        const overriddenByIncluded = Boolean(
+          neg.concept &&
+            baselineIncludedConcepts.has(neg.concept) &&
+            !baselineExcludedByConcept.has(neg.concept),
+        );
+        const disjoint = Boolean(
+          neg.concept && isDisjointSpecificSubchannel(neg.concept, neg.quote, seg.text),
+        );
+        if (
+          overriddenByIncluded ||
+          disjoint ||
+          (neg.concept && flaggedConcepts.has(neg.concept))
+        ) {
+          continue;
+        }
         flaggedKeys.add(`raw:${stripped}`);
         const draft: Omit<ScopeCreepFinding, 'replyText'> = {
           id: `creep-readd-raw-${flaggedKeys.size}`,
@@ -345,9 +475,13 @@ export function diffAgainstScopeBaseline(
     if (item.status === 'Missing' || item.scopeTag === 'Excluded') continue;
     const keyLower = (item.key ?? '').toLowerCase();
     const concept = conceptForItem(item);
-    const matchedEx =
+    const candidateText = item.quote ?? item.text;
+    const candidates =
       baselineExcludedByKey.get(keyLower) ??
       (concept ? baselineExcludedByConcept.get(concept) : undefined);
+    const matchedEx = candidates?.find(
+      (ex) => !(concept && isDisjointSpecificSubchannel(concept, ex.quote, candidateText)),
+    );
     if (matchedEx && !flaggedKeys.has(keyLower) && !(concept && flaggedConcepts.has(concept))) {
       if (keyLower) flaggedKeys.add(keyLower);
       if (concept) flaggedConcepts.add(concept);
@@ -356,7 +490,7 @@ export function diffAgainstScopeBaseline(
         kind: 'rerequested_exclusion',
         severity: 'danger',
         label: 'Re-requested exclusion',
-        newItemText: item.quote ?? item.text,
+        newItemText: candidateText,
         earlierQuote: matchedEx.quote,
         earlierSourceLabel: matchedEx.sourceMessageLabel,
         details: `Re-requested excluded scope (${matchedEx.sourceMessageLabel}: "${matchedEx.quote}").`,
@@ -366,33 +500,58 @@ export function diffAgainstScopeBaseline(
     }
   }
 
-  // 2. Date changes vs. relative/unclear timeline shifts
+  // 2. Date changes, new deadline constraints, and relative/unclear timeline shifts
+  const nonExcludedDeadlineItems = parsed.items.filter(
+    (i) => i.cardId === 'deadline' && i.scopeTag !== 'Excluded',
+  );
   const msgDateToken = extractNormalizedDateToken(trimmed);
-  const msgHasRelativeTime = RELATIVE_TIME_RE.test(trimmed);
+  const relMention = extractRelativeTimelineMention(trimmed);
+  const msgDateInfo = msgDateToken ? inspectExplicitDate(msgDateToken) : null;
+  const isUnclearDate = Boolean(
+    msgDateToken &&
+      ((msgDateInfo && (!msgDateInfo.isValid || msgDateInfo.isAmbiguousOrder)) ||
+        TENTATIVE_DATE_RE.test(trimmed)),
+  );
+  const dateItemQuote =
+    nonExcludedDeadlineItems.find((i) => i.quote)?.quote ?? msgDateToken ?? '';
+
   if (baseline.explicitDate) {
-    if (msgDateToken && msgDateToken !== baseline.explicitDate.token) {
-      const dateItem = parsed.items.find((i) => i.cardId === 'deadline' && i.quote);
-      const newDateQuote = dateItem?.quote ?? msgDateToken;
-      const draft: Omit<ScopeCreepFinding, 'replyText'> = {
-        id: 'creep-changed-date',
-        kind: 'changed_date',
-        severity: 'warning',
-        label: 'Changed launch date',
-        newItemText: newDateQuote,
-        earlierQuote: baseline.explicitDate.quote,
-        earlierSourceLabel: baseline.explicitDate.sourceMessageLabel,
-        details: `Target date differs from locked ${baseline.explicitDate.sourceMessageLabel} ("${baseline.explicitDate.quote}").`,
-        status: 'Flagged',
-      };
-      findings.push({ ...draft, replyText: generateScopeCreepReply(draft) });
-    } else if (!msgDateToken && msgHasRelativeTime) {
-      const relMatch = RELATIVE_TIME_RE.exec(trimmed);
+    if (msgDateToken) {
+      const sameDate = areDatesCanonicalEqual(msgDateToken, baseline.explicitDate.token);
+      if (isUnclearDate) {
+        const draft: Omit<ScopeCreepFinding, 'replyText'> = {
+          id: 'creep-unclear-date-shift',
+          kind: 'unclear_shift',
+          severity: 'info',
+          label: 'Unclear timeline shift',
+          newItemText: dateItemQuote || msgDateToken,
+          earlierQuote: baseline.explicitDate.quote,
+          earlierSourceLabel: baseline.explicitDate.sourceMessageLabel,
+          details: 'Tentative or ambiguous date stays Unclear until an exact calendar date is confirmed.',
+          status: 'Unclear',
+        };
+        findings.push({ ...draft, replyText: generateScopeCreepReply(draft) });
+      } else if (!sameDate) {
+        const draft: Omit<ScopeCreepFinding, 'replyText'> = {
+          id: 'creep-changed-date',
+          kind: 'changed_date',
+          severity: 'warning',
+          label: 'Changed launch date',
+          newItemText: dateItemQuote || msgDateToken,
+          earlierQuote: baseline.explicitDate.quote,
+          earlierSourceLabel: baseline.explicitDate.sourceMessageLabel,
+          details: `Target date differs from locked ${baseline.explicitDate.sourceMessageLabel} ("${baseline.explicitDate.quote}").`,
+          status: 'Flagged',
+        };
+        findings.push({ ...draft, replyText: generateScopeCreepReply(draft) });
+      }
+    } else if (relMention) {
       const draft: Omit<ScopeCreepFinding, 'replyText'> = {
         id: 'creep-unclear-date-shift',
         kind: 'unclear_shift',
         severity: 'info',
         label: 'Unclear timeline shift',
-        newItemText: relMatch?.[0] ?? trimmed,
+        newItemText: relMention,
         earlierQuote: baseline.explicitDate.quote,
         earlierSourceLabel: baseline.explicitDate.sourceMessageLabel,
         details: 'Relative timeline change stays Unclear until an exact calendar date is confirmed.',
@@ -400,29 +559,89 @@ export function diffAgainstScopeBaseline(
       };
       findings.push({ ...draft, replyText: generateScopeCreepReply(draft) });
     }
-  } else if (baseline.relativeDeadline && (msgHasRelativeTime || msgDateToken)) {
-    const relMatch = RELATIVE_TIME_RE.exec(trimmed);
-    const newText = msgDateToken ?? relMatch?.[0] ?? trimmed;
-    if (normalizeText(newText) !== normalizeText(baseline.relativeDeadline.quote)) {
+  } else if (baseline.relativeDeadline) {
+    if (msgDateToken && !isUnclearDate) {
       const draft: Omit<ScopeCreepFinding, 'replyText'> = {
-        id: 'creep-unclear-relative-shift',
-        kind: 'unclear_shift',
-        severity: 'info',
-        label: 'Unclear timeline shift',
-        newItemText: newText,
+        id: 'creep-specified-date',
+        kind: 'changed_date',
+        severity: 'warning',
+        label: 'Target launch date specified',
+        newItemText: dateItemQuote || msgDateToken,
         earlierQuote: baseline.relativeDeadline.quote,
         earlierSourceLabel: baseline.relativeDeadline.sourceMessageLabel,
-        details: 'Relative timeline shift stays Unclear.',
+        details: `New message proposes explicit target date against previously unclear timeline ("${baseline.relativeDeadline.quote}").`,
+        status: 'Flagged',
+      };
+      findings.push({ ...draft, replyText: generateScopeCreepReply(draft) });
+    } else if (isUnclearDate || relMention) {
+      const newText = dateItemQuote || relMention || trimmed;
+      if (normalizeText(newText) !== normalizeText(baseline.relativeDeadline.quote)) {
+        const draft: Omit<ScopeCreepFinding, 'replyText'> = {
+          id: 'creep-unclear-relative-shift',
+          kind: 'unclear_shift',
+          severity: 'info',
+          label: 'Unclear timeline shift',
+          newItemText: newText,
+          earlierQuote: baseline.relativeDeadline.quote,
+          earlierSourceLabel: baseline.relativeDeadline.sourceMessageLabel,
+          details: 'Relative or tentative timeline shift stays Unclear.',
+          status: 'Unclear',
+        };
+        findings.push({ ...draft, replyText: generateScopeCreepReply(draft) });
+      }
+    }
+  } else if (msgDateToken && nonExcludedDeadlineItems.length > 0) {
+    if (isUnclearDate) {
+      const draft: Omit<ScopeCreepFinding, 'replyText'> = {
+        id: 'creep-unclear-new-date',
+        kind: 'unclear_shift',
+        severity: 'info',
+        label: 'Unclear timeline addition',
+        newItemText: dateItemQuote || msgDateToken,
+        details: 'Tentative or ambiguous deadline stays Unclear until an exact calendar date is confirmed.',
         status: 'Unclear',
       };
       findings.push({ ...draft, replyText: generateScopeCreepReply(draft) });
+    } else {
+      const draft: Omit<ScopeCreepFinding, 'replyText'> = {
+        id: 'creep-new-deadline',
+        kind: 'new_scope',
+        severity: 'warning',
+        label: 'New target launch date',
+        newItemText: dateItemQuote || msgDateToken,
+        details: `New deadline ("${dateItemQuote || msgDateToken}") was not in the locked baseline scope.`,
+        status: 'Flagged',
+      };
+      findings.push({ ...draft, replyText: generateScopeCreepReply(draft) });
     }
+  } else if (relMention && nonExcludedDeadlineItems.length > 0) {
+    const draft: Omit<ScopeCreepFinding, 'replyText'> = {
+      id: 'creep-unclear-new-relative',
+      kind: 'unclear_shift',
+      severity: 'info',
+      label: 'Unclear timeline addition',
+      newItemText: relMention,
+      details: 'New relative timeline mention stays Unclear until an exact calendar date is confirmed.',
+      status: 'Unclear',
+    };
+    findings.push({ ...draft, replyText: generateScopeCreepReply(draft) });
   }
 
-  // 3. Numeric budget changes vs. approximate/unclear shifts
+  // 3. Numeric budget changes, additions, and approximate/unclear shifts
   const msgBudget = extractNormalizedBudget(trimmed);
+  const nonExcludedBudgetItem = parsed.items.find(
+    (i) => i.key === 'budget' && i.scopeTag !== 'Excluded',
+  );
   if (baseline.numericBudget && msgBudget) {
-    if (msgBudget.digits !== baseline.numericBudget.digits) {
+    const parsedBaseBudget = extractNormalizedBudget(baseline.numericBudget.raw);
+    const baseAmount = baseline.numericBudget.amount ?? parsedBaseBudget?.amount;
+    const baseCurrency = baseline.numericBudget.currency ?? parsedBaseBudget?.currency;
+    const sameBudget =
+      baseAmount !== undefined && msgBudget.amount !== undefined
+        ? baseAmount === msgBudget.amount &&
+          (!baseCurrency || baseCurrency === msgBudget.currency)
+        : msgBudget.digits === baseline.numericBudget.digits;
+    if (!sameBudget) {
       if (APPROXIMATE_BUDGET_RE.test(trimmed)) {
         const draft: Omit<ScopeCreepFinding, 'replyText'> = {
           id: 'creep-unclear-budget-shift',
@@ -451,6 +670,30 @@ export function diffAgainstScopeBaseline(
         findings.push({ ...draft, replyText: generateScopeCreepReply(draft) });
       }
     }
+  } else if (!baseline.numericBudget && msgBudget && nonExcludedBudgetItem) {
+    if (APPROXIMATE_BUDGET_RE.test(trimmed)) {
+      const draft: Omit<ScopeCreepFinding, 'replyText'> = {
+        id: 'creep-unclear-new-budget',
+        kind: 'unclear_shift',
+        severity: 'info',
+        label: 'Unclear budget addition',
+        newItemText: msgBudget.raw,
+        details: 'Approximate budget mention stays Unclear until an exact figure is confirmed.',
+        status: 'Unclear',
+      };
+      findings.push({ ...draft, replyText: generateScopeCreepReply(draft) });
+    } else {
+      const draft: Omit<ScopeCreepFinding, 'replyText'> = {
+        id: 'creep-new-budget',
+        kind: 'new_scope',
+        severity: 'warning',
+        label: 'New budget constraint',
+        newItemText: nonExcludedBudgetItem.quote ?? msgBudget.raw,
+        details: `Budget ("${nonExcludedBudgetItem.quote ?? msgBudget.raw}") was not in the locked baseline scope.`,
+        status: 'Flagged',
+      };
+      findings.push({ ...draft, replyText: generateScopeCreepReply(draft) });
+    }
   }
 
   // 4. New scope (confirmed included items or positive concepts not present in baseline)
@@ -460,12 +703,10 @@ export function diffAgainstScopeBaseline(
     const keyLower = (item.key ?? '').toLowerCase();
     const concept = conceptForItem(item);
 
-    // Ignore generic website mode restatement if baseline already includes a site_* goal
-    if (
-      keyLower.startsWith('site_') &&
-      Array.from(baselineIncludedKeys).some((k) => k === keyLower || k.startsWith('site_'))
-    ) {
-      if (keyLower !== 'site_mobile_app') continue;
+    // Ignore generic "site_website" mode restatement when baseline already includes a site_* goal,
+    // while flagging pivots/upgrades (e.g. site_website -> site_ecommerce or site_webapp)
+    if (keyLower === 'site_website' && hasBaselineSiteGoal) {
+      continue;
     }
 
     if (

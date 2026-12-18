@@ -470,11 +470,14 @@ export function classifyPolarity(segmentText: string, matchStart: number): Polar
         };
   }
 
+  const listExclusionIntroRe =
+    /^\s*(?:excluded(?:\s+(?:features?|items?|pages?|modules?|scope))?\s*(?:include|are|:)|out\s+of\s+scope\s*(?:includes?|are|:)|exclusions?\s*:|do\s+not\s+include\s*:|not\s+included\s*:|skip\s*:)/i;
   const segmentPrefixBeforeSub = segmentText.slice(0, clauseStart + subClauseStart);
   const hasListLevelExclusionIntro =
-    /^\s*(?:excluded(?:\s+(?:features?|items?|pages?|modules?|scope))?\s*(?:include|are|:)|out\s+of\s+scope\s*(?:includes?|are|:)|exclusions?\s*:|do\s+not\s+include\s*:|not\s+included\s*:|skip\s*:)/i.test(
-      segmentPrefixBeforeSub,
-    ) && !/\b(?:but|however|except)\b/i.test(segmentPrefixBeforeSub);
+    (listExclusionIntroRe.test(segmentPrefixBeforeSub) &&
+      !/\b(?:but|however|except)\b/i.test(segmentPrefixBeforeSub)) ||
+    (listExclusionIntroRe.test(beforeClean) &&
+      !/\b(?:but|however|except)\b/i.test(beforeClean));
 
   if (
     hasListLevelExclusionIntro ||
@@ -1254,6 +1257,11 @@ export interface ExplicitDateInspection {
   isAmbiguousOrder: boolean;
   isPast: boolean;
   reason?: string;
+  canonicalDate?: string;
+}
+
+function toCanonicalIsoDate(year: number | undefined, month: number, day: number): string {
+  return `${String(year ?? 0).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }
 
 function isValidCalendarDate(year: number, month: number, day: number): boolean {
@@ -1324,15 +1332,17 @@ export function inspectExplicitDate(
         reason: 'not a valid calendar date',
       };
     }
+    const canonicalDate = toCanonicalIsoDate(year, month, day);
     if (isStrictlyPastDate(year, month, day, today)) {
       return {
         isValid: true,
         isAmbiguousOrder: false,
         isPast: true,
         reason: `${formatMdyDate(year, month, day)} is in the past`,
+        canonicalDate,
       };
     }
-    return { isValid: true, isAmbiguousOrder: false, isPast: false };
+    return { isValid: true, isAmbiguousOrder: false, isPast: false, canonicalDate };
   }
 
   const slashMatch = SLASH_DATE_EXACT.exec(trimmed);
@@ -1374,11 +1384,13 @@ export function inspectExplicitDate(
 
     const [month, day] = dmyValid ? [b, a] : [a, b];
     const isPast = isStrictlyPastDate(year, month, day, today);
+    const canonicalDate = toCanonicalIsoDate(year, month, day);
     return {
       isValid: true,
       isAmbiguousOrder: false,
       isPast,
       reason: isPast ? `${formatMdyDate(year, month, day)} is in the past` : undefined,
+      canonicalDate,
     };
   }
 
@@ -1401,6 +1413,7 @@ export function inspectExplicitDate(
       };
     }
 
+    const canonicalDate = toCanonicalIsoDate(explicitYear, month, day);
     if (
       explicitYear !== undefined &&
       isStrictlyPastDate(explicitYear, month, day, today)
@@ -1410,10 +1423,11 @@ export function inspectExplicitDate(
         isAmbiguousOrder: false,
         isPast: true,
         reason: `${formatMdyDate(explicitYear, month, day)} is in the past`,
+        canonicalDate,
       };
     }
 
-    return { isValid: true, isAmbiguousOrder: false, isPast: false };
+    return { isValid: true, isAmbiguousOrder: false, isPast: false, canonicalDate };
   }
 
   return { isValid: true, isAmbiguousOrder: false, isPast: false };

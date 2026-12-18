@@ -345,7 +345,11 @@ export function resolveScopeConflict(
     extracted.find((c) => c.cardId === conflict.cardId);
 
   if (!adoptedClaim && conflict.key === 'content_owner') {
-    if (/(?:^|\s)(?:\(a\)|option\s*a|1\s*a)\b/i.test(conflict.replyQuote)) {
+    if (
+      /(?:^|[\s,;])(?:2\s*a(?=$|[\s,.;:!?])|1\s*a(?=$|[\s,.;:!?])|\(a\)|option\s*a\b|a\s*[-–:]\s*(?:we|client|i)\b)/i.test(
+        conflict.replyQuote,
+      )
+    ) {
       adoptedClaim = {
         cardId: 'content',
         key: 'content_owner',
@@ -355,7 +359,11 @@ export function resolveScopeConflict(
         quote: exactReplyQuote,
         resolvesKeys: ['content_owner'],
       };
-    } else if (/(?:^|\s)(?:\(b\)|option\s*b|1\s*b)\b/i.test(conflict.replyQuote)) {
+    } else if (
+      /(?:^|[\s,;])(?:2\s*b(?=$|[\s,.;:!?])|1\s*b(?=$|[\s,.;:!?])|\(b\)|option\s*b\b|b\s*[-–:]\s*(?:you|builder)\b)/i.test(
+        conflict.replyQuote,
+      )
+    ) {
       adoptedClaim = {
         cardId: 'content',
         key: 'content_owner',
@@ -390,12 +398,24 @@ export function resolveScopeConflict(
     };
   });
 
+  const clearedDismissals = analysis.dismissedChecklistSourceIds
+    ? analysis.dismissedChecklistSourceIds.filter(
+        (id) =>
+          id !== conflict.originalItemId &&
+          id !== `chk-${conflict.originalItemId}` &&
+          id !== `chk-tbc-${conflict.originalItemId}`,
+      )
+    : undefined;
+
   return recomputeAnalysis({
     ...analysis,
     items,
     checklist: checklistWithoutEditedOrigin,
     conflicts,
     replyLedger,
+    ...(clearedDismissals !== undefined
+      ? { dismissedChecklistSourceIds: clearedDismissals }
+      : {}),
   });
 }
 

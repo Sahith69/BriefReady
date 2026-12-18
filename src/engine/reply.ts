@@ -142,14 +142,53 @@ export function isVagueAcknowledgementOnly(replyText: string): boolean {
   return isSegmentsVagueOnly(segments);
 }
 
-function isSegmentsVagueOnly(segments: Array<{ text: string }>): boolean {
-  if (segments.length === 0) {
+function isSegmentsVagueOnly(
+  segments: Array<{ text: string; isChatNoise?: boolean }>,
+): boolean {
+  const substantive = segments.filter((seg) => !seg.isChatNoise);
+  if (substantive.length === 0) {
     return true;
   }
 
-  return segments.every(
+  return substantive.every(
     (seg) => isGreetingOrFiller(seg.text) || isVagueOnlySegment(seg.text),
   );
+}
+
+function extractUncertainSplitKeys(
+  rawQuote: string,
+  options?: ApplyReplyOptions,
+): string[] {
+  const cleaned = rawQuote
+    .replace(/^unclear\s+scope\s+split:\s*"?/i, '')
+    .replace(/"$/, '')
+    .trim();
+  const keys = new Set<string>();
+  const collect = (text: string) => {
+    for (const claim of extractClaimsFromSegment(text, {
+      mode: 'reply',
+      hasConfirmedExplicitDate: true,
+      referenceDate: options?.referenceDate,
+      customVagueWords: options?.customVagueWords,
+    })) {
+      if (
+        claim.key &&
+        !claim.key.startsWith('vague:') &&
+        claim.key !== 'goal' &&
+        !claim.key.startsWith('uncertain_split:')
+      ) {
+        keys.add(claim.key);
+      }
+    }
+  };
+  collect(cleaned);
+  for (const part of cleaned.split(/\b(?:and|or)\b|,|;/i)) {
+    const trimmed = part.trim();
+    if (trimmed) {
+      collect(trimmed);
+    }
+  }
+  return Array.from(keys);
 }
 
 function resolveConflictReplyQuote(
@@ -272,7 +311,7 @@ export function applyClientReply(
           i.status === 'Unclear')),
   );
   const allowContentOptionShortcut =
-    !contentOwnerConfirmed && (!targetItem || targetIsContent);
+    (!contentOwnerConfirmed && !targetItem) || targetIsContent;
 
   const extractedSegments: Array<{
     seg: SplitSegment;
@@ -287,7 +326,7 @@ export function applyClientReply(
   }> = [];
 
   for (const seg of segments) {
-    if (isGreetingOrFiller(seg.text) || isVagueOnlySegment(seg.text)) {
+    if (seg.isChatNoise || isGreetingOrFiller(seg.text) || isVagueOnlySegment(seg.text)) {
       continue;
     }
 
@@ -466,12 +505,9 @@ export function applyClientReply(
     const finalBaseClaims =
       (replyHasConfirmedExplicitDate || existingHasConfirmedExplicitDate) &&
       !entry.seg.uncertainSplit
-        ? extractClaimsFromSegment(entry.effectiveSeg, {
-            mode: 'reply',
-            hasConfirmedExplicitDate: true,
-            referenceDate: options?.referenceDate,
-            customVagueWords: options?.customVagueWords,
-          })
+        ? entry.claims.filter(
+            (c) => c.reason !== 'Relative weekday/window without calendar date',
+          )
         : entry.claims;
 
     for (const c of finalBaseClaims) {
@@ -527,7 +563,15 @@ export function applyClientReply(
     }
   }
 
-  let nextItems = [...analysis.items];
+  const removedIds = new Set<string>();
+  const confirmedByKey = new Map<string, BriefItem[]>();
+  for (const item of analysis.items) {
+    if (item.status === 'Confirmed' && item.provenance !== 'builder' && item.key) {
+      const bucket = confirmedByKey.get(item.key) ?? [];
+      bucket.push(item);
+      confirmedByKey.set(item.key, bucket);
+    }
+  }
   const resolvedItemIds: string[] = [];
   const addedConflicts: ScopeConflict[] = [];
   const coverageRemap = new Map<string, string>();
@@ -558,11 +602,10 @@ export function applyClientReply(
 
     if (effectiveStatus === 'Confirmed' && effectiveScopeTag) {
       // Only client-quoted or reply-confirmed items can raise scope conflicts; builder overrides are superseded.
-      const conflictingExisting = [...nextItems, ...replyNewItems].find(
+      const keyBucket = claim.key ? confirmedByKey.get(claim.key) : undefined;
+      const conflictingExisting = keyBucket?.find(
         (existing) =>
-          existing.status === 'Confirmed' &&
-          existing.provenance !== 'builder' &&
-          existing.key === claim.key &&
+          !removedIds.has(existing.id) &&
           areConflictingRequirements(existing, {
             key: claim.key,
             text: claim.text,
@@ -602,14 +645,10 @@ export function applyClientReply(
         claim.key.startsWith('vague:') ||
         claim.key === 'deadline_date' ||
         claim.key === 'deadline_cap';
-      const sameMsgPool = isRepeatableQuoteKey
-        ? nextItems
-        : [...nextItems, ...replyNewItems];
-      const alreadyConfirmedSame = sameMsgPool.some(
+      const alreadyConfirmedSame = keyBucket?.some(
         (existing) =>
-          existing.status === 'Confirmed' &&
-          existing.provenance !== 'builder' &&
-          existing.key === claim.key &&
+          !removedIds.has(existing.id) &&
+          (!isRepeatableQuoteKey || existing.sourceMessageId !== replyMessage.id) &&
           (existing.scopeTag ?? 'Included') === effectiveScopeTag &&
           existing.text.toLowerCase() === claim.text.toLowerCase(),
       );
@@ -623,7 +662,10 @@ export function applyClientReply(
 
     if (effectiveStatus === 'Confirmed') {
       const isIncluded = (effectiveScopeTag ?? 'Included') === 'Included';
-      nextItems = nextItems.filter((existing) => {
+      for (const existing of analysis.items) {
+        if (removedIds.has(existing.id)) {
+          continue;
+        }
         const isBuilderOverride =
           existing.provenance === 'builder' &&
           (existing.key === claim.key ||
@@ -633,7 +675,7 @@ export function applyClientReply(
             (options?.targetItemId === existing.id &&
               existing.cardId === claim.cardId));
         if (existing.status === 'Confirmed' && !isBuilderOverride) {
-          return true;
+          continue;
         }
         const matchesSameKeyUnclear =
           existing.status === 'Unclear' &&
@@ -668,32 +710,33 @@ export function applyClientReply(
           matchesDirectTarget ||
           matchesVagueOnSameCard
         ) {
+          removedIds.add(existing.id);
           replacedIds.push(existing.id);
-          return false;
         }
-        return true;
-      });
+      }
     } else if (effectiveStatus === 'Unclear' && claim.key === 'content_owner') {
-      nextItems = nextItems.filter((existing) => existing.id !== 'missing-content');
+      removedIds.add('missing-content');
     } else if (
       effectiveStatus === 'Unclear' &&
       claim.cardId === 'goal' &&
       (options?.targetItemId || claim.key === 'goal')
     ) {
-      nextItems = nextItems.filter((existing) => {
+      for (const existing of analysis.items) {
+        if (removedIds.has(existing.id)) {
+          continue;
+        }
         const shouldReplace =
           existing.id === 'missing-goal' ||
           (existing.status === 'Unclear' &&
             (existing.id === options?.targetItemId ||
               existing.key === 'site_platform_ambiguous'));
         if (shouldReplace) {
+          removedIds.add(existing.id);
           if (existing.id !== 'missing-goal') {
             replacedIds.push(existing.id);
           }
-          return false;
         }
-        return true;
-      });
+      }
     }
 
     for (const oldId of replacedIds) {
@@ -720,6 +763,11 @@ export function applyClientReply(
     };
 
     replyNewItems.push(newItem);
+    if (effectiveStatus === 'Confirmed' && newItem.key) {
+      const bucket = confirmedByKey.get(newItem.key) ?? [];
+      bucket.push(newItem);
+      confirmedByKey.set(newItem.key, bucket);
+    }
     if (effectiveStatus === 'Confirmed') {
       resolvedItemIds.push(...replacedIds, newItemId);
       if (effectiveScopeTag === 'Included') {
@@ -728,8 +776,51 @@ export function applyClientReply(
     }
   }
 
+  // Auto-resolve uncertain_split items when the reply confirms all sub-features in the split
+  const confirmedReplyItems = replyNewItems.filter((item) => item.status === 'Confirmed');
+  if (confirmedReplyItems.length > 0) {
+    const replyConfirmedKeys = new Set(
+      confirmedReplyItems.map((item) => item.key).filter((k): k is string => Boolean(k)),
+    );
+    const allConfirmedKeys = new Set<string>(replyConfirmedKeys);
+    for (const item of analysis.items) {
+      if (!removedIds.has(item.id) && item.status === 'Confirmed' && item.key) {
+        allConfirmedKeys.add(item.key);
+      }
+    }
+    const conflictedKeys = new Set(addedConflicts.map((c) => c.key));
+
+    for (const existing of analysis.items) {
+      if (
+        removedIds.has(existing.id) ||
+        existing.status !== 'Unclear' ||
+        !existing.key?.startsWith('uncertain_split:')
+      ) {
+        continue;
+      }
+      const splitKeys = extractUncertainSplitKeys(existing.quote ?? existing.text, options);
+      const targetMatches = options?.targetItemId === existing.id;
+      const allSplitKeysSettled =
+        splitKeys.length > 0 &&
+        splitKeys.some((k) => replyConfirmedKeys.has(k)) &&
+        splitKeys.every((k) => allConfirmedKeys.has(k) && !conflictedKeys.has(k));
+
+      if (targetMatches || allSplitKeysSettled) {
+        removedIds.add(existing.id);
+        resolvedItemIds.push(existing.id);
+        const targetRepl =
+          confirmedReplyItems.find((item) => item.key && splitKeys.includes(item.key)) ??
+          confirmedReplyItems[0];
+        coverageRemap.set(existing.id, targetRepl.id);
+      }
+    }
+  }
+
   const mergedReplyItems = mergeRepeatedQuotes(replyNewItems, replyIndex);
-  nextItems = [...nextItems, ...mergedReplyItems];
+  const nextItems = [
+    ...analysis.items.filter((item) => !removedIds.has(item.id)),
+    ...mergedReplyItems,
+  ];
 
   let updatedCards = analysis.cards;
   if (settledCards.size > 0) {

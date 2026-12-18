@@ -3,11 +3,13 @@ import {
   SUPPORTED_LINT_CONCEPT_GROUPS,
   analyzeBriefRequest,
   applyClientReply,
+  editChecklistItem,
   lintChecklistDismissal,
   lintScopeEdit,
   removeChecklistItem,
   resolveScopeConflict,
   setCardBuilderGuess,
+  updateBriefItem,
 } from './index.ts';
 import type { EditLintKind } from './index.ts';
 
@@ -779,5 +781,102 @@ describe('Improvement 1: Live Edit Linter & Multi-Reply Ledger', () => {
     lintScopeEdit('Add blog', commaHostile, { targetCardId: 'features' });
     lintScopeEdit('once' + ' '.repeat(30000) + 'x', base, { targetCardId: 'features' });
     expect(performance.now() - t0).toBeLessThan(1000);
+  });
+
+  it('supports custom vague words, working-day caps, canonical currency budgets, omitted-tag exclusion edits, edited checklist dismissal warnings, adopted_reply cleanup, 2a/2b content resolution, and missing-* dedupe', () => {
+    const base = analyzeBriefRequest(
+      "Build a bakery website. We don't need a blog. Budget $5,000. Deliver within 10 working days.",
+    );
+
+    // 1. Custom vague words (affirmative vs negated vs repeated)
+    const customFlag = lintScopeEdit('Make it punchy', base, {
+      targetCardId: 'goal',
+      customVagueWords: ['punchy'],
+    });
+    expect(customFlag.some((w) => w.kind === 'adds_vague_wording')).toBe(true);
+    const customNeg = lintScopeEdit('Not punchy at all', base, {
+      targetCardId: 'goal',
+      customVagueWords: ['punchy'],
+    });
+    expect(customNeg.some((w) => w.kind === 'adds_vague_wording')).toBe(false);
+    const customMixed = lintScopeEdit('Not punchy, keep it punchy', base, {
+      targetCardId: 'goal',
+      customVagueWords: ['punchy'],
+    });
+    expect(customMixed.some((w) => w.kind === 'adds_vague_wording')).toBe(true);
+
+    // 2. Working-day duration cap & canonical budget comparison ($5,000 vs $5k vs ₹5,000)
+    const capItem = base.items.find((i) => i.key === 'deadline_cap')!;
+    expect(
+      lintScopeEdit('Within 10 working days', base, {
+        editingItemId: capItem.id,
+        targetCardId: 'deadline',
+        targetStatus: 'Confirmed',
+        targetScopeTag: 'Included',
+      }),
+    ).toHaveLength(0);
+
+    const budgetItem = base.items.find((i) => i.key === 'budget')!;
+    expect(
+      lintScopeEdit('Budget $5k', base, {
+        editingItemId: budgetItem.id,
+        targetCardId: 'goal',
+        targetStatus: 'Confirmed',
+        targetScopeTag: 'Included',
+      }).some((w) => w.kind === 'drops_constraint'),
+    ).toBe(false);
+    expect(
+      lintScopeEdit('Budget ₹5,000', base, {
+        editingItemId: budgetItem.id,
+        targetCardId: 'goal',
+        targetStatus: 'Confirmed',
+        targetScopeTag: 'Included',
+      }).some((w) => w.kind === 'drops_constraint'),
+    ).toBe(true);
+
+    // 3. Editing excluded item without targetScopeTag still catches readds_excluded
+    const excludedBlog = base.items.find((i) => i.key === 'blog')!;
+    const readdOmittedTag = lintScopeEdit('Add blog section', base, {
+      editingItemId: excludedBlog.id,
+      targetCardId: 'features',
+    });
+    expect(readdOmittedTag.some((w) => w.kind === 'readds_excluded')).toBe(true);
+
+    // 4. Dismissing an edited client-origin checklist item still warns via origin provenance
+    const clientChk = base.checklist.find((c) => c.provenance === 'client')!;
+    const editedChkState = editChecklistItem(base, clientChk.id, 'Edited bakery item');
+    const editedRow = editedChkState.checklist.find((c) => c.text === 'Edited bakery item')!;
+    const dismissWarn = lintChecklistDismissal(editedRow, editedChkState);
+    expect(dismissWarn?.kind).toBe('drops_constraint');
+
+    // 5. Removing excluded blog row, adopting reply "Actually add a blog", clears dismissed flag & negated clause
+    const blogChk = base.checklist.find((c) => /blog/i.test(c.text))!;
+    const afterDel = removeChecklistItem(base, blogChk.id);
+    const conflicted = applyClientReply(afterDel, 'Actually add a blog');
+    const adopted = resolveScopeConflict(conflicted, conflicted.conflicts[0].id, 'adopted_reply');
+    expect(adopted.checklist.some((c) => c.text === 'Blog' && c.scopeTag === 'Included')).toBe(true);
+    expect(
+      lintScopeEdit('Add blog posts', adopted, { targetCardId: 'features' }).some(
+        (w) => w.kind === 'readds_excluded',
+      ),
+    ).toBe(false);
+
+    // 6. Content option 2a/2b conflict resolution & no duplicate missing-* when missing-pages edited to Unclear
+    const contentInitial = analyzeBriefRequest('Website. We will supply all text and photos.');
+    const contentItem = contentInitial.items.find((i) => i.key === 'content_owner')!;
+    const contentConflictBase = applyClientReply(contentInitial, '2b', {
+      targetItemId: contentItem.id,
+    });
+    const c2b = contentConflictBase.conflicts.find((c) => c.key === 'content_owner')!;
+    expect(c2b).toBeDefined();
+    const resolved2b = resolveScopeConflict(contentConflictBase, c2b.id, 'adopted_reply');
+    expect(resolved2b.items.find((i) => i.key === 'content_owner')?.text).toMatch(/builder writes/i);
+
+    const missingPages = base.items.find((i) => i.id === 'missing-pages')!;
+    const editedMissing = updateBriefItem(base, missingPages.id, {
+      status: 'Unclear',
+      text: 'Client confirming page count',
+    });
+    expect(editedMissing.items.filter((i) => i.cardId === 'pages')).toHaveLength(1);
   });
 });

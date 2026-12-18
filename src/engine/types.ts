@@ -208,6 +208,8 @@ export interface ScopeBaseline {
   numericBudget?: {
     digits: string;
     raw: string;
+    currency?: 'INR' | 'USD' | 'EUR' | 'GBP';
+    amount?: number;
     quote: string;
     sourceMessageLabel: string;
   };

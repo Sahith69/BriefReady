@@ -1,6 +1,7 @@
 import {
   CARD_TITLES,
   areConflictingRequirements,
+  normalizeDateTextForCompare,
   recomputeAnalysis,
 } from './blockers.ts';
 import { extractClaimsFromSegment } from './extract.ts';
@@ -196,13 +197,9 @@ export function analyzeBriefRequest(
   for (const entry of extractedSegments) {
     const finalClaims =
       hasConfirmedExplicitDate && !entry.seg.uncertainSplit
-        ? extractClaimsFromSegment(entry.seg.text, {
-            mode: 'initial',
-            hasConfirmedExplicitDate: true,
-            referenceDate: options?.referenceDate,
-            inPagesSection: entry.inPagesSection,
-            customVagueWords: options?.customVagueWords,
-          })
+        ? entry.claims.filter(
+            (c) => c.reason !== 'Relative weekday/window without calendar date',
+          )
         : entry.claims;
 
     const hasOtherClaimsInSegment = finalClaims.some((c) => c.cardId !== 'goal');
@@ -435,6 +432,68 @@ export function mergeRepeatedQuotes(
     .map((i) => replacements.get(i.id) ?? i);
 }
 
+function hasGroupConflict(key: string, group: BriefItem[]): boolean {
+  if (key === 'deadline_date') {
+    const tagsByDate = new Map<string, Set<ScopeTag>>();
+    const nonExcludedDates = new Set<string>();
+    for (const item of group) {
+      const tag = item.scopeTag ?? 'Included';
+      const normDate = normalizeDateTextForCompare(item.text);
+      let tags = tagsByDate.get(normDate);
+      if (!tags) {
+        tags = new Set<ScopeTag>();
+        tagsByDate.set(normDate, tags);
+      }
+      tags.add(tag);
+      if (tag !== 'Excluded') {
+        nonExcludedDates.add(normDate);
+      }
+      if (nonExcludedDates.size > 1 || tags.size > 1) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  if (key === 'page_count' || key === 'content_owner') {
+    const firstTag = group[0].scopeTag ?? 'Included';
+    const firstText = group[0].text.toLowerCase();
+    for (let i = 1; i < group.length; i += 1) {
+      if (
+        (group[i].scopeTag ?? 'Included') !== firstTag ||
+        group[i].text.toLowerCase() !== firstText
+      ) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  const distinctTags = new Set<ScopeTag>();
+  const reps: BriefItem[] = [];
+  const seenRep = new Set<string>();
+  for (const item of group) {
+    const tag = item.scopeTag ?? 'Included';
+    distinctTags.add(tag);
+    const sig = `${tag}\0${(item.quote ?? '').trim().toLowerCase()}`;
+    if (!seenRep.has(sig)) {
+      seenRep.add(sig);
+      reps.push(item);
+    }
+  }
+  if (distinctTags.size <= 1) {
+    return false;
+  }
+  for (let i = 0; i < reps.length; i += 1) {
+    for (let j = i + 1; j < reps.length; j += 1) {
+      if (areConflictingRequirements(reps[i], reps[j])) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 function reconcileInitialContradictions(items: BriefItem[]): BriefItem[] {
   const confirmedByKey = new Map<string, BriefItem[]>();
   for (const item of items) {
@@ -448,29 +507,26 @@ function reconcileInitialContradictions(items: BriefItem[]): BriefItem[] {
 
   const conflictingIds = new Set<string>();
   const conflictingDatesByGroup = new Map<string, string>();
-  for (const group of confirmedByKey.values()) {
+  for (const [key, group] of confirmedByKey.entries()) {
     if (group.length <= 1) {
       continue;
     }
-    let hasConflict = false;
-    for (let i = 0; i < group.length && !hasConflict; i += 1) {
-      for (let j = i + 1; j < group.length; j += 1) {
-        if (areConflictingRequirements(group[i], group[j])) {
-          hasConflict = true;
-          break;
-        }
-      }
-    }
-    if (hasConflict) {
+    if (hasGroupConflict(key, group)) {
       const isNonExcludedDateConflict =
         group[0].key === 'deadline_date' &&
         group.every((item) => item.scopeTag !== 'Excluded');
       const distinctDates = Array.from(
         new Set(group.map((item) => item.quote ?? item.text)),
       );
+      const maxDates = 5;
+      const shownDates = distinctDates.slice(0, maxDates);
+      const dateSummary =
+        distinctDates.length > maxDates
+          ? `${shownDates.join(' vs. ')} (+${distinctDates.length - maxDates} more)`
+          : shownDates.join(' vs. ');
       const conflictNote =
         isNonExcludedDateConflict && distinctDates.length >= 2
-          ? `Two different dates stated (${distinctDates.join(' vs. ')}) — confirm which launch date applies`
+          ? `Two different dates stated (${dateSummary}) — confirm which launch date applies`
           : undefined;
       for (const item of group) {
         conflictingIds.add(item.id);
