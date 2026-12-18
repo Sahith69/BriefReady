@@ -4,6 +4,7 @@ import {
   applyClientReply,
   createScopeBaseline,
   diffAgainstScopeBaseline,
+  diffBaselineVersions,
   formatScopeReceipt,
   generateScopeCreepReply,
   resolveScopeConflict,
@@ -218,5 +219,49 @@ describe('Improvement 3: Locked Scope Baseline & ScopeCreep Diff', () => {
     // 5. Caps multi-hundred-KB follow-up safely
     const hugeMsg = 'Add live chat. '.repeat(9000);
     expect(() => diffAgainstScopeBaseline(bareBaseline, hugeMsg)).not.toThrow();
+  });
+
+  it('supports versioned baselines (v1 -> v2), summarizes version diffs, and labels creep findings with baseline version', () => {
+    const initial = analyzeBriefRequest(sampleBrief);
+    const v1 = createScopeBaseline(initial, {
+      lockedAt: '2026-12-18T10:00:00.000Z',
+      version: 1,
+    });
+    expect(v1.version).toBe(1);
+    expect(formatScopeReceipt(v1)).toContain('Version: v1');
+
+    // Client agrees to add blog in v2 and shift launch to 28 Jan 2027
+    let updated = applyClientReply(initial, 'Actually add a blog');
+    updated = resolveScopeConflict(updated, updated.conflicts[0].id, 'adopted_reply');
+    updated = applyClientReply(updated, 'Launch on 28 Jan 2027.');
+    const dateConflict = updated.conflicts.find((c) => c.cardId === 'deadline')!;
+    updated = resolveScopeConflict(updated, dateConflict.id, 'adopted_reply');
+
+    const v2 = createScopeBaseline(updated, {
+      lockedAt: '2026-12-19T10:00:00.000Z',
+      version: 2,
+      supersedesBaselineId: v1.id,
+    });
+    expect(v2.version).toBe(2);
+    expect(v2.supersedesBaselineId).toBe(v1.id);
+    expect(formatScopeReceipt(v2)).toContain('Version: v2 (updated agreed scope)');
+
+    const delta = diffBaselineVersions(v1, v2);
+    expect(delta.some((d) => /Moved from Excluded to Included/i.test(d))).toBe(true);
+    expect(delta.some((d) => /Launch date updated/i.test(d))).toBe(true);
+
+    // Repeating agreed v2 scope vs v1 still flags change since v1, while v2 shows 0 creep
+    const diffVsV1 = diffAgainstScopeBaseline(v1, 'Confirmed: keep blog posts and launch on 28 Jan 2027.');
+    expect(diffVsV1.baselineVersion).toBe(1);
+    expect(diffVsV1.hasCreep).toBe(true);
+    expect(diffVsV1.findings.every((f) => /since v1|baseline v1/i.test(f.details))).toBe(true);
+
+    const diffVsV2 = diffAgainstScopeBaseline(v2, 'Confirmed: keep blog posts and launch on 28 Jan 2027.');
+    expect(diffVsV2.baselineVersion).toBe(2);
+    expect(diffVsV2.findings).toHaveLength(0);
+
+    const newCreepVsV2 = diffAgainstScopeBaseline(v2, 'Also add a mobile app.');
+    expect(newCreepVsV2.hasCreep).toBe(true);
+    expect(newCreepVsV2.findings[0]?.details).toMatch(/changed since v2/i);
   });
 });

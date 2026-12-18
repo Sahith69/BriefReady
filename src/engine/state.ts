@@ -14,6 +14,10 @@ import type {
   BriefItem,
   CardId,
   ChecklistItem,
+  ConflictResolutionAction,
+  ConflictResolutionRecord,
+  EditLintKind,
+  KeptLintWarningRecord,
   PointStatus,
   ScopeTag,
 } from './types.ts';
@@ -230,10 +234,32 @@ export function setCardBuilderGuess(
   return recomputeAnalysis({ ...analysis, cards });
 }
 
+function appendConflictResolution<
+  T extends {
+    resolvedAction?: ConflictResolutionAction;
+    resolutionHistory?: ConflictResolutionRecord[];
+  },
+>(entry: T, action: ConflictResolutionAction, decidedAt: string): T {
+  const existing =
+    entry.resolutionHistory ??
+    (entry.resolvedAction
+      ? [{ action: entry.resolvedAction, decidedAt }]
+      : []);
+  const last = existing[existing.length - 1];
+  const nextHistory =
+    last?.action === action ? existing : [...existing, { action, decidedAt }];
+  return {
+    ...entry,
+    resolvedAction: action,
+    resolutionHistory: nextHistory,
+  };
+}
+
 function syncLedgerConflictResolution(
   ledger: BriefAnalysis['replyLedger'],
   conflictId: string,
-  action: 'kept_original' | 'adopted_reply' | 'marked_unclear',
+  action: ConflictResolutionAction,
+  decidedAt: string,
 ): BriefAnalysis['replyLedger'] {
   if (!ledger || ledger.length === 0) {
     return ledger;
@@ -241,31 +267,37 @@ function syncLedgerConflictResolution(
   return ledger.map((entry) => ({
     ...entry,
     conflictsOpened: entry.conflictsOpened.map((c) =>
-      c.conflictId === conflictId ? { ...c, resolvedAction: action } : c,
+      c.conflictId === conflictId
+        ? appendConflictResolution(c, action, decidedAt)
+        : c,
     ),
   }));
 }
 
 /**
- * Resolves a contradictory reply conflict explicitly chosen by the user.
+ * Resolves a contradictory reply conflict explicitly chosen by the user while
+ * preserving the chronological resolution audit trail.
  */
 export function resolveScopeConflict(
   analysis: BriefAnalysis,
   conflictId: string,
-  action: 'kept_original' | 'adopted_reply' | 'marked_unclear',
+  action: ConflictResolutionAction,
+  options?: { decidedAt?: string },
 ): BriefAnalysis {
   const conflict = analysis.conflicts.find((c) => c.id === conflictId);
   if (!conflict) {
     return analysis;
   }
 
+  const decidedAt = options?.decidedAt ?? new Date().toISOString();
   const conflicts = analysis.conflicts.map((c) =>
-    c.id === conflictId ? { ...c, resolvedAction: action } : c,
+    c.id === conflictId ? appendConflictResolution(c, action, decidedAt) : c,
   );
   const replyLedger = syncLedgerConflictResolution(
     analysis.replyLedger,
     conflictId,
     action,
+    decidedAt,
   );
 
   const checklistWithoutEditedOrigin = analysis.checklist.filter(
@@ -504,4 +536,232 @@ export function removeChecklistItem(
     checklist: analysis.checklist.filter((item) => item.id !== checklistId),
     ...(dismissedChecklistSourceIds ? { dismissedChecklistSourceIds } : {}),
   };
+}
+
+/**
+ * Persists a user's explicit "Keep anyway" acknowledgment of lint warnings so
+ * the decision survives edits/reloads, appears in audit trails, and exports cleanly.
+ */
+export function recordKeptLintWarning(
+  analysis: BriefAnalysis,
+  entry: {
+    cardId: CardId;
+    itemId?: string;
+    sourceLabel?: string;
+    editText: string;
+    warningKinds: EditLintKind[];
+    summary: string;
+    keptAt?: string;
+  },
+): BriefAnalysis {
+  const editText = entry.editText.trim();
+  if (!editText || entry.warningKinds.length === 0) {
+    return analysis;
+  }
+
+  const existing = analysis.keptLintWarnings ?? [];
+  const keptAt = entry.keptAt ?? new Date().toISOString();
+  const normalizedEdit = editText.toLowerCase();
+  const kindsSignature = [...entry.warningKinds].sort().join(',');
+
+  const existingIdx = existing.findIndex(
+    (rec) =>
+      rec.cardId === entry.cardId &&
+      (rec.itemId ?? '') === (entry.itemId ?? '') &&
+      rec.editText.toLowerCase() === normalizedEdit &&
+      [...rec.warningKinds].sort().join(',') === kindsSignature,
+  );
+
+  if (existingIdx >= 0) {
+    const next = existing.map((rec, idx) =>
+      idx === existingIdx
+        ? {
+            ...rec,
+            sourceLabel: entry.sourceLabel ?? rec.sourceLabel,
+            summary: entry.summary,
+            keptAt,
+          }
+        : rec,
+    );
+    return { ...analysis, keptLintWarnings: next };
+  }
+
+  let maxNum = 0;
+  for (const rec of existing) {
+    const m = /^kept-warn-(\d+)$/.exec(rec.id);
+    if (m) {
+      maxNum = Math.max(maxNum, Number.parseInt(m[1], 10));
+    }
+  }
+
+  const record: KeptLintWarningRecord = {
+    id: `kept-warn-${maxNum + 1}`,
+    cardId: entry.cardId,
+    ...(entry.itemId ? { itemId: entry.itemId } : {}),
+    ...(entry.sourceLabel ? { sourceLabel: entry.sourceLabel } : {}),
+    editText,
+    warningKinds: [...entry.warningKinds],
+    summary: entry.summary.trim(),
+    keptAt,
+  };
+
+  return {
+    ...analysis,
+    keptLintWarnings: [...existing, record],
+  };
+}
+
+const UNCERTAIN_SPLIT_NEG_PREFIX_RE =
+  /^(no|skip|without|exclude|avoid|don't\s+(?:need|want|add)|do\s+not\s+(?:need|want|add))\s+/i;
+
+/**
+ * Resolves an ambiguous negation split ("No X and Y" / "Skip X or Y") by
+ * confirming it as one excluded clause, converting its uncertain_split placeholder
+ * into Confirmed · Excluded items and updating coverage and blockers.
+ */
+export function resolveUncertainSplit(
+  analysis: BriefAnalysis,
+  targetId: string,
+): BriefAnalysis {
+  const segById = analysis.coverage.find((s) => s.id === targetId);
+  const uncertainItem = analysis.items.find(
+    (item) =>
+      Boolean(item.key?.startsWith('uncertain_split:')) &&
+      (item.id === targetId || (segById ? segById.linkedItemIds.includes(item.id) : false)),
+  );
+
+  if (!uncertainItem) {
+    return analysis;
+  }
+
+  const sourceMsgId = uncertainItem.sourceMessageId ?? 'original';
+  const sourceMsg = analysis.messages.find((m) => m.id === sourceMsgId);
+  const rawQuote = uncertainItem.quote ?? segById?.text ?? uncertainItem.text;
+
+  const prefixMatch = UNCERTAIN_SPLIT_NEG_PREFIX_RE.exec(rawQuote.trim());
+  const negPrefix = prefixMatch ? prefixMatch[1] : 'no';
+  const body = prefixMatch
+    ? rawQuote.trim().slice(prefixMatch[0].length).trim()
+    : rawQuote.trim();
+  const conjParts = body
+    .split(/\s+(?:or|and)\s+/i)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  const expandedText =
+    conjParts.length >= 2
+      ? conjParts.map((part) => `${negPrefix} ${part}`).join('. ')
+      : `${negPrefix} ${body}`;
+
+  const extracted = extractClaimsFromSegment(expandedText, {
+    mode: 'initial',
+    hasConfirmedExplicitDate: false,
+  }).filter((claim) => !claim.key.startsWith('uncertain_split:'));
+
+  const msgIndex = sourceMsg ? createSourceIndex(sourceMsg.text, sourceMsgId) : undefined;
+  const fallbackSpan =
+    uncertainItem.span ??
+    (segById
+      ? { start: segById.start, end: segById.end, sourceMessageId: sourceMsgId }
+      : undefined);
+
+  const replacementItems: BriefItem[] = [];
+  const seenKeys = new Set<string>();
+
+  const pushExcludedItem = (
+    cardId: CardId,
+    key: string,
+    text: string,
+    candidateQuote: string,
+    idx: number,
+  ): void => {
+    const dedupeSig = `${key}|Excluded`;
+    if (seenKeys.has(dedupeSig)) {
+      return;
+    }
+    seenKeys.add(dedupeSig);
+
+    const alreadyExcluded = analysis.items.some(
+      (i) =>
+        i.id !== uncertainItem.id &&
+        i.key === key &&
+        i.status === 'Confirmed' &&
+        i.scopeTag === 'Excluded',
+    );
+    if (alreadyExcluded) {
+      return;
+    }
+
+    let resolvedSpan = fallbackSpan;
+    let resolvedQuote =
+      sourceMsg && fallbackSpan
+        ? sourceMsg.text.slice(fallbackSpan.start, fallbackSpan.end)
+        : rawQuote;
+
+    if (sourceMsg && msgIndex) {
+      const barePhrase = candidateQuote.replace(UNCERTAIN_SPLIT_NEG_PREFIX_RE, '').trim();
+      const searchCandidates = [candidateQuote, barePhrase].filter((s) => s.length >= 2);
+      for (const cand of searchCandidates) {
+        const res = resolveQuoteSpan(msgIndex, cand, sourceMsgId, rawQuote);
+        if (res.matched && res.span) {
+          resolvedSpan = res.span;
+          resolvedQuote = sourceMsg.text.slice(res.span.start, res.span.end);
+          break;
+        }
+      }
+    }
+
+    const displayText = /^excluded:/i.test(text) ? text : `Excluded: ${text}`;
+    replacementItems.push({
+      id: `resolved-split-${uncertainItem.id}-${idx}`,
+      cardId,
+      key,
+      text: displayText,
+      status: 'Confirmed',
+      scopeTag: 'Excluded',
+      provenance: 'client',
+      quote: resolvedQuote,
+      ...(resolvedSpan ? { span: resolvedSpan } : {}),
+      sourceMessageId: sourceMsgId,
+      reason: 'User confirmed: treated as one excluded clause',
+    });
+  };
+
+  extracted.forEach((claim, idx) => {
+    pushExcludedItem(claim.cardId, claim.key, claim.text, claim.quote, idx);
+  });
+
+  if (replacementItems.length === 0) {
+    pushExcludedItem('features', `split_excluded:${uncertainItem.id}`, body || rawQuote, rawQuote, 0);
+  }
+
+  const nextItems: BriefItem[] = [];
+  for (const item of analysis.items) {
+    if (item.id === uncertainItem.id) {
+      nextItems.push(...replacementItems);
+    } else {
+      nextItems.push(item);
+    }
+  }
+
+  const replacementIds = replacementItems.map((r) => r.id);
+  const nextCoverage = analysis.coverage.map((seg) => {
+    if (!seg.linkedItemIds.includes(uncertainItem.id) && seg.id !== targetId) {
+      return seg;
+    }
+    const updatedLinks = seg.linkedItemIds.flatMap((id) =>
+      id === uncertainItem.id ? replacementIds : [id],
+    );
+    return {
+      ...seg,
+      uncertainSplit: false,
+      linkedItemIds: updatedLinks.length > 0 ? updatedLinks : replacementIds,
+      note: 'Confirmed as one excluded clause',
+    };
+  });
+
+  return recomputeAnalysis({
+    ...analysis,
+    items: nextItems,
+    coverage: nextCoverage,
+  });
 }

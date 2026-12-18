@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { analyzeBriefRequest, applyClientReply } from './index.ts';
+import {
+  analyzeBriefRequest,
+  applyClientReply,
+  resolveUncertainSplit,
+} from './index.ts';
 
 describe('Improvement 2: Messy-Chat Clause Splitter & Custom Vague Words', () => {
   it('strips WhatsApp timestamps and sender names while keeping exact raw quote spans', () => {
@@ -255,5 +259,22 @@ describe('Improvement 2: Messy-Chat Clause Splitter & Custom Vague Words', () =>
     const elapsedMs = performance.now() - t0;
     expect(hugeRes.items.some((i) => i.key === 'auth' && i.scopeTag === 'Excluded')).toBe(true);
     expect(elapsedMs).toBeLessThan(150);
+  });
+
+  it('resolves an uncertain negation split when the user clicks "Treat as one clause"', () => {
+    const splitBase = analyzeBriefRequest('Bakery website. No login and online ordering');
+    const uncertainSeg = splitBase.coverage.find((s) => s.uncertainSplit);
+    expect(uncertainSeg).toBeDefined();
+
+    const resolved = resolveUncertainSplit(splitBase, uncertainSeg!.id);
+    expect(resolved.items.some((i) => i.key?.startsWith('uncertain_split:'))).toBe(false);
+    expect(resolved.items.some((i) => i.key === 'auth' && i.scopeTag === 'Excluded')).toBe(true);
+    expect(resolved.items.some((i) => i.key === 'payments' && i.scopeTag === 'Excluded')).toBe(true);
+    const resolvedSeg = resolved.coverage.find((s) => s.id === uncertainSeg!.id);
+    expect(resolvedSeg?.uncertainSplit).toBe(false);
+    expect(resolvedSeg?.status).toBe('Excluded');
+    expect(
+      resolved.questions.some((q) => /ambiguous negation scope/i.test(q.prompt)),
+    ).toBe(false);
   });
 });

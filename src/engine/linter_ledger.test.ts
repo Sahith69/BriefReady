@@ -4,8 +4,10 @@ import {
   analyzeBriefRequest,
   applyClientReply,
   editChecklistItem,
+  formatBriefForCopy,
   lintChecklistDismissal,
   lintScopeEdit,
+  recordKeptLintWarning,
   removeChecklistItem,
   resolveScopeConflict,
   setCardBuilderGuess,
@@ -650,7 +652,7 @@ describe('Improvement 1: Live Edit Linter & Multi-Reply Ledger', () => {
     }
   });
 
-  it('avoids false alarms across all 12 newly added lexicon concept groups (36 total groups)', () => {
+  it('avoids false alarms across all newly added lexicon concept groups (40 total groups)', () => {
     expect(SUPPORTED_LINT_CONCEPT_GROUPS).toHaveLength(40);
 
     // 1. Everyday builder/design wording when other features are excluded
@@ -673,7 +675,7 @@ describe('Improvement 1: Live Edit Linter & Multi-Reply Ledger', () => {
         isBuilderGuess: true,
       });
       console.info(
-        `[36-GROUP SAFE PROBE] "${probe.text}" -> [${warnings.map((w) => `${w.kind}:${w.matchedConcept ?? ''}`).join(',') || 'none'}]`,
+        `[40-GROUP SAFE PROBE] "${probe.text}" -> [${warnings.map((w) => `${w.kind}:${w.matchedConcept ?? ''}`).join(',') || 'none'}]`,
       );
       expect(warnings.some((w) => w.kind === 'readds_excluded')).toBe(false);
     }
@@ -693,10 +695,65 @@ describe('Improvement 1: Live Edit Linter & Multi-Reply Ledger', () => {
         targetCardId: probe.cardId,
       });
       console.info(
-        `[36-GROUP QUOTED PROBE] "${probe.text}" -> [${warnings.map((w) => w.kind).join(',') || 'none'}]`,
+        `[40-GROUP QUOTED PROBE] "${probe.text}" -> [${warnings.map((w) => w.kind).join(',') || 'none'}]`,
       );
       expect(warnings).toHaveLength(0);
     }
+
+    // 3. Exclusion restatements & offline/manual fallback channels must stay warning-free across card, checklist, guess, and unclear edits
+    const restatementCases = [
+      {
+        request:
+          'Salon website with services and hours. No online booking, clients call our front desk.',
+        edits: ['no booking, phone only', 'booking handled by phone'],
+        cardId: 'features' as const,
+      },
+      {
+        request: 'Consulting site with services page. No live chat widget, use email instead.',
+        edits: ['no live chat, email only'],
+        cardId: 'features' as const,
+      },
+    ];
+
+    for (const rc of restatementCases) {
+      const a = analyzeBriefRequest(rc.request);
+      const unclearItem = a.items.find((i) => i.status === 'Unclear');
+      const excludedItem = a.items.find((i) => i.scopeTag === 'Excluded');
+      for (const editText of rc.edits) {
+        // Card edit without targetScopeTag (and with editingItemId when excluded)
+        expect(
+          lintScopeEdit(editText, a, {
+            targetCardId: rc.cardId,
+            editingItemId: excludedItem?.id,
+          }),
+        ).toEqual([]);
+        // Checklist / custom task edit
+        expect(lintScopeEdit(editText, a, { targetCardId: undefined })).toEqual([]);
+        // Builder guess edit
+        expect(
+          lintScopeEdit(editText, a, { targetCardId: rc.cardId, isBuilderGuess: true }),
+        ).toEqual([]);
+        // Editing without targetScopeTag even if matching an unclear/open item id
+        expect(
+          lintScopeEdit(editText, a, {
+            targetCardId: rc.cardId,
+            editingItemId: unclearItem?.id,
+          }),
+        ).toEqual([]);
+      }
+    }
+
+    // 4. B20-13 clinical PDFs / clinic hours / phone-only scheduling note stays clean
+    const b20Patient = analyzeBriefRequest(
+      'Parents should be able to download new-patient PDF forms and check office hours. Please do not add online appointment booking since our front desk schedules by phone.',
+    );
+    expect(
+      lintScopeEdit(
+        'Downloadable new-patient PDFs, clinic hours display, phone-only scheduling note',
+        b20Patient,
+        { targetCardId: 'features' },
+      ),
+    ).toEqual([]);
   });
 
   it('keeps replyLedger and cards synchronized across Reply #1..#4 chains and all 3 resolutions in real domains', () => {
@@ -878,5 +935,67 @@ describe('Improvement 1: Live Edit Linter & Multi-Reply Ledger', () => {
       text: 'Client confirming page count',
     });
     expect(editedMissing.items.filter((i) => i.cardId === 'pages')).toHaveLength(1);
+  });
+
+  it('appends ordered conflict resolutionHistory without overwriting and persists keptLintWarnings into brief export section 4', () => {
+    let state = applyClientReply(
+      analyzeBriefRequest('Bakery website. No blog. Launch by 15 Jan 2027.'),
+      'Actually add a blog',
+    );
+    const conflictId = state.conflicts[0].id;
+    state = resolveScopeConflict(state, conflictId, 'adopted_reply', {
+      decidedAt: '2026-12-18T10:00:00.000Z',
+    });
+    // Clicking the same option again does not append a duplicate consecutive entry
+    state = resolveScopeConflict(state, conflictId, 'adopted_reply', {
+      decidedAt: '2026-12-18T10:01:00.000Z',
+    });
+    state = resolveScopeConflict(state, conflictId, 'kept_original', {
+      decidedAt: '2026-12-18T10:02:00.000Z',
+    });
+    state = resolveScopeConflict(state, conflictId, 'marked_unclear', {
+      decidedAt: '2026-12-18T10:03:00.000Z',
+    });
+
+    const conflict = state.conflicts.find((c) => c.id === conflictId)!;
+    expect(conflict.resolvedAction).toBe('marked_unclear');
+    expect(conflict.resolutionHistory?.map((h) => h.action)).toEqual([
+      'adopted_reply',
+      'kept_original',
+      'marked_unclear',
+    ]);
+    const ledgerConflict = state.replyLedger?.[0]?.conflictsOpened.find(
+      (c) => c.conflictId === conflictId,
+    );
+    expect(ledgerConflict?.resolvedAction).toBe('marked_unclear');
+    expect(ledgerConflict?.resolutionHistory?.map((h) => h.action)).toEqual([
+      'adopted_reply',
+      'kept_original',
+      'marked_unclear',
+    ]);
+
+    // Persist "Keep anyway" acknowledgment and verify survival across card edits + brief export section 4
+    const blogItem = state.items.find((i) => i.cardId === 'features')!;
+    const withKept = recordKeptLintWarning(state, {
+      cardId: 'features',
+      itemId: blogItem.id,
+      sourceLabel: 'Card edit',
+      editText: 'Add recipe blog section',
+      warningKinds: ['readds_excluded'],
+      summary: 'Client excluded Blog / Articles / News',
+      keptAt: '2026-12-18T10:05:00.000Z',
+    });
+    const afterNextEdit = updateBriefItem(withKept, blogItem.id, {
+      text: 'Add recipe blog section',
+      status: 'Confirmed',
+      scopeTag: 'Included',
+    });
+    expect(afterNextEdit.keptLintWarnings).toHaveLength(1);
+    expect(afterNextEdit.keptLintWarnings?.[0]?.editText).toBe('Add recipe blog section');
+
+    const exported = formatBriefForCopy(afterNextEdit);
+    expect(exported).toContain('4. BUILDER GUESSES / EDITS (NOT CONFIRMED BY CLIENT)');
+    expect(exported).toContain('[Kept despite warning]');
+    expect(exported).toContain('Add recipe blog section');
   });
 });

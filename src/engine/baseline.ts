@@ -155,7 +155,7 @@ export function generateScopeCreepReply(
  */
 export function createScopeBaseline(
   analysis: BriefAnalysis,
-  options?: { lockedAt?: string },
+  options?: { lockedAt?: string; version?: number; supersedesBaselineId?: string },
 ): ScopeBaseline {
   // Include client/reply items and explicitly Confirmed builder-edited card items; exclude Missing gaps & unconfirmed builder notes
   const groundedItems = analysis.items.filter(
@@ -256,8 +256,13 @@ export function createScopeBaseline(
         ),
     );
 
+  const version = Math.max(1, options?.version ?? 1);
   return {
-    id: `baseline-${Date.now()}`,
+    id: `baseline-v${version}-${Date.now()}`,
+    version,
+    ...(options?.supersedesBaselineId
+      ? { supersedesBaselineId: options.supersedesBaselineId }
+      : {}),
     lockedAt: options?.lockedAt ?? new Date().toISOString(),
     included,
     excluded,
@@ -272,12 +277,66 @@ export function createScopeBaseline(
 }
 
 /**
+ * Summarizes agreed scope changes between two locked baseline versions (e.g., v1 -> v2).
+ */
+export function diffBaselineVersions(
+  previous: ScopeBaseline,
+  current: ScopeBaseline,
+): string[] {
+  const changes: string[] = [];
+  const prevIncluded = new Set(previous.included.map((i) => i.key || normalizeText(i.text)));
+  const currIncluded = new Set(current.included.map((i) => i.key || normalizeText(i.text)));
+  const prevExcluded = new Set(previous.excluded.map((i) => i.key || normalizeText(i.text)));
+
+  for (const item of current.included) {
+    const sig = item.key || normalizeText(item.text);
+    if (!prevIncluded.has(sig)) {
+      changes.push(
+        prevExcluded.has(sig)
+          ? `Moved from Excluded to Included: ${item.text}`
+          : `Added to Included scope: ${item.text}`,
+      );
+    }
+  }
+  for (const item of previous.included) {
+    const sig = item.key || normalizeText(item.text);
+    if (!currIncluded.has(sig)) {
+      changes.push(`Removed from Included scope: ${item.text}`);
+    }
+  }
+
+  const prevDate = previous.explicitDate?.token ?? '';
+  const currDate = current.explicitDate?.token ?? '';
+  if (prevDate !== currDate) {
+    changes.push(
+      `Launch date updated: ${previous.explicitDate?.quote ?? 'None'} → ${current.explicitDate?.quote ?? 'None'}`,
+    );
+  }
+
+  const prevBudget = previous.numericBudget
+    ? `${previous.numericBudget.currency ?? ''}:${previous.numericBudget.amount ?? previous.numericBudget.digits}`
+    : '';
+  const currBudget = current.numericBudget
+    ? `${current.numericBudget.currency ?? ''}:${current.numericBudget.amount ?? current.numericBudget.digits}`
+    : '';
+  if (prevBudget !== currBudget) {
+    changes.push(
+      `Budget updated: ${previous.numericBudget?.raw ?? 'None'} → ${current.numericBudget?.raw ?? 'None'}`,
+    );
+  }
+
+  return changes;
+}
+
+/**
  * Exports a plain-language scope receipt suitable for sharing with a client,
  * strictly repeating recorded client quotes without inventing estimates.
  */
 export function formatScopeReceipt(baseline: ScopeBaseline): string {
+  const versionLabel = `v${baseline.version ?? 1}`;
   const lines: string[] = [
     'LOCKED SCOPE RECEIPT',
+    `Version: ${versionLabel}${baseline.supersedesBaselineId ? ' (updated agreed scope)' : ''}`,
     `Locked: ${sanitizeExportField(baseline.lockedAt)}`,
     '',
     'Included Scope:',
@@ -733,13 +792,24 @@ export function diffAgainstScopeBaseline(
     findings.push({ ...draft, replyText: generateScopeCreepReply(draft) });
   }
 
-  const hasCreep = findings.some((f) => f.status === 'Flagged');
-  const hasUnclearShift = findings.some((f) => f.status === 'Unclear');
-  const combinedReply = findings.map((f) => f.replyText).join('\n\n');
+  const baselineVersion = baseline.version ?? 1;
+  const versionLabel = `v${baselineVersion}`;
+  const versionedFindings = findings.map((f) => ({
+    ...f,
+    details:
+      f.status === 'Flagged'
+        ? `${f.details.replace(/\.$/, '')} — changed since ${versionLabel}.`
+        : `${f.details.replace(/\.$/, '')} (baseline ${versionLabel}).`,
+  }));
+
+  const hasCreep = versionedFindings.some((f) => f.status === 'Flagged');
+  const hasUnclearShift = versionedFindings.some((f) => f.status === 'Unclear');
+  const combinedReply = versionedFindings.map((f) => f.replyText).join('\n\n');
 
   return {
     messageText,
-    findings,
+    baselineVersion,
+    findings: versionedFindings,
     hasCreep,
     hasUnclearShift,
     combinedReply,

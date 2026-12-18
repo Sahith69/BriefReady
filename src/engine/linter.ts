@@ -1081,10 +1081,125 @@ function isDeferredOrNonRequestTurn(repairedText: string): boolean {
   return false;
 }
 
-function extractPositiveEditClauses(repairedText: string): {
+const LOCAL_NEGATION_CLAUSE_RE =
+  /^(?:rule\s+still\s*:\s*|keep\s+excluded\s*:\s*)?(?:no|none|not|without|never|skip|exclude|omit|drop|avoid|disable[sd]?|do\s+not|don't|dont|won't|will\s+not|no\s+longer)\b/i;
+
+const NON_EXCLUSION_NEGATED_IDIOM_RE = /^(?:no\s+(?:problem|worries|rush)|not\s+sure)\b/i;
+
+const OFFLINE_MANUAL_CHANNEL_RE =
+  /\b(?:phone[- ]only|only\s+(?:by|via|on|over)\s+phone|(?:booking|scheduling|appointments?|chat|support|orders?)\s+(?:handled|managed|done|taken|answered|supported|only)?\s*(?:only\s+)?(?:by|via|over)\s+(?:phone|telephone|email|e-mail|in\s+person)|(?:handled|done|managed|scheduled|booked|taken|answered|supported|contacted)\s+(?:only\s+)?(?:by|via|over)\s+(?:phone|telephone|email|e-mail|in\s+person|walk[- ]?in)|(?:by|via|over)\s+(?:phone|email)\s+only|email[- ]only|only\s+(?:by|via)\s+email|offline[- ]only|manual(?:ly)?\s+only|front\s+desk\s+(?:schedules|books|handles)\s+by\s+phone|no\s+online\s+(?:booking|scheduling|appointments?|chat|support))\b/i;
+
+const POSITIVE_DIGITAL_FEATURE_RE =
+  /\b(?:online\s+(?:booking|scheduling|appointments?|checkout|ordering)|live\s+chat\s+(?:widget|tool|plugin)|chat\s*bot|automated\s+(?:booking|scheduling|chat)|self[- ]service\s+(?:booking|portal|scheduling))\b/i;
+
+const OFFLINE_ALTERNATIVE_CONCEPTS = new Set([
+  'booking',
+  'chat',
+  'contact_form',
+  'ecommerce',
+]);
+
+/**
+ * Splits a comma-separated segment when an exclusion or offline-fallback
+ * boundary sits at a comma (e.g. "no booking, phone only" or "a, phone-only note"),
+ * while keeping shared negated lists ("no blog, chat, or forum") intact.
+ */
+function splitCommaExclusionBoundaries(segment: string): string[] {
+  const parts = segment
+    .split(
+      /,\s+(?=(?:no|none|not|without|never|skip|exclude|omit|drop|avoid|don't|do\s+not|dont|phone[- ]only|email[- ]only|offline[- ]only)\b|(?:[a-z]+\s+){0,2}(?:handled|managed|done|scheduled|booked)\s+(?:only\s+)?(?:by|via|over)\s+(?:phone|email)\b)/i,
+    )
+    .flatMap((part) => {
+      const idx = part.indexOf(', ');
+      if (idx <= 0) {
+        return [part];
+      }
+      const left = part.slice(0, idx).trim();
+      const right = part.slice(idx + 2).trim();
+      if (
+        isLocallyNegatedClause(left) &&
+        (OFFLINE_MANUAL_CHANNEL_RE.test(normalizeTypoText(right)) ||
+          isLocallyNegatedClause(right) ||
+          /^(?:add|include|enable|allow|build|have|show|display|create|keep|make|set|use|just|only|do|provide|need|want|support)\b/i.test(
+            right,
+          ))
+      ) {
+        return [left, ...splitCommaExclusionBoundaries(right)];
+      }
+      return [part];
+    });
+  return parts.map((p) => p.trim()).filter(Boolean);
+}
+
+/** Returns true if a single edit clause expresses an exclusion rather than adding scope. */
+function isLocallyNegatedClause(clause: string): boolean {
+  const norm = normalizeTypoText(clause);
+  if (!norm || NON_EXCLUSION_NEGATED_IDIOM_RE.test(norm)) {
+    return false;
+  }
+  return LOCAL_NEGATION_CLAUSE_RE.test(norm);
+}
+
+/**
+ * Returns true when an edit clause only describes an offline/manual fallback
+ * (e.g. "phone only", "booking handled by phone", "email only") that supports
+ * a companion exclusion or client-excluded online concept.
+ */
+function isOfflineFallbackClause(
+  clause: string,
+  analysis: BriefAnalysis,
+  hasPeerNegation: boolean,
+): boolean {
+  const norm = normalizeTypoText(clause);
+  if (!norm || !OFFLINE_MANUAL_CHANNEL_RE.test(norm)) {
+    return false;
+  }
+  if (!isLocallyNegatedClause(norm) && POSITIVE_DIGITAL_FEATURE_RE.test(norm)) {
+    return false;
+  }
+  if (hasPeerNegation || clientExcludedAnyConcept(analysis, OFFLINE_ALTERNATIVE_CONCEPTS)) {
+    return true;
+  }
+  return false;
+}
+
+function clientExcludedAnyConcept(
+  analysis: BriefAnalysis,
+  targetConcepts: ReadonlySet<string>,
+): boolean {
+  for (const ex of getClientExcludedItems(analysis)) {
+    const exText = stripConditionalSuffix(getEnclosingClauseForItem(ex, analysis));
+    if (detectConceptsInText(exText).some((c) => targetConcepts.has(c.concept))) {
+      return true;
+    }
+    if (ex.key) {
+      const byKey = KEY_TO_CONCEPT.get(ex.key.toLowerCase());
+      if (byKey && targetConcepts.has(byKey.concept)) {
+        return true;
+      }
+    }
+  }
+  for (const neg of getClientNegatedClauses(analysis)) {
+    const negText = stripConditionalSuffix(neg.quote);
+    if (detectConceptsInText(negText).some((c) => targetConcepts.has(c.concept))) {
+      return true;
+    }
+  }
+  return false;
+}
+
+interface ExtractedEditClauses {
   clauses: string[];
+  allClauses: string[];
   isSelfCorrection: boolean;
-} {
+  hasNegatedClause: boolean;
+  allExclusionSupporting: boolean;
+}
+
+function extractPositiveEditClauses(
+  repairedText: string,
+  analysis?: BriefAnalysis,
+): ExtractedEditClauses {
   const selfCorrectionMatch = SELF_CORRECTION_RE.exec(repairedText);
   const working = selfCorrectionMatch
     ? selfCorrectionMatch[1].replace(/,?\s*\binstead\b[.?!]*$/i, '').trim()
@@ -1101,6 +1216,7 @@ function extractPositiveEditClauses(repairedText: string): {
 
   const rawClauses = cleaned
     .split(/(?:[;.]+\s+|,?\s+(?:oh\s+)?and\s+(?:also|then)\s+|\s+and\s+(?:also|then)\s+|,\s+then\s+|,\s+oh\s+and\s+|\s+plus\s+)/i)
+    .flatMap(splitCommaExclusionBoundaries)
     .map((c) =>
       c
         .replace(/^(?:and\s+)?while\s+we(?:'re|\s+are)\s+at\s+it,?\s+/i, '')
@@ -1109,24 +1225,32 @@ function extractPositiveEditClauses(repairedText: string): {
     )
     .filter(Boolean);
 
-  if (rawClauses.length <= 1) {
-    return {
-      clauses: rawClauses,
-      isSelfCorrection: Boolean(selfCorrectionMatch),
-    };
-  }
+  const hasNegatedClause = rawClauses.some((c) => isLocallyNegatedClause(c));
+  const isDeferredOrNegated = (clause: string): boolean => {
+    if (/\bnot\s+today\b/i.test(clause)) {
+      return true;
+    }
+    if (isLocallyNegatedClause(clause)) {
+      return true;
+    }
+    if (analysis && isOfflineFallbackClause(clause, analysis, hasNegatedClause)) {
+      return true;
+    }
+    return false;
+  };
+
+  const positiveClauses = rawClauses.filter((clause) => !isDeferredOrNegated(clause));
+  const allExclusionSupporting =
+    rawClauses.length > 0 &&
+    positiveClauses.length === 0 &&
+    rawClauses.some((c) => isDeferredOrNegated(c));
 
   return {
-    clauses: rawClauses.filter((clause) => {
-      if (/\bnot\s+today\b/i.test(clause)) {
-        return false;
-      }
-      if (/^(?:don't|do\s+not|dont|never|skip|without|exclude)\b/i.test(clause)) {
-        return false;
-      }
-      return true;
-    }),
+    clauses: positiveClauses,
+    allClauses: rawClauses,
     isSelfCorrection: Boolean(selfCorrectionMatch),
+    hasNegatedClause,
+    allExclusionSupporting,
   };
 }
 
@@ -1377,7 +1501,17 @@ function matchesClientCorpus(
   const tokenInCorpus = (t: string): boolean => {
     if (normCorpus.includes(t)) return true;
     const stem = t.replace(/(?:able|ings?|s)$/, '');
-    return stem.length >= 4 && normCorpus.includes(stem);
+    if (stem.length >= 4 && normCorpus.includes(stem)) return true;
+    if (t.endsWith('s') && stem.length >= 3 && containsWholePhrase(normCorpus, stem)) {
+      return true;
+    }
+    if (t === 'clinic' && normEdit.includes('clinic hours') && normCorpus.includes('office hours')) {
+      return true;
+    }
+    if (t === 'office' && normEdit.includes('office hours') && normCorpus.includes('clinic hours')) {
+      return true;
+    }
+    return false;
   };
   if (tokens.length > 0 && tokens.every(tokenInCorpus)) {
     return true;
@@ -1404,20 +1538,27 @@ export function lintScopeEdit(
   const collapsed = trimmed.replace(/\s+/g, ' ');
   const warnings: EditLintWarning[] = [];
   const repairedTrimmed = normalizeTypoText(collapsed);
-  const { clauses: positiveClauses, isSelfCorrection } = extractPositiveEditClauses(repairedTrimmed);
+  const {
+    clauses: positiveClauses,
+    isSelfCorrection,
+    allExclusionSupporting,
+  } = extractPositiveEditClauses(repairedTrimmed, analysis);
   const isCompoundWithPositive =
     positiveClauses.length > 0 &&
-    (isSelfCorrection || /(?:;|and\s+(?:also|then)|,\s*then\b|oh\s+and|\bplus\b)/i.test(repairedTrimmed));
+    (isSelfCorrection ||
+      allExclusionSupporting === false &&
+        /(?:;|and\s+(?:also|then)|,\s*then\b|oh\s+and|\bplus\b|,)/i.test(repairedTrimmed));
   const textForPolarity = isSelfCorrection ? positiveClauses.join('. ') : collapsed;
   const polarity = classifyPolarity(textForPolarity, textForPolarity.length);
   const effectiveExcluded =
     options?.targetScopeTag === 'Excluded' ||
+    allExclusionSupporting ||
     (!isCompoundWithPositive && polarity.scopeTag === 'Excluded') ||
     isDeferredOrNonRequestTurn(repairedTrimmed);
 
   // 1. Check for re-adding client-excluded scope (runs even for Builder Guess notes)
   if (!effectiveExcluded) {
-    const clausesToScan = positiveClauses.length > 0 ? positiveClauses : [repairedTrimmed];
+    const clausesToScan = positiveClauses;
     const excludedItems = getClientExcludedItems(analysis);
     const seenReaddKeys = new Set<string>();
 
@@ -1741,7 +1882,11 @@ export function lintScopeEdit(
     )
   ) {
     const hasClientMessages = analysis.messages.some((m) => m.text.trim().length > 0);
-    if (hasClientMessages && !matchesClientCorpus(trimmed, analysis)) {
+    const unquotedCheckText =
+      positiveClauses.length > 0 && positiveClauses.join(', ').length < repairedTrimmed.length
+        ? positiveClauses.join(', ')
+        : trimmed;
+    if (hasClientMessages && !matchesClientCorpus(unquotedCheckText, analysis)) {
       warnings.push({
         id: `lint-unquoted-${normalizeText(trimmed).slice(0, 24)}`,
         kind: 'unquoted_scope',

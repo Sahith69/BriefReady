@@ -88,7 +88,12 @@ export function formatBriefForCopy(analysis: BriefAnalysis): string {
     }
   }
 
-  if (builderGuesses.length > 0 || builderEdits.length > 0) {
+  const keptWarnings = analysis.keptLintWarnings ?? [];
+  if (
+    builderGuesses.length > 0 ||
+    builderEdits.length > 0 ||
+    keptWarnings.length > 0
+  ) {
     lines.push('');
     lines.push('4. BUILDER GUESSES / EDITS (NOT CONFIRMED BY CLIENT)');
     for (const cardId of builderGuesses) {
@@ -98,6 +103,13 @@ export function formatBriefForCopy(analysis: BriefAnalysis): string {
     }
     for (const edit of builderEdits) {
       lines.push(`- ${CARD_TITLES[edit.cardId]} [Builder edit]: ${sanitizeExportField(edit.text)}`);
+    }
+    for (const kw of keptWarnings) {
+      const origin = kw.sourceLabel ? ` (${sanitizeExportField(kw.sourceLabel)})` : '';
+      const detail = kw.summary ? ` — ${sanitizeExportField(kw.summary)}` : '';
+      lines.push(
+        `- ${CARD_TITLES[kw.cardId]} [Kept despite warning]${origin}: ${sanitizeExportField(kw.editText)}${detail}`,
+      );
     }
   }
 

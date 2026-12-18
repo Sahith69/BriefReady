@@ -95,6 +95,16 @@ export interface ClientMessage {
   text: string;
 }
 
+export type ConflictResolutionAction =
+  | 'kept_original'
+  | 'adopted_reply'
+  | 'marked_unclear';
+
+export interface ConflictResolutionRecord {
+  action: ConflictResolutionAction;
+  decidedAt: string;
+}
+
 export interface ScopeConflict {
   id: string;
   key: string;
@@ -105,7 +115,8 @@ export interface ScopeConflict {
   originalMessageId: string;
   replyQuote: string;
   replyMessageId: string;
-  resolvedAction?: 'kept_original' | 'adopted_reply' | 'marked_unclear';
+  resolvedAction?: ConflictResolutionAction;
+  resolutionHistory?: ConflictResolutionRecord[];
   originalItemSnapshot?: BriefItem;
 }
 
@@ -149,7 +160,19 @@ export interface ReplyLedgerSettledItem {
 export interface ReplyLedgerConflict {
   conflictId: string;
   summary: string;
-  resolvedAction?: 'kept_original' | 'adopted_reply' | 'marked_unclear';
+  resolvedAction?: ConflictResolutionAction;
+  resolutionHistory?: ConflictResolutionRecord[];
+}
+
+export interface KeptLintWarningRecord {
+  id: string;
+  cardId: CardId;
+  itemId?: string;
+  sourceLabel?: string;
+  editText: string;
+  warningKinds: EditLintKind[];
+  summary: string;
+  keptAt: string;
 }
 
 export interface ReplyLedgerEntry {
@@ -175,6 +198,7 @@ export interface BriefAnalysis {
   lastReplyOutcome?: ReplyUpdateOutcome;
   dismissedChecklistSourceIds?: string[];
   replyLedger?: ReplyLedgerEntry[];
+  keptLintWarnings?: KeptLintWarningRecord[];
 }
 
 export interface ScopeBaselineItem {
@@ -191,6 +215,8 @@ export interface ScopeBaselineItem {
 
 export interface ScopeBaseline {
   id: string;
+  version?: number;
+  supersedesBaselineId?: string;
   lockedAt: string;
   included: ScopeBaselineItem[];
   excluded: ScopeBaselineItem[];
@@ -243,6 +269,7 @@ export interface ScopeCreepFinding {
 
 export interface ScopeCreepDiffResult {
   messageText: string;
+  baselineVersion?: number;
   findings: ScopeCreepFinding[];
   hasCreep: boolean;
   hasUnclearShift: boolean;

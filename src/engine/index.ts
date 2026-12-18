@@ -1,6 +1,7 @@
 export {
   createScopeBaseline,
   diffAgainstScopeBaseline,
+  diffBaselineVersions,
   formatScopeReceipt,
   generateScopeCreepReply,
 } from './baseline.ts';
@@ -76,9 +77,11 @@ export type { SampleRequest } from './samples.ts';
 export {
   addChecklistItem,
   editChecklistItem,
+  recordKeptLintWarning,
   removeChecklistItem,
   resolveAmbiguousMatch,
   resolveScopeConflict,
+  resolveUncertainSplit,
   setCardBuilderGuess,
   toggleChecklistItem,
   updateBriefItem,
@@ -92,9 +95,12 @@ export type {
   ChecklistItem,
   ClientMessage,
   ClientQuestion,
+  ConflictResolutionAction,
+  ConflictResolutionRecord,
   EditLintKind,
   EditLintSeverity,
   EditLintWarning,
+  KeptLintWarningRecord,
   PointStatus,
   ProjectMode,
   Provenance,
