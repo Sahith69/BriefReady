@@ -1084,9 +1084,9 @@
 
 .kn-toast {
   position: fixed;
+  top: 16px;
   left: 16px;
   right: 16px;
-  bottom: calc(80px + env(safe-area-inset-bottom, 0px));
   z-index: 40;
   max-width: 380px;
   padding: 11px 14px;
@@ -1099,14 +1099,19 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  pointer-events: none;
   backdrop-filter: blur(8px);
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.6);
+}
+
+.kn-toast button {
+  pointer-events: auto;
 }
 
 @media (min-width: 768px) {
   .kn-toast {
     left: auto;
-    bottom: 24px;
+    top: 16px;
     right: 24px;
   }
 }

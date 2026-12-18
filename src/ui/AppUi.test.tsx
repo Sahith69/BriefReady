@@ -29,6 +29,8 @@ import {
   loadSavedWorkspace,
   loadScopeBaseline,
   loadScopeBaselines,
+  mergeImportedBaselines,
+  parseImportedBaselinesJson,
   reapplyCustomVagueWords,
   resolveInitialWorkspace,
   saveCustomVagueWords,
@@ -718,7 +720,7 @@ describe('BriefReady production UI rendering, persistence, and XSS safety', () =
     );
     expect(panelHtml).toContain('<h2 class="kn-eyebrow">Locked Scope Baseline');
     expect(panelHtml).toContain('badge-pill badge-pill-verified');
-    expect(panelHtml).toContain('Timeline (unclear): Friday');
+    expect(panelHtml).toContain('timeline (unclear) Friday');
     expect(panelHtml).not.toContain('kn-badge');
     expect(panelHtml).not.toContain('kn-quote-block');
     expect(panelHtml).not.toContain('--text-secondary');
@@ -926,5 +928,52 @@ describe('BriefReady production UI rendering, persistence, and XSS safety', () =
       />,
     );
     expect(resolvedReviewHtml).not.toContain('Treat as one clause');
+
+    // 6. ChecklistTab splits Deliverables / Not in scope / Constraints and disables To be confirmed checkboxes
+    const chkHtml = renderToStaticMarkup(
+      <ChecklistTab
+        hasInput
+        analysis={analyzeBriefRequest("Bakery website. No blog. Budget ₹40,000. Launch by 15 Jan 2027.")}
+        onToggleItem={() => {}}
+        onEditItem={() => {}}
+        onAddItem={() => {}}
+        onRemoveItem={() => {}}
+        onCopyText={() => {}}
+        onSwitchTab={() => {}}
+      />,
+    );
+    expect(chkHtml).toContain('Not in scope');
+    expect(chkHtml).toContain('Constraints');
+    expect(chkHtml).toContain('Confirm this item with the client before checking it off');
+
+    // 7. parseImportedBaselinesJson validates schemaVersion=1, rejects extra keys & oversized files, and mergeImportedBaselines renumbers collisions
+    const validJson = JSON.stringify({ schemaVersion: 1, versions: [v1Base] });
+    const okImport = parseImportedBaselinesJson(validJson);
+    expect(okImport.ok).toBe(true);
+    if (okImport.ok) {
+      expect(okImport.versions).toHaveLength(1);
+    }
+
+    const badSchema = parseImportedBaselinesJson(JSON.stringify({ schemaVersion: 2, versions: [v1Base] }));
+    expect(badSchema.ok).toBe(false);
+    if (!badSchema.ok) expect(badSchema.error).toContain('schemaVersion');
+
+    const extraKey = parseImportedBaselinesJson(
+      JSON.stringify({ schemaVersion: 1, versions: [v1Base], unexpected: true }),
+    );
+    expect(extraKey.ok).toBe(false);
+    if (!extraKey.ok) expect(extraKey.error).toContain('unexpected');
+
+    const oversized = parseImportedBaselinesJson('x'.repeat(500_005));
+    expect(oversized.ok).toBe(false);
+
+    // Colliding v1 (different scope) in merge mode must renumber to v2 rather than overwriting v1
+    const otherV1 = createScopeBaseline(analyzeBriefRequest('Dental clinic website. Launch 25 Feb 2027.'), {
+      lockedAt: '2026-12-19T00:00:00.000Z',
+      version: 1,
+    });
+    const merged = mergeImportedBaselines([v1Base], [otherV1]);
+    expect(merged.renumberedCount).toBe(1);
+    expect(merged.versions.map((v) => v.version)).toEqual([1, 2]);
   });
 });

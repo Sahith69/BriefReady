@@ -3,6 +3,7 @@ import {
   diffAgainstScopeBaseline,
   diffBaselineVersions,
   formatScopeReceipt,
+  summarizeBaselineCounts,
 } from '../engine/index.ts';
 import type { ScopeBaseline, ScopeCreepDiffResult } from '../engine/index.ts';
 import { downloadTextFile } from './clipboardExport.ts';
@@ -13,10 +14,20 @@ interface ScopeBaselinePanelProps {
   baseline: ScopeBaseline | null;
   baselineVersions?: ScopeBaseline[];
   activeVersion?: number;
+  canLockNewVersion?: boolean;
+  pendingConflictCount?: number;
   customVagueWords: string[];
   onLockBaseline: () => void;
   onLockNewVersion?: () => void;
   onSelectVersion?: (version: number) => void;
+  onAcknowledgeBaseline?: (
+    version: number,
+    ack: { acknowledgedAt: string; channel: string; confirmationQuote: string },
+  ) => void;
+  onImportBaselines?: (
+    rawJson: string,
+    mode: 'replace' | 'merge',
+  ) => { ok: boolean; error?: string };
   onUnlockBaseline: () => void;
   onCopyText: (label: string, text: string) => void;
 }
@@ -26,10 +37,14 @@ export function ScopeBaselinePanel({
   baseline,
   baselineVersions,
   activeVersion,
+  canLockNewVersion = true,
+  pendingConflictCount = 0,
   customVagueWords,
   onLockBaseline,
   onLockNewVersion,
   onSelectVersion,
+  onAcknowledgeBaseline,
+  onImportBaselines,
   onUnlockBaseline,
   onCopyText,
 }: ScopeBaselinePanelProps) {
@@ -59,6 +74,10 @@ export function ScopeBaselinePanel({
   const [creepInput, setCreepInput] = useState('');
   const [diffResult, setDiffResult] = useState<ScopeCreepDiffResult | null>(null);
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
+  const [ackChannel, setAckChannel] = useState('WhatsApp');
+  const [ackQuote, setAckQuote] = useState('');
+  const [importMode, setImportMode] = useState<'replace' | 'merge'>('merge');
+  const [importError, setImportError] = useState<string | null>(null);
 
   const currentBaselineId = currentBaseline?.id ?? null;
   const currentBaselineVer = currentBaseline?.version ?? 1;
@@ -81,6 +100,11 @@ export function ScopeBaselinePanel({
 
   const receiptText = useMemo(
     () => (currentBaseline ? formatScopeReceipt(currentBaseline) : ''),
+    [currentBaseline],
+  );
+
+  const baselineCounts = useMemo(
+    () => (currentBaseline ? summarizeBaselineCounts(currentBaseline) : null),
     [currentBaseline],
   );
 
@@ -149,7 +173,7 @@ export function ScopeBaselinePanel({
             </button>
           ) : (
             <>
-              {onLockNewVersion && (
+              {onLockNewVersion && canLockNewVersion && (
                 <button
                   type="button"
                   className="btn-primary btn-sm"
@@ -190,6 +214,47 @@ export function ScopeBaselinePanel({
               <button
                 type="button"
                 className="btn-secondary btn-sm"
+                onClick={() =>
+                  downloadTextFile(
+                    `briefready-baselines-v${currentBaselineVer}.json`,
+                    JSON.stringify(
+                      { schemaVersion: 1, versions },
+                      null,
+                      2,
+                    ),
+                  )
+                }
+              >
+                <DownloadIcon />
+                <span>Export .json</span>
+              </button>
+              {onImportBaselines && (
+                <label className="btn-secondary btn-sm" style={{ cursor: 'pointer' }}>
+                  <span>Import .json ({importMode})</span>
+                  <input
+                    type="file"
+                    accept="application/json,.json"
+                    style={{ display: 'none' }}
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (!file) return;
+                      const reader = new FileReader();
+                      reader.onload = () => {
+                        const res = onImportBaselines(
+                          String(reader.result ?? ''),
+                          importMode,
+                        );
+                        setImportError(res.ok ? null : (res.error ?? 'Import failed.'));
+                      };
+                      reader.readAsText(file);
+                      e.target.value = '';
+                    }}
+                  />
+                </label>
+              )}
+              <button
+                type="button"
+                className="btn-secondary btn-sm"
                 onClick={() => {
                   setDiffResult(null);
                   setReplyDrafts({});
@@ -202,6 +267,24 @@ export function ScopeBaselinePanel({
           )}
         </div>
       </div>
+
+      {pendingConflictCount > 0 && (
+        <div
+          className="kn-well"
+          style={{
+            marginBottom: '12px',
+            borderColor: 'var(--amber-bd)',
+            color: 'var(--amber-fg)',
+            fontSize: '0.82rem',
+          }}
+        >
+          <strong>Warning:</strong> {pendingConflictCount}{' '}
+          {pendingConflictCount === 1
+            ? 'conflict is unresolved or the client has not been informed yet'
+            : 'conflicts are unresolved or the client has not been informed yet'}
+          . Resolve and confirm in Questions &amp; Replies before relying on this baseline.
+        </div>
+      )}
 
       {!currentBaseline ? (
         <div
@@ -241,16 +324,20 @@ export function ScopeBaselinePanel({
               </div>
             )}
             <span className="font-mono" style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
-              {currentBaseline.included.length} included · {currentBaseline.excluded.length} excluded
+              {baselineCounts?.deliverablesCount ?? 0}{' '}
+              {(baselineCounts?.deliverablesCount ?? 0) === 1 ? 'deliverable' : 'deliverables'} ·{' '}
+              {baselineCounts?.excludedCount ?? 0} excluded
               {currentBaseline.unclear.length > 0
                 ? ` · ${currentBaseline.unclear.length} still open`
                 : ''}
+              {currentBaseline.numericBudget
+                ? ` · budget ${currentBaseline.numericBudget.quote.replace(/^budget\s+/i, '')}`
+                : ''}
               {currentBaseline.explicitDate
-                ? ` · Date: ${currentBaseline.explicitDate.quote}`
+                ? ` · target ${currentBaseline.explicitDate.quote}`
                 : currentBaseline.relativeDeadline
-                  ? ` · Timeline (unclear): ${currentBaseline.relativeDeadline.quote}`
+                  ? ` · timeline (unclear) ${currentBaseline.relativeDeadline.quote}`
                   : ''}
-              {currentBaseline.numericBudget ? ` · Budget: ${currentBaseline.numericBudget.quote}` : ''}
             </span>
           </div>
 
@@ -266,6 +353,80 @@ export function ScopeBaselinePanel({
                   </li>
                 ))}
               </ul>
+            </div>
+          )}
+
+          {onAcknowledgeBaseline && (
+            <div className="kn-well" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              <div className="kn-row-between">
+                <span className="kn-row-wrap">
+                  {currentBaseline.clientAcknowledged ? (
+                    <span className="badge-pill badge-pill-verified">
+                      Acknowledged (as entered by builder)
+                    </span>
+                  ) : (
+                    <span className="badge-pill badge-pill-warning">
+                      Not acknowledged by client
+                    </span>
+                  )}
+                  <span className="kn-caption font-mono">
+                    {currentBaseline.clientAcknowledged
+                      ? `${currentBaseline.clientAcknowledged.channel} · ${currentBaseline.clientAcknowledged.acknowledgedAt.slice(0, 10)}: "${currentBaseline.clientAcknowledged.confirmationQuote}"`
+                      : 'Builder-only snapshot — enter client confirmation below when received'}
+                  </span>
+                </span>
+                {onImportBaselines && (
+                  <button
+                    type="button"
+                    className="btn-secondary btn-sm"
+                    onClick={() =>
+                      setImportMode((m) => (m === 'merge' ? 'replace' : 'merge'))
+                    }
+                  >
+                    Import mode: {importMode}
+                  </button>
+                )}
+              </div>
+              <div className="kn-row-wrap">
+                <select
+                  aria-label="Acknowledgement channel"
+                  className="kn-select"
+                  value={ackChannel}
+                  onChange={(e) => setAckChannel(e.target.value)}
+                >
+                  <option value="WhatsApp">WhatsApp</option>
+                  <option value="Email">Email</option>
+                  <option value="Call / Meeting">Call / Meeting</option>
+                </select>
+                <input
+                  type="text"
+                  className="kn-input"
+                  style={{ flex: 1, minWidth: '180px' }}
+                  placeholder="Paste client confirmation quote (e.g. Yes, agreed!)"
+                  value={ackQuote}
+                  onChange={(e) => setAckQuote(e.target.value)}
+                />
+                <button
+                  type="button"
+                  className="btn-secondary btn-sm"
+                  disabled={!ackQuote.trim()}
+                  onClick={() => {
+                    onAcknowledgeBaseline(currentBaselineVer, {
+                      acknowledgedAt: new Date().toISOString(),
+                      channel: ackChannel,
+                      confirmationQuote: ackQuote.trim(),
+                    });
+                    setAckQuote('');
+                  }}
+                >
+                  Save Acknowledgement
+                </button>
+              </div>
+              {importError && (
+                <p role="alert" className="kn-field-error">
+                  {importError}
+                </p>
+              )}
             </div>
           )}
 
@@ -445,6 +606,11 @@ export function ScopeBaselinePanel({
                               }))
                             }
                           />
+                          {finding.changeRequestDraft && (
+                            <p className="kn-caption font-mono" style={{ marginTop: '4px' }}>
+                              {finding.changeRequestDraft}
+                            </p>
+                          )}
                         </div>
                       </div>
                     );

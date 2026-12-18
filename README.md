@@ -53,14 +53,14 @@ BriefReady turns a vague client email or chat message into a structured project 
 
 ## Project Layout
 
-Total automated test suite: **`14` Vitest test files (`163` tests total)** — `13` engine test files (`144` tests) in `src/engine/` plus `1` UI test file (`19` tests) in `src/ui/`.
+Total automated test suite: **`14` Vitest test files (`166` tests total)** — `13` engine test files (`147` tests) in `src/engine/` plus `1` UI test file (`19` tests) in `src/ui/`.
 
 ```text
 src/
 ├── App.tsx                     # Root WorkspaceErrorBoundary + AppShell mount
 ├── App.css                     # Workspace layout, responsive grid, focus/contrast styles
 ├── index.css                   # Theme tokens, typography, reduced-motion defaults
-├── engine/                     # Deterministic rule & verification engine (13 test files, 144 tests)
+├── engine/                     # Deterministic rule & verification engine (13 test files, 147 tests)
 │   ├── index.ts                # Public barrel exports for UI and test suites
 │   ├── types.ts                # BriefAnalysis, ScopeCard, Ledger, Linter & Baseline types
 │   ├── lexicon.ts              # Compiled 1,372-phrase goal, feature & vague-wording lexicon
@@ -107,7 +107,7 @@ src/
 ```bash
 npm install      # Install dependencies
 npm run dev      # Start local Vite dev server
-npm test         # Run all 14 Vitest test files (163 tests total)
+npm test         # Run all 14 Vitest test files (166 tests total)
 npm run lint     # Lint all TypeScript/TSX files with Oxlint
 npm run build    # Type-check and build production bundle into dist/
 npm run preview  # Serve built production bundle locally

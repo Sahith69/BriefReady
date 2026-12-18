@@ -18,6 +18,7 @@ interface RepliesTabProps {
     conflictId: string,
     action: 'kept_original' | 'adopted_reply' | 'marked_unclear',
   ) => void;
+  onMarkConflictInformed?: (conflictId: string) => void;
   onCopyText: (label: string, text: string) => void;
   onSwitchTab: (tab: KnockTabId) => void;
 }
@@ -27,6 +28,7 @@ export function RepliesTab({
   analysis,
   onApplyReply,
   onResolveConflict,
+  onMarkConflictInformed,
   onCopyText,
   onSwitchTab,
 }: RepliesTabProps) {
@@ -396,11 +398,54 @@ export function RepliesTab({
                   {conflict.summary}
                 </h3>
                 {conflict.resolvedAction && (
-                  <span className="badge-pill badge-pill-verified">
-                    Resolved: {conflict.resolvedAction.replace('_', ' ')}
+                  <span
+                    className={`badge-pill ${
+                      conflict.resolvedAction === 'kept_original' &&
+                      conflict.clientInformed === false
+                        ? 'badge-pill-warning'
+                        : 'badge-pill-verified'
+                    }`}
+                  >
+                    {conflict.resolvedAction === 'kept_original' &&
+                    conflict.clientInformed === false
+                      ? 'Kept original · Client not yet informed'
+                      : `Resolved: ${conflict.resolvedAction.replace('_', ' ')}`}
                   </span>
                 )}
               </div>
+
+              {conflict.resolvedAction === 'kept_original' &&
+                conflict.confirmationDraft && (
+                  <div className="kn-well" style={{ marginTop: '8px', fontSize: '0.82rem' }}>
+                    <div className="kn-row-between" style={{ marginBottom: '4px' }}>
+                      <span className="kn-caption font-mono">
+                        Send confirmation to client:
+                      </span>
+                      <div className="kn-row-wrap">
+                        <button
+                          type="button"
+                          className="btn-secondary btn-sm"
+                          onClick={() =>
+                            onCopyText('Conflict Confirmation', conflict.confirmationDraft!)
+                          }
+                        >
+                          <CopyIcon />
+                          <span>Copy Confirmation</span>
+                        </button>
+                        {conflict.clientInformed === false && onMarkConflictInformed && (
+                          <button
+                            type="button"
+                            className="btn-primary btn-sm"
+                            onClick={() => onMarkConflictInformed(conflict.id)}
+                          >
+                            <span>I sent it</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                    <p style={{ color: 'var(--text-body)' }}>{conflict.confirmationDraft}</p>
+                  </div>
+                )}
 
               <div className="kn-conflict-grid">
                 <div className="kn-conflict-pane">

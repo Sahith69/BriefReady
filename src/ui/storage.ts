@@ -1,6 +1,7 @@
 import {
   CARD_ORDER,
   analyzeBriefRequest,
+  areBaselinesCanonicallyEqual,
   createSourceIndex,
   extractClaimsFromSegment,
   recomputeAnalysis,
@@ -272,6 +273,10 @@ function isValidConflict(conflict: unknown): boolean {
       isValidBriefItem(conflict.originalItemSnapshot)) &&
     (conflict.resolvedAction === undefined ||
       VALID_CONFLICT_ACTIONS.has(conflict.resolvedAction as ConflictResolutionAction)) &&
+    (conflict.confirmationDraft === undefined ||
+      typeof conflict.confirmationDraft === 'string') &&
+    (conflict.clientInformed === undefined ||
+      typeof conflict.clientInformed === 'boolean') &&
     isValidResolutionHistory(conflict.resolutionHistory)
   );
 }
@@ -550,8 +555,17 @@ function isValidScopeBaseline(parsed: unknown): parsed is ScopeBaseline {
       (typeof parsed.version === 'number' &&
         Number.isSafeInteger(parsed.version) &&
         parsed.version >= 1)) &&
+    (parsed.schemaVersion === undefined ||
+      (typeof parsed.schemaVersion === 'number' &&
+        Number.isSafeInteger(parsed.schemaVersion) &&
+        parsed.schemaVersion >= 1)) &&
     (parsed.supersedesBaselineId === undefined ||
       typeof parsed.supersedesBaselineId === 'string') &&
+    (parsed.clientAcknowledged === undefined ||
+      (isPlainRecord(parsed.clientAcknowledged) &&
+        typeof parsed.clientAcknowledged.acknowledgedAt === 'string' &&
+        typeof parsed.clientAcknowledged.channel === 'string' &&
+        typeof parsed.clientAcknowledged.confirmationQuote === 'string')) &&
     Array.isArray(parsed.included) &&
     Array.isArray(parsed.excluded) &&
     Array.isArray(parsed.deferred) &&
@@ -691,6 +705,171 @@ export function saveScopeBaseline(
   } catch {
     return false;
   }
+}
+
+export function exportBaselinesJson(versions: ScopeBaseline[]): string {
+  return JSON.stringify(
+    {
+      schemaVersion: 1,
+      exportedAt: new Date().toISOString(),
+      versions: versions.slice(-MAX_BASELINE_VERSIONS),
+    },
+    null,
+    2,
+  );
+}
+
+const ALLOWED_EXPORT_WRAPPER_KEYS = new Set([
+  'schemaVersion',
+  'exportedAt',
+  'versions',
+]);
+const ALLOWED_BASELINE_KEYS = new Set([
+  'id',
+  'version',
+  'schemaVersion',
+  'supersedesBaselineId',
+  'lockedAt',
+  'included',
+  'excluded',
+  'deferred',
+  'unclear',
+  'explicitDate',
+  'relativeDeadline',
+  'numericBudget',
+  'rawNegatedClauses',
+  'sourceMessages',
+  'clientAcknowledged',
+]);
+const ALLOWED_ACK_KEYS = new Set([
+  'acknowledgedAt',
+  'channel',
+  'confirmationQuote',
+]);
+
+function findUnexpectedKey(
+  record: Record<string, unknown>,
+  allowed: ReadonlySet<string>,
+): string | null {
+  for (const key of Object.keys(record)) {
+    if (!allowed.has(key)) {
+      return key;
+    }
+  }
+  return null;
+}
+
+export type ParseBaselineImportResult =
+  | { ok: true; activeVersion: number; versions: ScopeBaseline[] }
+  | { ok: false; error: string };
+
+export function parseImportedBaselinesJson(raw: string): ParseBaselineImportResult {
+  if (!raw || !raw.trim()) {
+    return { ok: false, error: 'Imported file is empty.' };
+  }
+  if (raw.length > MAX_STORAGE_BYTES) {
+    return { ok: false, error: 'Imported file exceeds 500 KB limit.' };
+  }
+  let parsed: unknown;
+  try {
+    parsed = safeJsonParse(raw);
+  } catch {
+    return { ok: false, error: 'Invalid JSON file.' };
+  }
+  if (!isPlainRecord(parsed)) {
+    return { ok: false, error: 'Imported payload must be a JSON object.' };
+  }
+  const extraTop = findUnexpectedKey(parsed, ALLOWED_EXPORT_WRAPPER_KEYS);
+  if (extraTop) {
+    return { ok: false, error: `Unexpected field "${extraTop}" in baseline JSON.` };
+  }
+  if (parsed.schemaVersion !== 1) {
+    return {
+      ok: false,
+      error: `Unsupported schemaVersion (${String(parsed.schemaVersion ?? 'missing')}; expected 1).`,
+    };
+  }
+  if (!Array.isArray(parsed.versions) || parsed.versions.length === 0) {
+    return { ok: false, error: 'Imported file contains no baseline versions.' };
+  }
+  if (parsed.versions.length > MAX_BASELINE_VERSIONS) {
+    return {
+      ok: false,
+      error: `Too many baseline versions (max ${MAX_BASELINE_VERSIONS}).`,
+    };
+  }
+  for (const entry of parsed.versions) {
+    if (!isPlainRecord(entry)) {
+      return { ok: false, error: 'Baseline version entry must be an object.' };
+    }
+    const extraBaselineKey = findUnexpectedKey(entry, ALLOWED_BASELINE_KEYS);
+    if (extraBaselineKey) {
+      return {
+        ok: false,
+        error: `Unexpected field "${extraBaselineKey}" in baseline entry.`,
+      };
+    }
+    if (entry.clientAcknowledged !== undefined && isPlainRecord(entry.clientAcknowledged)) {
+      const extraAckKey = findUnexpectedKey(entry.clientAcknowledged, ALLOWED_ACK_KEYS);
+      if (extraAckKey) {
+        return {
+          ok: false,
+          error: `Unexpected field "${extraAckKey}" in clientAcknowledged.`,
+        };
+      }
+    }
+    if (!isValidScopeBaseline(entry)) {
+      return { ok: false, error: 'Invalid baseline entry structure or field types.' };
+    }
+  }
+  const versions = parsed.versions as unknown as ScopeBaseline[];
+  return {
+    ok: true,
+    activeVersion: versions[versions.length - 1]?.version ?? 1,
+    versions,
+  };
+}
+
+/**
+ * Merges imported baselines without silently overwriting existing colliding versions:
+ * identical canonical snapshots are deduplicated, while differing collisions are
+ * cleanly renumbered to the next available version.
+ */
+export function mergeImportedBaselines(
+  existing: ScopeBaseline[],
+  imported: ScopeBaseline[],
+): { versions: ScopeBaseline[]; activeVersion: number; renumberedCount: number } {
+  const merged = [...existing];
+  let nextVer = merged.reduce((max, b) => Math.max(max, b.version ?? 1), 0) + 1;
+  let renumberedCount = 0;
+
+  for (const inc of imported) {
+    const incVer = inc.version ?? 1;
+    const sameVersion = merged.find((b) => (b.version ?? 1) === incVer);
+    if (!sameVersion) {
+      merged.push(inc);
+      nextVer = Math.max(nextVer, incVer + 1);
+      continue;
+    }
+    if (areBaselinesCanonicallyEqual(sameVersion, inc)) {
+      continue;
+    }
+    const assignedVer = nextVer;
+    nextVer += 1;
+    renumberedCount += 1;
+    merged.push({
+      ...inc,
+      id: `baseline-v${assignedVer}-imported`,
+      version: assignedVer,
+    });
+  }
+
+  const trimmed = merged.slice(-MAX_BASELINE_VERSIONS);
+  return {
+    versions: trimmed,
+    activeVersion: trimmed[trimmed.length - 1]?.version ?? 1,
+    renumberedCount,
+  };
 }
 
 export function clearScopeBaseline(

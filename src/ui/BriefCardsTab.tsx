@@ -457,7 +457,10 @@ export function BriefCardsTab({
 
                               {item.quote && (
                                 <div className="kn-quote-cite">
-                                  [{msgLabel}] "{item.quote}"
+                                  [{msgLabel}] Client said &ldquo;{item.quote}&rdquo;
+                                  {item.quote.trim().toLowerCase() !== item.text.trim().toLowerCase()
+                                    ? ` (mapped to: ${item.text})`
+                                    : ''}
                                 </div>
                               )}
 

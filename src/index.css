@@ -10,8 +10,8 @@
 
   --text: #f7f9fa;
   --text-body: #cdd1db;
-  --text-muted: #afb5c2;
-  --text-faint: #9ca3b0;
+  --text-muted: #b6bcc8;
+  --text-faint: #b2b9c6;
 
   --accent: #5e6ad2;
   --accent-btn-top: #4d59c4;
@@ -31,7 +31,7 @@
   --amber-bg: rgba(245, 158, 11, 0.12);
   --amber-bd: rgba(245, 158, 11, 0.28);
 
-  --rose-fg: #fb7185;
+  --rose-fg: #fda4af;
   --rose-bg: rgba(244, 63, 94, 0.12);
   --rose-bd: rgba(244, 63, 94, 0.28);
 

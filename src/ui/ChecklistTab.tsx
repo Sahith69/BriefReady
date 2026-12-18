@@ -82,9 +82,28 @@ export function ChecklistTab({
   const restoreRemoveFocusIdxRef = useRef<number | null>(null);
 
   const checklistCopy = useMemo(() => formatChecklistForCopy(analysis), [analysis]);
-  const completedCount = useMemo(
-    () => analysis.checklist.filter((c) => c.checked).length,
+  const isConstraintRow = (row: ChecklistItem): boolean =>
+    row.cardId === 'deadline' || /^budget(?:\s+constraint)?:/i.test(row.text);
+  const isNotInScopeRow = (row: ChecklistItem): boolean =>
+    row.scopeTag === 'Excluded' || row.scopeTag === 'Deferred';
+  const deliverableRows = useMemo(
+    () =>
+      analysis.checklist.filter(
+        (c) => !isConstraintRow(c) && !isNotInScopeRow(c),
+      ),
     [analysis.checklist],
+  );
+  const notInScopeRows = useMemo(
+    () => analysis.checklist.filter(isNotInScopeRow),
+    [analysis.checklist],
+  );
+  const constraintRows = useMemo(
+    () => analysis.checklist.filter((c) => !isNotInScopeRow(c) && isConstraintRow(c)),
+    [analysis.checklist],
+  );
+  const completedCount = useMemo(
+    () => deliverableRows.filter((c) => c.checked).length,
+    [deliverableRows],
   );
 
   const editingRow = editingId
@@ -224,8 +243,8 @@ export function ChecklistTab({
             <h2 className="kn-eyebrow">Deliverables Checklist</h2>
             <p className="kn-muted" style={{ marginTop: '4px' }}>
               {hasInput
-                ? `${completedCount} of ${analysis.checklist.length} completed · Open items stay marked To be confirmed.`
-                : '0 of 0 completed · Paste a client request to populate deliverables.'}
+                ? `${completedCount} of ${deliverableRows.length} deliverables completed · Unconfirmed items stay disabled until confirmed.`
+                : '0 of 0 deliverables completed · Paste a client request to populate deliverables.'}
             </p>
           </div>
           <div className="kn-row-wrap">
@@ -320,11 +339,12 @@ export function ChecklistTab({
               tabIndex={-1}
               className="kn-eyebrow"
             >
-              Deliverables ({analysis.checklist.length})
+              Deliverables ({deliverableRows.length})
             </h2>
 
-            {analysis.checklist.map((row) => {
+            {deliverableRows.map((row) => {
               const editErrId = `chk-edit-err-${row.id}`;
+              const isConfirmed = row.status === 'Confirmed';
               const dismissalWarning =
                 pendingDismissId === row.id
                   ? lintChecklistDismissal(row, analysis)
@@ -497,6 +517,12 @@ export function ChecklistTab({
                       <input
                         type="checkbox"
                         checked={row.checked}
+                        disabled={!isConfirmed}
+                        title={
+                          isConfirmed
+                            ? undefined
+                            : 'Confirm this item with the client before checking it off'
+                        }
                         onChange={() => onToggleItem(row.id)}
                         style={{
                           marginTop: '3px',
@@ -504,6 +530,7 @@ export function ChecklistTab({
                           height: '18px',
                           flexShrink: 0,
                           accentColor: '#5e6ad2',
+                          cursor: isConfirmed ? 'pointer' : 'not-allowed',
                         }}
                       />
                       <span
@@ -526,6 +553,34 @@ export function ChecklistTab({
                 </div>
               );
             })}
+
+            {notInScopeRows.length > 0 && (
+              <div className="kn-stack-sm" style={{ marginTop: '12px' }}>
+                <h3 className="kn-eyebrow">Not in scope ({notInScopeRows.length})</h3>
+                {notInScopeRows.map((row) => (
+                  <div key={row.id} className="kn-well">
+                    <div className="kn-row-between">
+                      <span className="kn-check-text">{row.text}</span>
+                      <StatusBadge visual={getChecklistVisual(row)} />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {constraintRows.length > 0 && (
+              <div className="kn-stack-sm" style={{ marginTop: '12px' }}>
+                <h3 className="kn-eyebrow">Constraints ({constraintRows.length})</h3>
+                {constraintRows.map((row) => (
+                  <div key={row.id} className="kn-well">
+                    <div className="kn-row-between">
+                      <span className="kn-check-text">{row.text}</span>
+                      <StatusBadge visual={getChecklistVisual(row)} />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
 
           <form className="linear-card kn-card-pad kn-stack-sm" onSubmit={handleAdd}>

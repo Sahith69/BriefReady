@@ -5,10 +5,12 @@ import {
   addChecklistItem,
   analyzeBriefRequest,
   applyClientReply,
+  areBaselinesCanonicallyEqual,
   createScopeBaseline,
   editChecklistItem,
   formatBriefForCopy,
   formatQuestionsForCopy,
+  markConflictClientInformed,
   recordKeptLintWarning,
   removeChecklistItem,
   resolveAmbiguousMatch,
@@ -41,6 +43,8 @@ import {
   loadCustomVagueWords,
   loadSavedWorkspace,
   loadScopeBaselines,
+  mergeImportedBaselines,
+  parseImportedBaselinesJson,
   reapplyCustomVagueWords,
   resolveInitialWorkspace,
   saveCustomVagueWords,
@@ -195,7 +199,7 @@ export function AppShell() {
     if (!toast || toast.sticky || toastHovered) {
       return;
     }
-    const timer = setTimeout(() => setToast(null), 4000);
+    const timer = setTimeout(() => setToast(null), 2800);
     return () => clearTimeout(timer);
   }, [toast, toastHovered]);
 
@@ -405,21 +409,42 @@ export function AppShell() {
           : 'All 6 scope areas have confirmed direction backed by verbatim client quotes.'
         : 'Client wording matched to verbatim quotes. Unclear wording and missing decisions stay separate until confirmed.';
 
-  const countForTab = (id: KnockTabId): number => {
+  const badgeForTab = (id: KnockTabId): { text: string; isAlert?: boolean } | null => {
     if (!hasActiveWorkspace) {
-      return 0;
+      return null;
     }
     switch (id) {
       case 'review':
-        return unclearCount;
-      case 'brief':
-        return confirmedCount;
-      case 'checklist':
-        return analysis.checklist.length;
-      case 'replies':
-        return analysis.questions.length;
+        return { text: unclearCount > 0 ? String(unclearCount) : '✓' };
+      case 'brief': {
+        const openCards = Math.max(0, CARD_ORDER.length - settledCardCount);
+        return { text: openCards > 0 ? String(openCards) : '✓' };
+      }
+      case 'checklist': {
+        const openDeliverables = analysis.checklist.filter(
+          (c) =>
+            c.status === 'To be confirmed' &&
+            c.scopeTag !== 'Excluded' &&
+            c.scopeTag !== 'Deferred' &&
+            c.cardId !== 'deadline' &&
+            !/^budget(?:\s+constraint)?:/i.test(c.text),
+        ).length;
+        return { text: openDeliverables > 0 ? String(openDeliverables) : '✓' };
+      }
+      case 'replies': {
+        const pendingTotal = analysis.questions.length + openConflictCount;
+        return {
+          text: pendingTotal > 0 ? (openConflictCount > 0 ? `! ${pendingTotal}` : String(pendingTotal)) : '✓',
+          isAlert: openConflictCount > 0,
+        };
+      }
       case 'baseline':
-        return baselineVersions.length;
+        return {
+          text:
+            baselineVersions.length > 0
+              ? `v${latestBaselineVersion}`
+              : 'Unlocked',
+        };
     }
   };
 
@@ -501,8 +526,8 @@ export function AppShell() {
         >
           {NAV_TABS.map((tab, idx) => {
             const isSelected = activeTab === tab.id;
-            const count = countForTab(tab.id);
-            const hasConflictAlert = tab.id === 'replies' && openConflictCount > 0;
+            const badge = badgeForTab(tab.id);
+            const hasConflictAlert = Boolean(badge?.isAlert);
             return (
               <button
                 key={tab.id}
@@ -527,14 +552,16 @@ export function AppShell() {
                   {iconForTab(tab.id)}
                   <span>{tab.label}</span>
                 </span>
-                <span className={`kn-nav-count${hasConflictAlert ? ' is-alert' : ''}`}>
-                  {hasConflictAlert ? `! ${count}` : count}
-                  {hasConflictAlert && (
-                    <span className="sr-only">
-                      , {openConflictCount} open conflict(s)
-                    </span>
-                  )}
-                </span>
+                {badge && (
+                  <span className={`kn-nav-count${hasConflictAlert ? ' is-alert' : ''}`}>
+                    {badge.text}
+                    {hasConflictAlert && (
+                      <span className="sr-only">
+                        , {openConflictCount} open conflict(s)
+                      </span>
+                    )}
+                  </span>
+                )}
               </button>
             );
           })}
@@ -813,6 +840,12 @@ export function AppShell() {
                     );
                     announce(`Conflict updated: ${action.replace('_', ' ')}.`);
                   }}
+                  onMarkConflictInformed={(conflictId) => {
+                    updateAnalysis((prev) =>
+                      markConflictClientInformed(prev, conflictId),
+                    );
+                    showNotice('Marked client informed for conflict confirmation.');
+                  }}
                   onCopyText={handleCopyText}
                   onSwitchTab={(tab) => handleSwitchTab(tab, true)}
                 />
@@ -824,10 +857,67 @@ export function AppShell() {
                   baseline={activeScopeBaseline}
                   baselineVersions={baselineVersions}
                   activeVersion={activeBaselineVersion}
+                  canLockNewVersion={
+                    baselineVersions.length === 0 ||
+                    !areBaselinesCanonicallyEqual(
+                      createScopeBaseline(analysis),
+                      baselineVersions[baselineVersions.length - 1],
+                    )
+                  }
+                  pendingConflictCount={
+                    analysis.conflicts.filter(
+                      (c) => !c.resolvedAction || c.clientInformed === false,
+                    ).length
+                  }
                   customVagueWords={customVagueWords}
                   onLockBaseline={handleLockBaseline}
                   onLockNewVersion={handleLockBaseline}
                   onSelectVersion={handleSelectBaselineVersion}
+                  onAcknowledgeBaseline={(version, ack) => {
+                    const nextVersions = baselineVersions.map((b) =>
+                      (b.version ?? 1) === version
+                        ? { ...b, clientAcknowledged: ack }
+                        : b,
+                    );
+                    setBaselineVersions(nextVersions);
+                    saveScopeBaselines({
+                      activeVersion: activeBaselineVersion,
+                      versions: nextVersions,
+                    });
+                    showNotice(`Saved client acknowledgement on baseline v${version}.`);
+                  }}
+                  onImportBaselines={(rawJson, mode) => {
+                    const parsed = parseImportedBaselinesJson(rawJson);
+                    if (!parsed.ok) {
+                      return { ok: false, error: parsed.error };
+                    }
+                    if (mode === 'replace') {
+                      setBaselineVersions(parsed.versions);
+                      setActiveBaselineVersion(parsed.activeVersion);
+                      saveScopeBaselines({
+                        activeVersion: parsed.activeVersion,
+                        versions: parsed.versions,
+                      });
+                      showNotice(`Replaced baselines with ${parsed.versions.length} imported version(s).`);
+                      return { ok: true };
+                    }
+                    const merged = mergeImportedBaselines(
+                      baselineVersions,
+                      parsed.versions,
+                    );
+                    setBaselineVersions(merged.versions);
+                    setActiveBaselineVersion(merged.activeVersion);
+                    saveScopeBaselines({
+                      activeVersion: merged.activeVersion,
+                      versions: merged.versions,
+                    });
+                    showNotice(
+                      merged.renumberedCount > 0
+                        ? `Merged baselines (${merged.renumberedCount} colliding version renumbered).`
+                        : `Merged ${parsed.versions.length} imported baseline(s).`,
+                    );
+                    return { ok: true };
+                  }}
                   onUnlockBaseline={handleUnlockBaseline}
                   onCopyText={handleCopyText}
                 />
@@ -874,8 +964,8 @@ export function AppShell() {
       >
         {NAV_TABS.map((tab, idx) => {
           const isSelected = activeTab === tab.id;
-          const count = countForTab(tab.id);
-          const hasConflictAlert = tab.id === 'replies' && openConflictCount > 0;
+          const badge = badgeForTab(tab.id);
+          const hasConflictAlert = Boolean(badge?.isAlert);
           return (
             <button
               key={tab.id}
@@ -898,7 +988,8 @@ export function AppShell() {
             >
               {iconForTab(tab.id)}
               <span>
-                {tab.shortLabel} ({hasConflictAlert ? `! ${count}` : count})
+                {tab.shortLabel}
+                {badge ? ` (${badge.text})` : ''}
                 {hasConflictAlert && (
                   <span className="sr-only">
                     , {openConflictCount} open conflict(s)
