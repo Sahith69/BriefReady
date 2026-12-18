@@ -1909,6 +1909,8 @@ export const LEXICON_VAGUE_DEFS: readonly LexiconVagueDef[] = [
     phrases: [
       'mast',
       'jhakaas',
+      'badhiya',
+      'badiya',
       'bindaas',
       'zabardast',
       'shaandar',
