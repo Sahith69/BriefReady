@@ -13,6 +13,8 @@ import type {
   BriefItem,
   CardId,
   CardReadiness,
+  ConflictResolutionAction,
+  KeptLintWarningRecord,
   PointStatus,
   Provenance,
   ScopeBaseline,
@@ -23,8 +25,16 @@ import type {
 const STORAGE_KEY = 'briefready.workspace.v1';
 const CUSTOM_VAGUE_STORAGE_KEY = 'briefready.customVagueWords.v1';
 const BASELINE_STORAGE_KEY = 'briefready.scopeBaseline.v1';
+const BASELINE_VERSIONS_STORAGE_KEY = 'briefready.scopeBaselineVersions.v1';
 const MAX_STORAGE_BYTES = 500_000;
+const MAX_BASELINE_VERSIONS = 20;
 const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+const VALID_CONFLICT_ACTIONS = new Set<ConflictResolutionAction>([
+  'kept_original',
+  'adopted_reply',
+  'marked_unclear',
+]);
 
 const VALID_CARD_IDS = new Set<string>(CARD_ORDER);
 const VALID_POINT_STATUS = new Set<PointStatus>(['Confirmed', 'Unclear', 'Missing']);
@@ -209,6 +219,40 @@ function isValidQuestion(q: unknown): boolean {
   );
 }
 
+function isValidResolutionHistory(history: unknown): boolean {
+  if (history === undefined) {
+    return true;
+  }
+  if (!Array.isArray(history)) {
+    return false;
+  }
+  return history.every(
+    (rec) =>
+      isPlainRecord(rec) &&
+      typeof rec.action === 'string' &&
+      VALID_CONFLICT_ACTIONS.has(rec.action as ConflictResolutionAction) &&
+      typeof rec.decidedAt === 'string',
+  );
+}
+
+function isValidKeptLintWarning(record: unknown): record is KeptLintWarningRecord {
+  if (!isPlainRecord(record)) {
+    return false;
+  }
+  return (
+    typeof record.id === 'string' &&
+    typeof record.cardId === 'string' &&
+    VALID_CARD_IDS.has(record.cardId) &&
+    (record.itemId === undefined || typeof record.itemId === 'string') &&
+    (record.sourceLabel === undefined || typeof record.sourceLabel === 'string') &&
+    typeof record.editText === 'string' &&
+    Array.isArray(record.warningKinds) &&
+    record.warningKinds.every((k) => typeof k === 'string') &&
+    typeof record.summary === 'string' &&
+    typeof record.keptAt === 'string'
+  );
+}
+
 function isValidConflict(conflict: unknown): boolean {
   if (!isPlainRecord(conflict)) {
     return false;
@@ -227,9 +271,8 @@ function isValidConflict(conflict: unknown): boolean {
     (conflict.originalItemSnapshot === undefined ||
       isValidBriefItem(conflict.originalItemSnapshot)) &&
     (conflict.resolvedAction === undefined ||
-      conflict.resolvedAction === 'kept_original' ||
-      conflict.resolvedAction === 'adopted_reply' ||
-      conflict.resolvedAction === 'marked_unclear')
+      VALID_CONFLICT_ACTIONS.has(conflict.resolvedAction as ConflictResolutionAction)) &&
+    isValidResolutionHistory(conflict.resolutionHistory)
   );
 }
 
@@ -268,9 +311,8 @@ function isValidReplyLedgerEntry(entry: unknown): boolean {
       typeof c.conflictId === 'string' &&
       typeof c.summary === 'string' &&
       (c.resolvedAction === undefined ||
-        c.resolvedAction === 'kept_original' ||
-        c.resolvedAction === 'adopted_reply' ||
-        c.resolvedAction === 'marked_unclear'),
+        VALID_CONFLICT_ACTIONS.has(c.resolvedAction as ConflictResolutionAction)) &&
+      isValidResolutionHistory(c.resolutionHistory),
   );
   return settledValid && conflictsValid;
 }
@@ -332,6 +374,13 @@ function isValidAnalysis(value: unknown): value is BriefAnalysis {
     value.replyLedger !== undefined &&
     (!Array.isArray(value.replyLedger) ||
       !value.replyLedger.every(isValidReplyLedgerEntry))
+  ) {
+    return false;
+  }
+  if (
+    value.keptLintWarnings !== undefined &&
+    (!Array.isArray(value.keptLintWarnings) ||
+      !value.keptLintWarnings.every(isValidKeptLintWarning))
   ) {
     return false;
   }
@@ -427,6 +476,7 @@ export function clearSavedWorkspace(
     storage.removeItem(STORAGE_KEY);
     storage.removeItem(CUSTOM_VAGUE_STORAGE_KEY);
     storage.removeItem(BASELINE_STORAGE_KEY);
+    storage.removeItem(BASELINE_VERSIONS_STORAGE_KEY);
   } catch {
     // Ignore storage errors gracefully.
   }
@@ -491,6 +541,36 @@ function isValidBaselineNumericBudget(value: unknown): boolean {
   );
 }
 
+function isValidScopeBaseline(parsed: unknown): parsed is ScopeBaseline {
+  return (
+    isPlainRecord(parsed) &&
+    typeof parsed.id === 'string' &&
+    typeof parsed.lockedAt === 'string' &&
+    (parsed.version === undefined ||
+      (typeof parsed.version === 'number' &&
+        Number.isSafeInteger(parsed.version) &&
+        parsed.version >= 1)) &&
+    (parsed.supersedesBaselineId === undefined ||
+      typeof parsed.supersedesBaselineId === 'string') &&
+    Array.isArray(parsed.included) &&
+    Array.isArray(parsed.excluded) &&
+    Array.isArray(parsed.deferred) &&
+    Array.isArray(parsed.unclear) &&
+    Array.isArray(parsed.rawNegatedClauses) &&
+    Array.isArray(parsed.sourceMessages) &&
+    parsed.included.every(isValidBaselineItem) &&
+    parsed.excluded.every(isValidBaselineItem) &&
+    parsed.deferred.every(isValidBaselineItem) &&
+    parsed.unclear.every(isValidBaselineItem) &&
+    parsed.rawNegatedClauses.every(isValidRawNegatedClause) &&
+    parsed.sourceMessages.every(isValidMessage) &&
+    (parsed.explicitDate === undefined || isValidBaselineExplicitDate(parsed.explicitDate)) &&
+    (parsed.relativeDeadline === undefined ||
+      isValidBaselineRelativeDeadline(parsed.relativeDeadline)) &&
+    (parsed.numericBudget === undefined || isValidBaselineNumericBudget(parsed.numericBudget))
+  );
+}
+
 export function loadScopeBaseline(
   storage: (Pick<Storage, 'getItem'> & Partial<Pick<Storage, 'removeItem'>>) | undefined =
     getBrowserStorage(),
@@ -504,31 +584,11 @@ export function loadScopeBaseline(
       return null;
     }
     const parsed = safeJsonParse(raw);
-    if (
-      !isPlainRecord(parsed) ||
-      typeof parsed.id !== 'string' ||
-      typeof parsed.lockedAt !== 'string' ||
-      !Array.isArray(parsed.included) ||
-      !Array.isArray(parsed.excluded) ||
-      !Array.isArray(parsed.deferred) ||
-      !Array.isArray(parsed.unclear) ||
-      !Array.isArray(parsed.rawNegatedClauses) ||
-      !Array.isArray(parsed.sourceMessages) ||
-      !parsed.included.every(isValidBaselineItem) ||
-      !parsed.excluded.every(isValidBaselineItem) ||
-      !parsed.deferred.every(isValidBaselineItem) ||
-      !parsed.unclear.every(isValidBaselineItem) ||
-      !parsed.rawNegatedClauses.every(isValidRawNegatedClause) ||
-      !parsed.sourceMessages.every(isValidMessage) ||
-      (parsed.explicitDate !== undefined && !isValidBaselineExplicitDate(parsed.explicitDate)) ||
-      (parsed.relativeDeadline !== undefined &&
-        !isValidBaselineRelativeDeadline(parsed.relativeDeadline)) ||
-      (parsed.numericBudget !== undefined && !isValidBaselineNumericBudget(parsed.numericBudget))
-    ) {
+    if (!isValidScopeBaseline(parsed)) {
       storage.removeItem?.(BASELINE_STORAGE_KEY);
       return null;
     }
-    return parsed as unknown as ScopeBaseline;
+    return parsed;
   } catch {
     try {
       storage.removeItem?.(BASELINE_STORAGE_KEY);
@@ -536,6 +596,81 @@ export function loadScopeBaseline(
       // Ignore storage errors.
     }
     return null;
+  }
+}
+
+export function loadScopeBaselines(
+  storage: (Pick<Storage, 'getItem'> & Partial<Pick<Storage, 'removeItem'>>) | undefined =
+    getBrowserStorage(),
+): { activeVersion: number; versions: ScopeBaseline[] } {
+  if (!storage) {
+    return { activeVersion: 1, versions: [] };
+  }
+  try {
+    const raw = storage.getItem(BASELINE_VERSIONS_STORAGE_KEY);
+    if (raw) {
+      const parsed = safeJsonParse(raw);
+      if (
+        isPlainRecord(parsed) &&
+        typeof parsed.activeVersion === 'number' &&
+        Number.isSafeInteger(parsed.activeVersion) &&
+        parsed.activeVersion >= 1 &&
+        Array.isArray(parsed.versions) &&
+        parsed.versions.every(isValidScopeBaseline)
+      ) {
+        const versions = parsed.versions.slice(-MAX_BASELINE_VERSIONS);
+        const hasActive = versions.some((v) => (v.version ?? 1) === parsed.activeVersion);
+        const fallbackVersion = versions[versions.length - 1]?.version ?? 1;
+        return {
+          activeVersion: hasActive ? parsed.activeVersion : fallbackVersion,
+          versions,
+        };
+      }
+      storage.removeItem?.(BASELINE_VERSIONS_STORAGE_KEY);
+    }
+  } catch {
+    try {
+      storage.removeItem?.(BASELINE_VERSIONS_STORAGE_KEY);
+    } catch {
+      // Ignore storage errors.
+    }
+  }
+
+  const legacy = loadScopeBaseline(storage);
+  if (legacy) {
+    return { activeVersion: legacy.version ?? 1, versions: [legacy] };
+  }
+  return { activeVersion: 1, versions: [] };
+}
+
+export function saveScopeBaselines(
+  state: { activeVersion: number; versions: ScopeBaseline[] },
+  storage: (Pick<Storage, 'setItem'> & Partial<Pick<Storage, 'removeItem'>>) | undefined =
+    getBrowserStorage(),
+): boolean {
+  if (!storage) {
+    return false;
+  }
+  try {
+    const versions = state.versions.slice(-MAX_BASELINE_VERSIONS);
+    if (versions.length === 0) {
+      storage.removeItem?.(BASELINE_VERSIONS_STORAGE_KEY);
+      storage.removeItem?.(BASELINE_STORAGE_KEY);
+      return true;
+    }
+    const payload = { activeVersion: state.activeVersion, versions };
+    const serialized = JSON.stringify(payload);
+    if (serialized.length > MAX_STORAGE_BYTES) {
+      return false;
+    }
+    storage.setItem(BASELINE_VERSIONS_STORAGE_KEY, serialized);
+    const active =
+      versions.find((v) => (v.version ?? 1) === state.activeVersion) ??
+      versions[versions.length - 1];
+    saveScopeBaseline(active, storage);
+    return true;
+  } catch {
+    return false;
   }
 }
 
@@ -566,6 +701,7 @@ export function clearScopeBaseline(
   }
   try {
     storage.removeItem(BASELINE_STORAGE_KEY);
+    storage.removeItem(BASELINE_VERSIONS_STORAGE_KEY);
   } catch {
     // Ignore storage errors gracefully.
   }
@@ -629,10 +765,12 @@ function isPureInitialDraft(analysis: BriefAnalysis): boolean {
     analysis.conflicts.length === 0 &&
     !analysis.replyLedger?.length &&
     !analysis.dismissedChecklistSourceIds?.length &&
+    !analysis.keptLintWarnings?.length &&
     !analysis.items.some(
       (i) =>
         i.provenance === 'builder' ||
-        i.reason === 'User selected intended occurrence',
+        i.reason === 'User selected intended occurrence' ||
+        i.reason === 'User confirmed: treated as one excluded clause',
     ) &&
     !CARD_ORDER.some((id) => Boolean(analysis.cards[id].builderGuess?.trim())) &&
     !analysis.checklist.some((c) => c.provenance === 'builder' || c.checked)

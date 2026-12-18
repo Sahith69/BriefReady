@@ -1,4 +1,4 @@
-export type KnockTabId = 'review' | 'brief' | 'checklist' | 'replies';
+export type KnockTabId = 'review' | 'brief' | 'checklist' | 'replies' | 'baseline';
 
 export interface HighlightSlice {
   start: number;

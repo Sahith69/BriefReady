@@ -4,20 +4,15 @@ import {
   DEFAULT_QUESTION_EXPORT_LIMIT,
   formatQuestionsForCopy,
 } from '../engine/index.ts';
-import type { BriefAnalysis, ScopeBaseline } from '../engine/index.ts';
+import type { BriefAnalysis } from '../engine/index.ts';
 import { downloadTextFile } from './clipboardExport.ts';
 import { CopyIcon, DownloadIcon, SendIcon } from './Icons.tsx';
 import { ReplyLedgerPanel } from './ReplyLedgerPanel.tsx';
-import { ScopeBaselinePanel } from './ScopeBaselinePanel.tsx';
 import type { KnockTabId } from './types.ts';
 
 interface RepliesTabProps {
   hasInput: boolean;
   analysis: BriefAnalysis;
-  baseline?: ScopeBaseline | null;
-  customVagueWords?: string[];
-  onLockBaseline?: () => void;
-  onUnlockBaseline?: () => void;
   onApplyReply: (replyText: string, targetItemId?: string) => void;
   onResolveConflict: (
     conflictId: string,
@@ -30,10 +25,6 @@ interface RepliesTabProps {
 export function RepliesTab({
   hasInput,
   analysis,
-  baseline = null,
-  customVagueWords = [],
-  onLockBaseline = () => {},
-  onUnlockBaseline = () => {},
   onApplyReply,
   onResolveConflict,
   onCopyText,
@@ -465,14 +456,6 @@ export function RepliesTab({
         </section>
       )}
       <ReplyLedgerPanel hasInput={hasInput} analysis={analysis} />
-      <ScopeBaselinePanel
-        hasInput={hasInput}
-        baseline={baseline}
-        customVagueWords={customVagueWords}
-        onLockBaseline={onLockBaseline}
-        onUnlockBaseline={onUnlockBaseline}
-        onCopyText={onCopyText}
-      />
     </div>
   );
 }

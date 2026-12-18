@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import {
   diffAgainstScopeBaseline,
+  diffBaselineVersions,
   formatScopeReceipt,
 } from '../engine/index.ts';
 import type { ScopeBaseline, ScopeCreepDiffResult } from '../engine/index.ts';
@@ -10,8 +11,12 @@ import { CopyIcon, DownloadIcon, ShieldCheckIcon } from './Icons.tsx';
 interface ScopeBaselinePanelProps {
   hasInput: boolean;
   baseline: ScopeBaseline | null;
+  baselineVersions?: ScopeBaseline[];
+  activeVersion?: number;
   customVagueWords: string[];
   onLockBaseline: () => void;
+  onLockNewVersion?: () => void;
+  onSelectVersion?: (version: number) => void;
   onUnlockBaseline: () => void;
   onCopyText: (label: string, text: string) => void;
 }
@@ -19,36 +24,94 @@ interface ScopeBaselinePanelProps {
 export function ScopeBaselinePanel({
   hasInput,
   baseline,
+  baselineVersions,
+  activeVersion,
   customVagueWords,
   onLockBaseline,
+  onLockNewVersion,
+  onSelectVersion,
   onUnlockBaseline,
   onCopyText,
 }: ScopeBaselinePanelProps) {
+  const versions = useMemo(() => {
+    if (baselineVersions && baselineVersions.length > 0) {
+      return baselineVersions;
+    }
+    return baseline ? [baseline] : [];
+  }, [baselineVersions, baseline]);
+
+  const currentBaseline = useMemo(() => {
+    if (versions.length === 0) {
+      return null;
+    }
+    if (activeVersion !== undefined) {
+      const matched = versions.find((v) => (v.version ?? 1) === activeVersion);
+      if (matched) {
+        return matched;
+      }
+    }
+    return baseline ?? versions[versions.length - 1];
+  }, [versions, activeVersion, baseline]);
+
   const [prevBaselineId, setPrevBaselineId] = useState<string | null>(
-    baseline?.id ?? null,
+    currentBaseline?.id ?? null,
   );
   const [creepInput, setCreepInput] = useState('');
   const [diffResult, setDiffResult] = useState<ScopeCreepDiffResult | null>(null);
+  const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
 
-  const currentBaselineId = baseline?.id ?? null;
+  const currentBaselineId = currentBaseline?.id ?? null;
+  const currentBaselineVer = currentBaseline?.version ?? 1;
   if (prevBaselineId !== currentBaselineId) {
     setPrevBaselineId(currentBaselineId);
-    setCreepInput('');
-    setDiffResult(null);
+    if (!currentBaseline) {
+      setCreepInput('');
+      setDiffResult(null);
+      setReplyDrafts({});
+    } else if (creepInput.trim()) {
+      setDiffResult(
+        diffAgainstScopeBaseline(currentBaseline, creepInput, { customVagueWords }),
+      );
+      setReplyDrafts({});
+    } else {
+      setDiffResult(null);
+      setReplyDrafts({});
+    }
   }
 
   const receiptText = useMemo(
-    () => (baseline ? formatScopeReceipt(baseline) : ''),
-    [baseline],
+    () => (currentBaseline ? formatScopeReceipt(currentBaseline) : ''),
+    [currentBaseline],
+  );
+
+  const previousVersion = useMemo(() => {
+    if (!currentBaseline) return null;
+    const idx = versions.findIndex((v) => v.id === currentBaseline.id);
+    return idx > 0 ? versions[idx - 1] : null;
+  }, [versions, currentBaseline]);
+
+  const versionChanges = useMemo(
+    () =>
+      previousVersion && currentBaseline
+        ? diffBaselineVersions(previousVersion, currentBaseline)
+        : [],
+    [previousVersion, currentBaseline],
+  );
+
+  const nextVersionNumber = useMemo(
+    () =>
+      versions.reduce((max, b) => Math.max(max, b.version ?? 1), 0) + 1,
+    [versions],
   );
 
   const handleCheckCreep = () => {
-    if (!baseline || !creepInput.trim()) {
+    if (!currentBaseline || !creepInput.trim()) {
       return;
     }
     setDiffResult(
-      diffAgainstScopeBaseline(baseline, creepInput, { customVagueWords }),
+      diffAgainstScopeBaseline(currentBaseline, creepInput, { customVagueWords }),
     );
+    setReplyDrafts({});
   };
 
   return (
@@ -71,7 +134,7 @@ export function ScopeBaselinePanel({
         </div>
 
         <div className="kn-row-wrap">
-          {!baseline ? (
+          {!currentBaseline ? (
             <button
               type="button"
               className="btn-primary btn-sm"
@@ -86,10 +149,27 @@ export function ScopeBaselinePanel({
             </button>
           ) : (
             <>
+              {onLockNewVersion && (
+                <button
+                  type="button"
+                  className="btn-primary btn-sm"
+                  disabled={!hasInput}
+                  onClick={() => {
+                    setDiffResult(null);
+                    setReplyDrafts({});
+                    onLockNewVersion();
+                  }}
+                >
+                  <ShieldCheckIcon size={14} />
+                  <span>Lock v{nextVersionNumber}</span>
+                </button>
+              )}
               <button
                 type="button"
                 className="btn-secondary btn-sm"
-                onClick={() => onCopyText('Scope Receipt', receiptText)}
+                onClick={() =>
+                  onCopyText(`Scope Receipt v${currentBaselineVer}`, receiptText)
+                }
               >
                 <CopyIcon />
                 <span>Copy Scope Receipt</span>
@@ -98,7 +178,10 @@ export function ScopeBaselinePanel({
                 type="button"
                 className="btn-secondary btn-sm"
                 onClick={() =>
-                  downloadTextFile('briefready-scope-receipt.txt', receiptText)
+                  downloadTextFile(
+                    `briefready-scope-receipt-v${currentBaselineVer}.txt`,
+                    receiptText,
+                  )
                 }
               >
                 <DownloadIcon />
@@ -109,17 +192,18 @@ export function ScopeBaselinePanel({
                 className="btn-secondary btn-sm"
                 onClick={() => {
                   setDiffResult(null);
+                  setReplyDrafts({});
                   onUnlockBaseline();
                 }}
               >
-                <span>Unlock Baseline</span>
+                <span>{versions.length > 1 ? 'Unlock All Versions' : 'Unlock Baseline'}</span>
               </button>
             </>
           )}
         </div>
       </div>
 
-      {!baseline ? (
+      {!currentBaseline ? (
         <div
           className="kn-well"
           style={{ color: 'var(--text-muted)', fontSize: '0.82rem' }}
@@ -128,25 +212,62 @@ export function ScopeBaselinePanel({
           <strong style={{ color: 'var(--text)' }}>
             Lock Scope Baseline
           </strong>{' '}
-          to freeze a device-only snapshot (erased by Clear or New).
+          to freeze a device-only v1 snapshot (erased by Clear or New). Later agreed changes can be locked as v2 without erasing v1.
         </div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
           <div className="kn-row-wrap" style={{ alignItems: 'center', gap: '8px' }}>
             <span className="badge-pill badge-pill-verified">
               <span className="badge-pill-icon" aria-hidden="true">✓</span>
-              <span>Locked on device</span>
+              <span>Locked on device · v{currentBaselineVer}</span>
             </span>
+            {versions.length > 1 && onSelectVersion && (
+              <div className="kn-row-wrap" role="group" aria-label="Select baseline version">
+                {versions.map((ver) => {
+                  const vNum = ver.version ?? 1;
+                  const isActive = vNum === currentBaselineVer;
+                  return (
+                    <button
+                      key={ver.id}
+                      type="button"
+                      className={isActive ? 'btn-primary btn-sm' : 'btn-secondary btn-sm'}
+                      aria-pressed={isActive}
+                      onClick={() => onSelectVersion(vNum)}
+                    >
+                      v{vNum}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
             <span className="font-mono" style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
-              {baseline.included.length} included · {baseline.excluded.length} excluded
-              {baseline.explicitDate
-                ? ` · Date: ${baseline.explicitDate.quote}`
-                : baseline.relativeDeadline
-                  ? ` · Timeline (unclear): ${baseline.relativeDeadline.quote}`
+              {currentBaseline.included.length} included · {currentBaseline.excluded.length} excluded
+              {currentBaseline.unclear.length > 0
+                ? ` · ${currentBaseline.unclear.length} still open`
+                : ''}
+              {currentBaseline.explicitDate
+                ? ` · Date: ${currentBaseline.explicitDate.quote}`
+                : currentBaseline.relativeDeadline
+                  ? ` · Timeline (unclear): ${currentBaseline.relativeDeadline.quote}`
                   : ''}
-              {baseline.numericBudget ? ` · Budget: ${baseline.numericBudget.quote}` : ''}
+              {currentBaseline.numericBudget ? ` · Budget: ${currentBaseline.numericBudget.quote}` : ''}
             </span>
           </div>
+
+          {previousVersion && versionChanges.length > 0 && (
+            <div className="kn-well" style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+              <div className="kn-caption font-mono" style={{ marginBottom: '4px' }}>
+                Agreed changes from v{previousVersion.version ?? 1} → v{currentBaselineVer}
+              </div>
+              <ul className="kn-ledger-list">
+                {versionChanges.map((change) => (
+                  <li key={change} style={{ color: 'var(--text-body)' }}>
+                    {change}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
 
           <div>
             <div className="kn-row-between" style={{ marginBottom: '6px' }}>
@@ -224,7 +345,7 @@ export function ScopeBaselinePanel({
                     fontSize: '0.84rem',
                   }}
                 >
-                  No scope creep detected — this message aligns with your locked baseline.
+                  No scope creep detected against locked baseline v{diffResult.baselineVersion ?? currentBaselineVer} — this message aligns with your locked scope.
                 </div>
               ) : (
                 <>
@@ -233,6 +354,10 @@ export function ScopeBaselinePanel({
                     const badgeClass = isDanger
                       ? 'badge-pill badge-pill-danger'
                       : 'badge-pill badge-pill-warning';
+                    const draftReply = replyDrafts[finding.id] ?? finding.replyText;
+                    const isReplyEdited =
+                      replyDrafts[finding.id] !== undefined &&
+                      replyDrafts[finding.id] !== finding.replyText;
                     return (
                       <div
                         key={finding.id}
@@ -253,16 +378,33 @@ export function ScopeBaselinePanel({
                               {finding.status === 'Unclear' ? ' · Unclear' : ''}
                             </span>
                           </span>
-                          <button
-                            type="button"
-                            className="btn-secondary btn-sm"
-                            onClick={() =>
-                              onCopyText('ScopeCreep Reply', finding.replyText)
-                            }
-                          >
-                            <CopyIcon />
-                            <span>Copy Reply</span>
-                          </button>
+                          <div className="kn-row-wrap">
+                            {isReplyEdited && (
+                              <button
+                                type="button"
+                                className="btn-secondary btn-sm"
+                                onClick={() =>
+                                  setReplyDrafts((prev) => {
+                                    const next = { ...prev };
+                                    delete next[finding.id];
+                                    return next;
+                                  })
+                                }
+                              >
+                                Reset template
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              className="btn-secondary btn-sm"
+                              onClick={() =>
+                                onCopyText('ScopeCreep Reply', draftReply)
+                              }
+                            >
+                              <CopyIcon />
+                              <span>Copy Reply</span>
+                            </button>
+                          </div>
                         </div>
                         <div style={{ fontSize: '0.84rem', color: 'var(--text)' }}>
                           {finding.details}
@@ -277,13 +419,32 @@ export function ScopeBaselinePanel({
                         )}
                         <div
                           style={{
-                            fontSize: '0.8rem',
-                            color: 'var(--text-muted)',
                             borderTop: '1px solid var(--border-subtle)',
-                            paddingTop: '6px',
+                            paddingTop: '8px',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: '6px',
                           }}
                         >
-                          <strong>Fixed-template reply:</strong> {finding.replyText}
+                          <label
+                            htmlFor={`creep-reply-${finding.id}`}
+                            className="kn-caption"
+                            style={{ fontWeight: 600 }}
+                          >
+                            Follow-up reply (editable before copying)
+                          </label>
+                          <textarea
+                            id={`creep-reply-${finding.id}`}
+                            className="kn-textarea"
+                            rows={2}
+                            value={draftReply}
+                            onChange={(e) =>
+                              setReplyDrafts((prev) => ({
+                                ...prev,
+                                [finding.id]: e.target.value,
+                              }))
+                            }
+                          />
                         </div>
                       </div>
                     );
@@ -297,7 +458,9 @@ export function ScopeBaselinePanel({
                         onClick={() =>
                           onCopyText(
                             'Combined ScopeCreep Reply',
-                            diffResult.combinedReply,
+                            diffResult.findings
+                              .map((f) => replyDrafts[f.id] ?? f.replyText)
+                              .join('\n\n'),
                           )
                         }
                       >

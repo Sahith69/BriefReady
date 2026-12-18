@@ -10,6 +10,7 @@ import type {
   BriefAnalysis,
   BriefItem,
   CardId,
+  EditLintKind,
   ItemPatch,
   PointStatus,
   ScopeTag,
@@ -27,6 +28,14 @@ interface BriefCardsTabProps {
   customVagueWords?: string[];
   onUpdateItem: (itemId: string, patch: ItemPatch) => void;
   onSetBuilderGuess: (cardId: CardId, guessText: string) => void;
+  onRecordKeptWarning?: (entry: {
+    cardId: CardId;
+    itemId?: string;
+    sourceLabel?: string;
+    editText: string;
+    warningKinds: EditLintKind[];
+    summary: string;
+  }) => void;
   onCopyText: (label: string, text: string) => void;
   onSwitchTab: (tab: KnockTabId) => void;
   defaultExpanded?: boolean;
@@ -62,6 +71,7 @@ export function BriefCardsTab({
   customVagueWords = [],
   onUpdateItem,
   onSetBuilderGuess,
+  onRecordKeptWarning,
   onCopyText,
   onSwitchTab,
   defaultExpanded = false,
@@ -416,14 +426,34 @@ export function BriefCardsTab({
                             analysis.messages.find((m) => m.id === item.sourceMessageId)?.label ??
                             item.sourceMessageId;
                           const errId = `edit-err-${item.id}`;
+                          const keptForItem = (analysis.keptLintWarnings ?? []).filter(
+                            (kw) =>
+                              kw.itemId === item.id ||
+                              (!kw.itemId &&
+                                kw.cardId === cardId &&
+                                kw.editText.toLowerCase() === item.text.trim().toLowerCase()),
+                          );
 
                           return (
                             <div key={item.id} className="kn-well">
-                              <StatusBadge visual={getItemVisual(item)} />
+                              <div className="kn-row-wrap">
+                                <StatusBadge visual={getItemVisual(item)} />
+                                {keptForItem.length > 0 && (
+                                  <span className="badge-pill badge-pill-warning">
+                                    Kept despite warning
+                                  </span>
+                                )}
+                              </div>
 
                               <p style={{ marginTop: '8px', color: '#f7f9fa', fontWeight: 500, fontSize: '0.9rem' }}>
                                 {item.text}
                               </p>
+
+                              {keptForItem.length > 0 && (
+                                <p className="kn-caption" style={{ marginTop: '4px' }}>
+                                  Warning audit: {keptForItem[keptForItem.length - 1].summary}
+                                </p>
+                              )}
 
                               {item.quote && (
                                 <div className="kn-quote-cite">
@@ -504,6 +534,18 @@ export function BriefCardsTab({
                                     onMoveToBuilderGuess={moveEditingToBuilderGuess}
                                     onKeepAnyway={() => {
                                       setKeptEditWarningKey(editingLintKey);
+                                      if (onRecordKeptWarning && liveEditWarnings.length > 0) {
+                                        onRecordKeptWarning({
+                                          cardId: item.cardId,
+                                          itemId: item.id,
+                                          sourceLabel: 'Card edit',
+                                          editText: editing.text.trim(),
+                                          warningKinds: liveEditWarnings.map((w) => w.kind),
+                                          summary: liveEditWarnings
+                                            .map((w) => w.message)
+                                            .join(' · '),
+                                        });
+                                      }
                                       editInputRef.current?.focus();
                                     }}
                                   />
@@ -594,35 +636,69 @@ export function BriefCardsTab({
                             onChange={(e) => onSetBuilderGuess(cardId, e.target.value)}
                             placeholder={`Add a builder guess (not confirmed) for ${card.title}...`}
                           />
-                          <EditLintWarnings
-                            warnings={
-                              card.builderGuess?.trim()
-                                ? lintScopeEdit(card.builderGuess, analysis, {
-                                    targetCardId: cardId,
-                                    isBuilderGuess: true,
-                                    customVagueWords,
-                                  })
-                                : []
-                            }
-                            dismissed={keptGuessWarnings[cardId] === (card.builderGuess ?? '')}
-                            revertLabel="Clear guess"
-                            onRevert={() => {
-                              onSetBuilderGuess(cardId, '');
-                              setKeptGuessWarnings((prev) => {
-                                const next = { ...prev };
-                                delete next[cardId];
-                                return next;
-                              });
-                              guessInputRefs.current.get(cardId)?.focus();
-                            }}
-                            onKeepAnyway={() => {
-                              setKeptGuessWarnings((prev) => ({
-                                ...prev,
-                                [cardId]: card.builderGuess ?? '',
-                              }));
-                              guessInputRefs.current.get(cardId)?.focus();
-                            }}
-                          />
+                          {(() => {
+                            const guessWarnings = card.builderGuess?.trim()
+                              ? lintScopeEdit(card.builderGuess, analysis, {
+                                  targetCardId: cardId,
+                                  isBuilderGuess: true,
+                                  customVagueWords,
+                                })
+                              : [];
+                            return (
+                              <EditLintWarnings
+                                warnings={guessWarnings}
+                                dismissed={keptGuessWarnings[cardId] === (card.builderGuess ?? '')}
+                                revertLabel="Clear guess"
+                                onRevert={() => {
+                                  onSetBuilderGuess(cardId, '');
+                                  setKeptGuessWarnings((prev) => {
+                                    const next = { ...prev };
+                                    delete next[cardId];
+                                    return next;
+                                  });
+                                  guessInputRefs.current.get(cardId)?.focus();
+                                }}
+                                onKeepAnyway={() => {
+                                  const text = (card.builderGuess ?? '').trim();
+                                  setKeptGuessWarnings((prev) => ({
+                                    ...prev,
+                                    [cardId]: card.builderGuess ?? '',
+                                  }));
+                                  if (onRecordKeptWarning && text && guessWarnings.length > 0) {
+                                    onRecordKeptWarning({
+                                      cardId,
+                                      sourceLabel: 'Builder guess',
+                                      editText: text,
+                                      warningKinds: guessWarnings.map((w) => w.kind),
+                                      summary: guessWarnings
+                                        .map((w) => w.message)
+                                        .join(' · '),
+                                    });
+                                  }
+                                  guessInputRefs.current.get(cardId)?.focus();
+                                }}
+                              />
+                            );
+                          })()}
+                          {(analysis.keptLintWarnings ?? []).some(
+                            (kw) =>
+                              kw.cardId === cardId &&
+                              !card.items.some((item) => item.id === kw.itemId),
+                          ) && (
+                            <div className="kn-caption" style={{ marginTop: '6px' }}>
+                              {(analysis.keptLintWarnings ?? [])
+                                .filter(
+                                  (kw) =>
+                                    kw.cardId === cardId &&
+                                    !card.items.some((item) => item.id === kw.itemId),
+                                )
+                                .map((kw) => (
+                                  <div key={kw.id}>
+                                    Kept despite warning ({kw.sourceLabel ?? 'Edit'}): &ldquo;{kw.editText}&rdquo;
+                                  </div>
+                                ))}
+                            </div>
+                          )}
                         </div>
                       </div>
                     )}

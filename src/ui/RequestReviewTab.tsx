@@ -13,6 +13,7 @@ interface RequestReviewTabProps {
   onChangeCustomVagueWords?: (words: string[]) => void;
   onChangeRawText: (nextText: string) => void;
   onPickAmbiguousMatch: (itemId: string, matchIndex: number) => void;
+  onResolveUncertainSplit?: (segId: string) => void;
   onSwitchTab: (tab: KnockTabId) => void;
 }
 
@@ -47,6 +48,7 @@ export function RequestReviewTab({
   onChangeCustomVagueWords,
   onChangeRawText,
   onPickAmbiguousMatch,
+  onResolveUncertainSplit,
   onSwitchTab,
 }: RequestReviewTabProps) {
   const [customVagueInput, setCustomVagueInput] = useState('');
@@ -462,7 +464,20 @@ export function RequestReviewTab({
                           <span className="badge-pill badge-pill-accent">split clause</span>
                         )}
                         {seg.uncertainSplit && (
-                          <span className="badge-pill badge-pill-warning">! uncertain split</span>
+                          <>
+                            <span className="badge-pill badge-pill-warning">
+                              ! uncertain split
+                            </span>
+                            {onResolveUncertainSplit && (
+                              <button
+                                type="button"
+                                className="btn-secondary btn-sm"
+                                onClick={() => onResolveUncertainSplit(seg.id)}
+                              >
+                                Treat as one clause
+                              </button>
+                            )}
+                          </>
                         )}
                         {seg.note && (
                           <span className="badge-pill badge-pill-warning">! {seg.note}</span>

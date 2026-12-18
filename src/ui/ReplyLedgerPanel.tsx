@@ -2,15 +2,30 @@ import {
   CARD_TITLES,
   SUPPORTED_LINT_CONCEPT_GROUPS,
 } from '../engine/index.ts';
-import type { BriefAnalysis, ReplyLedgerEntry } from '../engine/index.ts';
+import type {
+  BriefAnalysis,
+  ConflictResolutionAction,
+  ReplyLedgerEntry,
+} from '../engine/index.ts';
 
 interface ReplyLedgerPanelProps {
   hasInput: boolean;
   analysis: BriefAnalysis;
 }
 
+function formatResolutionStepLabel(action: ConflictResolutionAction): string {
+  switch (action) {
+    case 'kept_original':
+      return 'kept original';
+    case 'adopted_reply':
+      return 'adopted reply';
+    case 'marked_unclear':
+      return 'marked unclear';
+  }
+}
+
 function formatConflictResolutionLabel(
-  action?: 'kept_original' | 'adopted_reply' | 'marked_unclear',
+  action?: ConflictResolutionAction,
 ): string {
   switch (action) {
     case 'kept_original':
@@ -156,21 +171,41 @@ export function ReplyLedgerPanel({ hasInput, analysis }: ReplyLedgerPanelProps) 
                   <div className="kn-caption font-mono">Conflicts</div>
                   <ul className="kn-ledger-list">
                     {entry.conflictsOpened.map((cRef) => {
+                      const liveConflict = analysis.conflicts.find(
+                        (c) => c.id === cRef.conflictId,
+                      );
                       const liveAction =
-                        analysis.conflicts.find((c) => c.id === cRef.conflictId)
-                          ?.resolvedAction ?? cRef.resolvedAction;
+                        liveConflict?.resolvedAction ?? cRef.resolvedAction;
+                      const history =
+                        liveConflict?.resolutionHistory ?? cRef.resolutionHistory ?? [];
                       return (
-                        <li key={cRef.conflictId} className="kn-row-between">
-                          <span style={{ color: '#f7f9fa', fontSize: '0.84rem' }}>
-                            {cRef.summary}
-                          </span>
-                          <span
-                            className={`badge-pill ${
-                              liveAction ? 'badge-pill-verified' : 'badge-pill-danger'
-                            }`}
-                          >
-                            {formatConflictResolutionLabel(liveAction)}
-                          </span>
+                        <li
+                          key={cRef.conflictId}
+                          style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}
+                        >
+                          <div className="kn-row-between">
+                            <span style={{ color: '#f7f9fa', fontSize: '0.84rem' }}>
+                              {cRef.summary}
+                            </span>
+                            <span
+                              className={`badge-pill ${
+                                liveAction ? 'badge-pill-verified' : 'badge-pill-danger'
+                              }`}
+                            >
+                              {formatConflictResolutionLabel(liveAction)}
+                            </span>
+                          </div>
+                          {history.length > 0 && (
+                            <div className="kn-caption font-mono">
+                              Resolution history:{' '}
+                              {history
+                                .map(
+                                  (step, idx) =>
+                                    `${idx + 1}. ${formatResolutionStepLabel(step.action)}`,
+                                )
+                                .join(' → ')}
+                            </div>
+                          )}
                         </li>
                       );
                     })}
@@ -179,6 +214,36 @@ export function ReplyLedgerPanel({ hasInput, analysis }: ReplyLedgerPanelProps) 
               )}
             </div>
           ))}
+        </div>
+      )}
+
+      {hasInput && (analysis.keptLintWarnings?.length ?? 0) > 0 && (
+        <div className="kn-well kn-ledger-entry">
+          <div className="kn-row-between">
+            <h3 style={{ fontSize: '0.88rem', color: '#ffffff', margin: 0 }}>
+              Warnings Kept Anyway ({analysis.keptLintWarnings!.length})
+            </h3>
+            <span className="badge-pill badge-pill-warning">
+              <span className="badge-pill-icon" aria-hidden="true">!</span>
+              <span>Audit log</span>
+            </span>
+          </div>
+          <ul className="kn-ledger-list">
+            {analysis.keptLintWarnings!.map((kw) => (
+              <li key={kw.id} className="kn-row-wrap">
+                <span className="tag-neutral">{CARD_TITLES[kw.cardId]}</span>
+                <span className="badge-pill badge-pill-warning">
+                  Kept despite warning
+                </span>
+                <span style={{ color: '#f7f9fa', fontSize: '0.84rem' }}>
+                  &ldquo;{kw.editText}&rdquo;
+                </span>
+                {kw.summary && (
+                  <span className="kn-caption">{kw.summary}</span>
+                )}
+              </li>
+            ))}
+          </ul>
         </div>
       )}
     </section>

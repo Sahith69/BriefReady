@@ -6,7 +6,12 @@ import {
   lintChecklistDismissal,
   lintScopeEdit,
 } from '../engine/index.ts';
-import type { BriefAnalysis, CardId, ChecklistItem } from '../engine/index.ts';
+import type {
+  BriefAnalysis,
+  CardId,
+  ChecklistItem,
+  EditLintKind,
+} from '../engine/index.ts';
 import { downloadTextFile } from './clipboardExport.ts';
 import { EditLintWarnings } from './EditLintWarnings.tsx';
 import { CopyIcon, DownloadIcon } from './Icons.tsx';
@@ -23,6 +28,14 @@ interface ChecklistTabProps {
   onAddItem: (cardId: CardId, text: string) => void;
   onRemoveItem: (checklistId: string) => void;
   onMoveToBuilderGuess?: (cardId: CardId, guessText: string) => void;
+  onRecordKeptWarning?: (entry: {
+    cardId: CardId;
+    itemId?: string;
+    sourceLabel?: string;
+    editText: string;
+    warningKinds: EditLintKind[];
+    summary: string;
+  }) => void;
   onCopyText: (label: string, text: string) => void;
   onSwitchTab: (tab: KnockTabId) => void;
 }
@@ -45,6 +58,7 @@ export function ChecklistTab({
   onAddItem,
   onRemoveItem,
   onMoveToBuilderGuess,
+  onRecordKeptWarning,
   onCopyText,
   onSwitchTab,
 }: ChecklistTabProps) {
@@ -373,7 +387,19 @@ export function ChecklistTab({
                         setPendingDismissId(null);
                         removeBtnRefs.current.get(row.id)?.focus();
                       }}
-                      onKeepAnyway={() => performRemoveRow(row.id)}
+                      onKeepAnyway={() => {
+                        if (onRecordKeptWarning) {
+                          onRecordKeptWarning({
+                            cardId: row.cardId,
+                            itemId: sourceItemIdForChecklistRow(row),
+                            sourceLabel: 'Checklist removal',
+                            editText: `Removed: ${row.text}`,
+                            warningKinds: [dismissalWarning.kind],
+                            summary: dismissalWarning.message,
+                          });
+                        }
+                        performRemoveRow(row.id);
+                      }}
                     />
                   )}
 
@@ -428,6 +454,16 @@ export function ChecklistTab({
                         }
                         onKeepAnyway={() => {
                           setKeptEditWarningKey(editWarningKey);
+                          if (onRecordKeptWarning && liveRowWarnings.length > 0) {
+                            onRecordKeptWarning({
+                              cardId: row.cardId,
+                              itemId: sourceItemIdForChecklistRow(row),
+                              sourceLabel: 'Checklist edit',
+                              editText: draftText.trim(),
+                              warningKinds: liveRowWarnings.map((w) => w.kind),
+                              summary: liveRowWarnings.map((w) => w.message).join(' · '),
+                            });
+                          }
                           editInputRef.current?.focus();
                         }}
                       />
@@ -558,6 +594,15 @@ export function ChecklistTab({
                 }
                 onKeepAnyway={() => {
                   setKeptAddWarningKey(addWarningKey);
+                  if (onRecordKeptWarning && liveAddWarnings.length > 0 && newTaskText.trim()) {
+                    onRecordKeptWarning({
+                      cardId: newTaskCard,
+                      sourceLabel: 'Custom checklist task',
+                      editText: newTaskText.trim(),
+                      warningKinds: liveAddWarnings.map((w) => w.kind),
+                      summary: liveAddWarnings.map((w) => w.message).join(' · '),
+                    });
+                  }
                   newTaskInputRef.current?.focus();
                 }}
               />

@@ -6,7 +6,9 @@ import {
   applyClientReply,
   createScopeBaseline,
   lintScopeEdit,
+  recordKeptLintWarning,
   resolveScopeConflict,
+  resolveUncertainSplit,
   setCardBuilderGuess,
   toggleChecklistItem,
   updateBriefItem,
@@ -17,6 +19,7 @@ import { ChecklistTab } from './ChecklistTab.tsx';
 import { EditLintWarnings } from './EditLintWarnings.tsx';
 import { HighlightedText } from './HighlightedText.tsx';
 import { RepliesTab } from './RepliesTab.tsx';
+import { ReplyLedgerPanel } from './ReplyLedgerPanel.tsx';
 import { RequestReviewTab } from './RequestReviewTab.tsx';
 import { ScopeBaselinePanel } from './ScopeBaselinePanel.tsx';
 import { buildHighlightSlices } from './highlight.ts';
@@ -25,10 +28,12 @@ import {
   loadCustomVagueWords,
   loadSavedWorkspace,
   loadScopeBaseline,
+  loadScopeBaselines,
   reapplyCustomVagueWords,
   resolveInitialWorkspace,
   saveCustomVagueWords,
   saveScopeBaseline,
+  saveScopeBaselines,
   saveWorkspace,
 } from './storage.ts';
 
@@ -501,10 +506,6 @@ describe('BriefReady production UI rendering, persistence, and XSS safety', () =
       <RepliesTab
         hasInput
         analysis={resolved}
-        baseline={null}
-        customVagueWords={[]}
-        onLockBaseline={() => {}}
-        onUnlockBaseline={() => {}}
         onApplyReply={() => {}}
         onResolveConflict={() => {}}
         onCopyText={() => {}}
@@ -796,5 +797,134 @@ describe('BriefReady production UI rendering, persistence, and XSS safety', () =
     corruptDate.explicitDate = { token: 42 };
     store.setItem('briefready.scopeBaseline.v1', JSON.stringify(corruptDate));
     expect(loadScopeBaseline(store)).toBeNull();
+  });
+
+  it('renders 5-tab Baseline nav, v1/v2 baseline switcher, resolutionHistory, keptLintWarnings audit log, and "Treat as one clause" button', () => {
+    // 1. AppShell exposes dedicated 5th tab "Baseline & Diff" on desktop & mobile
+    const shellHtml = renderToStaticMarkup(<AppShell />);
+    expect(shellHtml).toContain('Baseline &amp; Diff');
+    expect(shellHtml).toContain('kn-mobile-tab-baseline');
+
+    // 2. ScopeBaselinePanel renders v1/v2 version selector & agreed delta summary
+    const v1Base = createScopeBaseline(
+      analyzeBriefRequest("Bakery website. We don't need a blog. Launch by 15 Jan 2027."),
+      { lockedAt: '2026-12-18T10:00:00.000Z', version: 1 },
+    );
+    let updated = applyClientReply(
+      analyzeBriefRequest("Bakery website. We don't need a blog. Launch by 15 Jan 2027."),
+      'Actually add a blog',
+    );
+    updated = resolveScopeConflict(updated, updated.conflicts[0].id, 'adopted_reply');
+    const v2Base = createScopeBaseline(updated, {
+      lockedAt: '2026-12-19T10:00:00.000Z',
+      version: 2,
+      supersedesBaselineId: v1Base.id,
+    });
+    const versionedHtml = renderToStaticMarkup(
+      <ScopeBaselinePanel
+        hasInput
+        baseline={v2Base}
+        baselineVersions={[v1Base, v2Base]}
+        activeVersion={2}
+        customVagueWords={[]}
+        onLockBaseline={() => {}}
+        onLockNewVersion={() => {}}
+        onSelectVersion={() => {}}
+        onUnlockBaseline={() => {}}
+        onCopyText={() => {}}
+      />,
+    );
+    expect(versionedHtml).toContain('Locked on device · v2');
+    expect(versionedHtml).toContain('Select baseline version');
+    expect(versionedHtml).toContain('Lock v3');
+    expect(versionedHtml).toContain('Agreed changes from v1 → v2');
+
+    // 3. loadScopeBaselines migrates legacy single baseline cleanly & persists multiple versions
+    const vStore = createMemoryStorage();
+    saveScopeBaseline(v1Base, vStore);
+    const migrated = loadScopeBaselines(vStore);
+    expect(migrated.versions).toHaveLength(1);
+    expect(migrated.activeVersion).toBe(1);
+
+    saveScopeBaselines({ activeVersion: 2, versions: [v1Base, v2Base] }, vStore);
+    const loadedMulti = loadScopeBaselines(vStore);
+    expect(loadedMulti.versions).toHaveLength(2);
+    expect(loadedMulti.activeVersion).toBe(2);
+
+    // 4. ReplyLedgerPanel shows chronological resolutionHistory + Warnings Kept Anyway log
+    let multiConflict = applyClientReply(
+      analyzeBriefRequest('Bakery website. No blog.'),
+      'Actually add a blog',
+    );
+    const cid = multiConflict.conflicts[0].id;
+    multiConflict = resolveScopeConflict(multiConflict, cid, 'adopted_reply', {
+      decidedAt: '2026-12-18T10:00:00.000Z',
+    });
+    multiConflict = resolveScopeConflict(multiConflict, cid, 'kept_original', {
+      decidedAt: '2026-12-18T10:01:00.000Z',
+    });
+    const blogItem = multiConflict.items.find((i) => i.key === 'blog')!;
+    const withKept = recordKeptLintWarning(multiConflict, {
+      cardId: 'features',
+      itemId: blogItem.id,
+      sourceLabel: 'Card edit',
+      editText: 'Keep blog note',
+      warningKinds: ['readds_excluded'],
+      summary: 'Client excluded Blog / Articles / News',
+    });
+    const ledgerHtml = renderToStaticMarkup(<ReplyLedgerPanel hasInput analysis={withKept} />);
+    expect(ledgerHtml).toContain('Resolution history: 1. adopted reply → 2. kept original');
+    expect(ledgerHtml).toContain('Warnings Kept Anyway (1)');
+    expect(ledgerHtml).toContain('Keep blog note');
+
+    const cardsHtml = renderToStaticMarkup(
+      <BriefCardsTab
+        hasInput
+        analysis={withKept}
+        onUpdateItem={() => {}}
+        onSetBuilderGuess={() => {}}
+        onCopyText={() => {}}
+        onSwitchTab={() => {}}
+        defaultExpanded
+      />,
+    );
+    expect(cardsHtml).toContain('Kept despite warning');
+
+    // Storage round-trip keeps keptLintWarnings & resolutionHistory valid
+    saveWorkspace({ rawText: 'Bakery website. No blog.', analysis: withKept }, vStore);
+    const restoredWorkspace = loadSavedWorkspace(vStore);
+    expect(restoredWorkspace?.analysis.keptLintWarnings).toHaveLength(1);
+    expect(restoredWorkspace?.analysis.conflicts[0]?.resolutionHistory).toHaveLength(2);
+
+    // 5. RequestReviewTab renders "Treat as one clause" button on uncertainSplit segments
+    const splitAnalysis = analyzeBriefRequest('Bakery website. No login and online ordering');
+    const splitHtml = renderToStaticMarkup(
+      <RequestReviewTab
+        rawText="Bakery website. No login and online ordering"
+        hasInput
+        analysis={splitAnalysis}
+        onChangeRawText={() => {}}
+        onPickAmbiguousMatch={() => {}}
+        onResolveUncertainSplit={() => {}}
+        onSwitchTab={() => {}}
+      />,
+    );
+    expect(splitHtml).toContain('! uncertain split');
+    expect(splitHtml).toContain('Treat as one clause');
+
+    const seg = splitAnalysis.coverage.find((s) => s.uncertainSplit)!;
+    const resolvedSplit = resolveUncertainSplit(splitAnalysis, seg.id);
+    const resolvedReviewHtml = renderToStaticMarkup(
+      <RequestReviewTab
+        rawText="Bakery website. No login and online ordering"
+        hasInput
+        analysis={resolvedSplit}
+        onChangeRawText={() => {}}
+        onPickAmbiguousMatch={() => {}}
+        onResolveUncertainSplit={() => {}}
+        onSwitchTab={() => {}}
+      />,
+    );
+    expect(resolvedReviewHtml).not.toContain('Treat as one clause');
   });
 });

@@ -11,19 +11,21 @@ BriefReady turns a vague client email or chat message into a structured project 
 
 ## How to Try It
 
-1. Paste a short client message on **Review & Quotes** — for example, `Build a modern website quickly. We don't need a blog. No later than Friday.` (or messy unpunctuated chat like `need modern bakery site no blog launch friday`, optionally adding **Custom vague words**) — to see highlighted quotes, `split clause` badges, `Confirmed + Unclear wording`, and 6 scope cards.
-2. Open **Brief & Cards**, inspect open blockers, type into **`Builder guess, not confirmed`**, or edit a point to see **Live Edit Linter** warnings (`Re-adds excluded scope`, `Drops stated constraint`, `Adds vague wording`, `Unquoted scope`) with non-blocking recovery buttons (**Revert**, **Move to Builder guess**, **Keep anyway**), then click **Copy Brief** or **Export .txt**.
-3. Open **Questions & Replies**, inspect the ranked `(A)/(B)/(C)` choices, apply a reply such as `"Actually add a blog."` to view **Reply Ledger** entries and **Keep Original / Adopt Reply / Mark Unclear** conflict controls, then click **Lock Scope Baseline** to export a **Scope Receipt** and check later follow-ups with **ScopeCreep Diff**.
+1. Paste a short client message on **Review & Quotes** — for example, `Build a modern website quickly. We don't need a blog. No later than Friday.` (or messy unpunctuated chat like `need modern bakery site no blog launch friday`, optionally adding **Custom vague words**) — to see highlighted quotes, `split clause` badges, **Treat as one clause** overrides on uncertain negation splits, `Confirmed + Unclear wording`, and 6 scope cards.
+2. Open **Brief & Cards**, inspect open blockers, type into **`Builder guess, not confirmed`**, or edit a point to see **Live Edit Linter** warnings (`Re-adds excluded scope`, `Drops stated constraint`, `Adds vague wording`, `Unquoted scope`) with non-blocking recovery buttons (**Revert**, **Move to Builder guess**, **Keep anyway** — persisted in cards, Reply Ledger, and Brief section 4), then click **Copy Brief** or **Export .txt**.
+3. Open **Questions & Replies**, inspect ranked `(A)/(B)/(C)` choices, and apply replies such as `"Actually add a blog."` to inspect **Reply Ledger** entries and chronological **Keep Original / Adopt Reply / Mark Unclear** resolution history.
+4. Open **Baseline & Diff** (or click **Lock Baseline** in the header) to lock versioned device-only scope baselines (`v1`, `v2`, …), export a **Scope Receipt**, and diff follow-up client messages with editable **ScopeCreep Diff** replies.
 
 ---
 
 ## Core Workflow
 
-1. **Paste Request (`Review & Quotes`):** Paste a raw client email or messy WhatsApp/chat message (timestamps/sender prefixes stripped cleanly while preserving exact raw character offsets, unpunctuated run-on clauses split, ambiguous `"no X or Y"` negations kept `Unclear`, and optional device-only **Custom vague words** applied across messages).
+1. **Paste Request (`Review & Quotes`):** Paste a raw client email or messy WhatsApp/chat message (timestamps/sender prefixes stripped cleanly while preserving exact raw character offsets, unpunctuated run-on clauses split, ambiguous `"no X or Y"` negations kept `Unclear` with a one-click **Treat as one clause** override, and optional device-only **Custom vague words** applied across messages).
 2. **Inspect Quotes & Sentence Coverage:** View verbatim color + underline-pattern highlights beside a line-by-line review (`Every sentence accounted for`) separating `Confirmed`, `Confirmed + Unclear wording`, `Excluded`, `Deferred`, `Unclear`, `No requirement found`, and `Unmapped: Review`.
-3. **Review 6 Scope Cards & Live Edit Linter (`Brief & Cards`):** Inspect **Goal & Site Type**, **Pages & Structure**, **Features & Exclusions**, **Content & Asset Owner**, **Timeline & Deadline**, and **Definition of Done** — labeled `Settled`, `Stated, not ready`, `Excluded`, or `Empty`. Live lint warnings catch unquoted additions, dropped dates/budgets, vague wording, and re-added exclusions across both `40` concept groups and raw excluded phrases.
-4. **Quarantine Guesses & Track Deliverables (`Checklist`):** Tentative assumptions in **`Builder guess, not confirmed`**, manual `[Builder edit]` changes, and custom checklist tasks stay separate from client quotes; deleting a client-quoted checklist row triggers a dismissal warning before removal.
-5. **Follow-Up Replies, Multi-Reply Ledger & Locked Scope Baseline (`Questions & Replies`):** Copy ranked email/WhatsApp questions, filter vague acknowledgements (`"Sounds good, thanks!"`), track chronological changes in the **Reply Ledger**, resolve side-by-side conflicts, and freeze a **Locked Scope Baseline** to generate a plain-language **Scope Receipt** or diff later messages with **ScopeCreep Diff** and fixed-template client replies.
+3. **Review 6 Scope Cards & Live Edit Linter (`Brief & Cards`):** Inspect **Goal & Site Type**, **Pages & Structure**, **Features & Exclusions**, **Content & Asset Owner**, **Timeline & Deadline**, and **Definition of Done** — labeled `Settled`, `Stated, not ready`, `Excluded`, or `Empty`. Live lint warnings catch unquoted additions, dropped dates/budgets, vague wording, and re-added exclusions across `40` concept groups and raw excluded phrases (while keeping exclusion restatements and offline fallbacks such as `"no booking, phone only"` warning-free).
+4. **Quarantine Guesses, Track Audit Decisions & Deliverables (`Checklist`):** Tentative assumptions in **`Builder guess, not confirmed`**, manual `[Builder edit]` changes, `"Kept despite warning"` audit entries, and custom checklist tasks stay separate from client quotes and export cleanly in Brief section 4.
+5. **Follow-Up Replies & Multi-Reply Ledger (`Questions & Replies`):** Copy ranked email/WhatsApp questions, filter vague acknowledgements (`"Sounds good, thanks!"`), track chronological changes in the **Reply Ledger**, and compare side-by-side conflicts with preserved ordered resolution history.
+6. **Versioned Scope Baseline & ScopeCreep Diff (`Baseline & Diff`):** Lock immutable `v1`, `v2`, … snapshots on your device without erasing earlier versions, review `v1 → v2` agreed scope deltas, export plain-language **Scope Receipts**, and edit **ScopeCreep Diff** follow-up replies before copying.
 
 ---
 
@@ -31,7 +33,7 @@ BriefReady turns a vague client email or chat message into a structured project 
 
 - **No Server / Zero Runtime AI:** Runs purely client-side with deterministic TypeScript rules in the browser. Zero external network requests were observed across full workspace flows in headless Brave DevTools (`4` local asset requests on load, `0` external requests); static hosting security headers and CSP (`connect-src 'none'`) are configured in [`vercel.json`](./vercel.json).
 - **Device-Only Drafts:** Working drafts persist only in browser `localStorage` on your device and are erased immediately when you click **Clear** or **New**.
-- **Accessibility Checked in Browser:** Semantic `<h1>`–`<h3>` landmarks, `Skip to main content`, keyboard `Tab`/`Escape` focus trap and focus restoration, `aria-live` status updates, non-color underline patterns + screen-reader prefixes on highlights, and verified zero horizontal overflow at `375px` width across all 4 tabs (`Review`, `Brief`, `Tasks`, `Replies`) in headless Brave. *(Note: automated `@axe-core/cli` / `pa11y` and screen-reader AT walkthroughs remain manual checks.)*
+- **Accessibility Checked in Browser:** Semantic `<h1>`–`<h3>` landmarks, `Skip to main content`, keyboard `Tab`/`Escape` focus trap and focus restoration, `aria-live` status updates, non-color underline patterns + screen-reader prefixes on highlights, and verified zero horizontal overflow at `375px` width across all 5 tabs (`Review`, `Brief`, `Tasks`, `Replies`, `Baseline`) in headless Brave. *(Note: automated `@axe-core/cli` / `pa11y` and screen-reader AT walkthroughs remain manual checks.)*
 
 ---
 
@@ -51,14 +53,14 @@ BriefReady turns a vague client email or chat message into a structured project 
 
 ## Project Layout
 
-Total automated test suite: **`14` Vitest test files (`159` tests total)** — `13` engine test files (`141` tests) in `src/engine/` plus `1` UI test file (`18` tests) in `src/ui/`.
+Total automated test suite: **`14` Vitest test files (`163` tests total)** — `13` engine test files (`144` tests) in `src/engine/` plus `1` UI test file (`19` tests) in `src/ui/`.
 
 ```text
 src/
 ├── App.tsx                     # Root WorkspaceErrorBoundary + AppShell mount
 ├── App.css                     # Workspace layout, responsive grid, focus/contrast styles
 ├── index.css                   # Theme tokens, typography, reduced-motion defaults
-├── engine/                     # Deterministic rule & verification engine (13 test files, 141 tests)
+├── engine/                     # Deterministic rule & verification engine (13 test files, 144 tests)
 │   ├── index.ts                # Public barrel exports for UI and test suites
 │   ├── types.ts                # BriefAnalysis, ScopeCard, Ledger, Linter & Baseline types
 │   ├── lexicon.ts              # Compiled 1,372-phrase goal, feature & vague-wording lexicon
@@ -78,15 +80,15 @@ src/
 │   ├── samples.ts              # Sample client request fixtures used in engine test suites
 │   ├── fixtures/specbench_20.json # 20 MIT-licensed SpecBench proposals (external eval only)
 │   └── *.test.ts               # Engine unit, regression, blind, spec-audit, linter, splitter & baseline suites (13 files)
-└── ui/                         # React UI components & browser adapters (1 test file, 18 tests)
-    ├── AppShell.tsx            # Sidebar/mobile nav, counts, keyboard modal & localStorage sync
-    ├── RequestReviewTab.tsx    # Request editor, custom vague words, highlights, duplicate picker & coverage
-    ├── BriefCardsTab.tsx       # Collapsible 6 scope cards, inline edit linter & builder-guess boxes
+└── ui/                         # React UI components & browser adapters (1 test file, 19 tests)
+    ├── AppShell.tsx            # Sidebar/mobile 5-tab nav, counts, keyboard modal & localStorage sync
+    ├── RequestReviewTab.tsx    # Request editor, custom vague words, highlights, duplicate & split overrides
+    ├── BriefCardsTab.tsx       # Collapsible 6 scope cards, inline edit linter, warning audit & builder-guess boxes
     ├── ChecklistTab.tsx        # Deliverables checklist, inline/dismissal lint & custom task form
     ├── RepliesTab.tsx          # Ranked questions (Email/WhatsApp), reply box & conflict compare
     ├── EditLintWarnings.tsx    # Non-blocking edit lint warnings with revert/quarantine/keep controls
-    ├── ReplyLedgerPanel.tsx    # Chronological Reply #1/#2/#3 ledger of settled items & conflicts
-    ├── ScopeBaselinePanel.tsx  # Device-only baseline lock, Scope Receipt copy/.txt & ScopeCreep Diff
+    ├── ReplyLedgerPanel.tsx    # Chronological Reply #1/#2/#3 ledger, resolution history & kept-warning audit log
+    ├── ScopeBaselinePanel.tsx  # Versioned baseline lock (v1/v2), Scope Receipt copy/.txt & editable ScopeCreep Diff replies
     ├── HighlightedText.tsx     # JSX highlight renderer with underline patterns & sr-only labels
     ├── highlight.ts            # Non-overlapping splitter for nested/sibling quote spans
     ├── statusMeta.ts           # Status badge labels & fallback visual helpers
@@ -105,7 +107,7 @@ src/
 ```bash
 npm install      # Install dependencies
 npm run dev      # Start local Vite dev server
-npm test         # Run all 14 Vitest test files (159 tests total)
+npm test         # Run all 14 Vitest test files (163 tests total)
 npm run lint     # Lint all TypeScript/TSX files with Oxlint
 npm run build    # Type-check and build production bundle into dist/
 npm run preview  # Serve built production bundle locally

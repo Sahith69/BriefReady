@@ -9,9 +9,11 @@ import {
   editChecklistItem,
   formatBriefForCopy,
   formatQuestionsForCopy,
+  recordKeptLintWarning,
   removeChecklistItem,
   resolveAmbiguousMatch,
   resolveScopeConflict,
+  resolveUncertainSplit,
   setCardBuilderGuess,
   toggleChecklistItem,
   updateBriefItem,
@@ -31,17 +33,18 @@ import {
 } from './Icons.tsx';
 import { RepliesTab } from './RepliesTab.tsx';
 import { RequestReviewTab } from './RequestReviewTab.tsx';
+import { ScopeBaselinePanel } from './ScopeBaselinePanel.tsx';
 import {
   clearSavedWorkspace,
   clearScopeBaseline,
   hasWorkspaceContent,
   loadCustomVagueWords,
   loadSavedWorkspace,
-  loadScopeBaseline,
+  loadScopeBaselines,
   reapplyCustomVagueWords,
   resolveInitialWorkspace,
   saveCustomVagueWords,
-  saveScopeBaseline,
+  saveScopeBaselines,
   saveWorkspace,
 } from './storage.ts';
 import type { KnockTabId } from './types.ts';
@@ -57,19 +60,23 @@ const NAV_TABS: NavTabDef[] = [
   { id: 'brief', label: 'Brief & Cards', shortLabel: 'Brief' },
   { id: 'checklist', label: 'Checklist', shortLabel: 'Tasks' },
   { id: 'replies', label: 'Questions & Replies', shortLabel: 'Replies' },
+  { id: 'baseline', label: 'Baseline & Diff', shortLabel: 'Baseline' },
 ];
 
 function loadInitialWorkspace(): {
   rawText: string;
   analysis: BriefAnalysis;
   customVagueWords: string[];
-  scopeBaseline: ScopeBaseline | null;
+  baselineVersions: ScopeBaseline[];
+  activeBaselineVersion: number;
 } {
   const customVagueWords = loadCustomVagueWords();
+  const baselineState = loadScopeBaselines();
   return {
     ...resolveInitialWorkspace(loadSavedWorkspace(), customVagueWords),
     customVagueWords,
-    scopeBaseline: loadScopeBaseline(),
+    baselineVersions: baselineState.versions,
+    activeBaselineVersion: baselineState.activeVersion,
   };
 }
 
@@ -83,8 +90,11 @@ export function AppShell() {
   const [customVagueWords, setCustomVagueWords] = useState<string[]>(
     initial.customVagueWords,
   );
-  const [scopeBaseline, setScopeBaseline] = useState<ScopeBaseline | null>(
-    initial.scopeBaseline,
+  const [baselineVersions, setBaselineVersions] = useState<ScopeBaseline[]>(
+    initial.baselineVersions,
+  );
+  const [activeBaselineVersion, setActiveBaselineVersion] = useState<number>(
+    initial.activeBaselineVersion,
   );
 
   const [activeTab, setActiveTab] = useState<KnockTabId>('review');
@@ -149,15 +159,21 @@ export function AppShell() {
     const onStorage = (e: StorageEvent) => {
       if (e.key === null || (e.key === 'briefready.workspace.v1' && e.newValue === null)) {
         setCustomVagueWords([]);
-        setScopeBaseline(null);
+        setBaselineVersions([]);
+        setActiveBaselineVersion(1);
         setWorkspace({
           rawText: '',
           analysis: analyzeBriefRequest(''),
         });
         return;
       }
-      if (e.key === 'briefready.scopeBaseline.v1') {
-        setScopeBaseline(loadScopeBaseline());
+      if (
+        e.key === 'briefready.scopeBaseline.v1' ||
+        e.key === 'briefready.scopeBaselineVersions.v1'
+      ) {
+        const nextBaselines = loadScopeBaselines();
+        setBaselineVersions(nextBaselines.versions);
+        setActiveBaselineVersion(nextBaselines.activeVersion);
       } else if (e.key === 'briefready.customVagueWords.v1') {
         const nextWords = loadCustomVagueWords();
         setCustomVagueWords(nextWords);
@@ -263,7 +279,8 @@ export function AppShell() {
     if (!bounded.trim()) {
       setCustomVagueWords([]);
       saveCustomVagueWords([]);
-      setScopeBaseline(null);
+      setBaselineVersions([]);
+      setActiveBaselineVersion(1);
       clearScopeBaseline();
     }
     setWorkspace({
@@ -287,7 +304,8 @@ export function AppShell() {
     copySeqRef.current += 1;
     clearSavedWorkspace();
     setCustomVagueWords([]);
-    setScopeBaseline(null);
+    setBaselineVersions([]);
+    setActiveBaselineVersion(1);
     setWorkspace({
       rawText: '',
       analysis: analyzeBriefRequest(''),
@@ -296,20 +314,43 @@ export function AppShell() {
     showNotice('Started a fresh blank brief.');
   };
 
+  const activeScopeBaseline =
+    baselineVersions.find((b) => (b.version ?? 1) === activeBaselineVersion) ??
+    baselineVersions[baselineVersions.length - 1] ??
+    null;
+
+  const latestBaselineVersion = baselineVersions.reduce(
+    (max, b) => Math.max(max, b.version ?? 1),
+    0,
+  );
+
   const handleLockBaseline = () => {
     if (!hasActiveWorkspace) {
       return;
     }
-    const next = createScopeBaseline(analysis);
-    setScopeBaseline(next);
-    saveScopeBaseline(next);
-    showNotice('Locked scope baseline on this device.');
+    const nextVersion = latestBaselineVersion + 1;
+    const prevLatest = baselineVersions[baselineVersions.length - 1];
+    const next = createScopeBaseline(analysis, {
+      version: nextVersion,
+      supersedesBaselineId: prevLatest?.id,
+    });
+    const nextVersions = [...baselineVersions, next].slice(-20);
+    setBaselineVersions(nextVersions);
+    setActiveBaselineVersion(nextVersion);
+    saveScopeBaselines({ activeVersion: nextVersion, versions: nextVersions });
+    showNotice(`Locked scope baseline v${nextVersion} on this device.`);
+  };
+
+  const handleSelectBaselineVersion = (version: number) => {
+    setActiveBaselineVersion(version);
+    saveScopeBaselines({ activeVersion: version, versions: baselineVersions });
   };
 
   const handleUnlockBaseline = () => {
-    setScopeBaseline(null);
+    setBaselineVersions([]);
+    setActiveBaselineVersion(1);
     clearScopeBaseline();
-    showNotice('Unlocked scope baseline.');
+    showNotice('Unlocked scope baselines.');
   };
 
   const updateAnalysis = (updater: (prev: BriefAnalysis) => BriefAnalysis) => {
@@ -377,6 +418,8 @@ export function AppShell() {
         return analysis.checklist.length;
       case 'replies':
         return analysis.questions.length;
+      case 'baseline':
+        return baselineVersions.length;
     }
   };
 
@@ -390,6 +433,8 @@ export function AppShell() {
         return <CheckSquareIcon />;
       case 'replies':
         return <SendIcon />;
+      case 'baseline':
+        return <ShieldCheckIcon size={15} />;
     }
   };
 
@@ -600,14 +645,18 @@ export function AppShell() {
                     className="btn-secondary btn-sm"
                     disabled={!hasActiveWorkspace}
                     onClick={() => {
-                      if (!scopeBaseline) {
+                      if (baselineVersions.length === 0) {
                         handleLockBaseline();
                       }
-                      handleSwitchTab('replies', true);
+                      handleSwitchTab('baseline', true);
                     }}
                   >
                     <ShieldCheckIcon size={14} />
-                    <span>{scopeBaseline ? 'Baseline Locked' : 'Lock Baseline'}</span>
+                    <span>
+                      {baselineVersions.length > 0
+                        ? `Baseline v${latestBaselineVersion} Locked`
+                        : 'Lock Baseline'}
+                    </span>
                   </button>
                   <button
                     type="button"
@@ -677,6 +726,10 @@ export function AppShell() {
                     );
                     announce('Selected duplicate phrase occurrence.');
                   }}
+                  onResolveUncertainSplit={(segId) => {
+                    updateAnalysis((prev) => resolveUncertainSplit(prev, segId));
+                    showNotice('Treated uncertain split as one excluded clause.');
+                  }}
                   onSwitchTab={(tab) => handleSwitchTab(tab, true)}
                 />
               )}
@@ -693,6 +746,10 @@ export function AppShell() {
                   onSetBuilderGuess={(cardId: CardId, guessText: string) =>
                     updateAnalysis((prev) => setCardBuilderGuess(prev, cardId, guessText))
                   }
+                  onRecordKeptWarning={(entry) => {
+                    updateAnalysis((prev) => recordKeptLintWarning(prev, entry));
+                    showNotice('Logged "kept despite warning" in audit trail.');
+                  }}
                   onCopyText={handleCopyText}
                   onSwitchTab={(tab) => handleSwitchTab(tab, true)}
                 />
@@ -732,6 +789,10 @@ export function AppShell() {
                     });
                     showNotice('Moved item to Builder guess.');
                   }}
+                  onRecordKeptWarning={(entry) => {
+                    updateAnalysis((prev) => recordKeptLintWarning(prev, entry));
+                    showNotice('Logged "kept despite warning" in audit trail.');
+                  }}
                   onCopyText={handleCopyText}
                   onSwitchTab={(tab) => handleSwitchTab(tab, true)}
                 />
@@ -741,10 +802,6 @@ export function AppShell() {
                 <RepliesTab
                   hasInput={hasActiveWorkspace}
                   analysis={analysis}
-                  baseline={scopeBaseline}
-                  customVagueWords={customVagueWords}
-                  onLockBaseline={handleLockBaseline}
-                  onUnlockBaseline={handleUnlockBaseline}
                   onApplyReply={(replyText, targetItemId) =>
                     updateAnalysis((prev) =>
                       applyClientReply(prev, replyText, { targetItemId, customVagueWords }),
@@ -758,6 +815,21 @@ export function AppShell() {
                   }}
                   onCopyText={handleCopyText}
                   onSwitchTab={(tab) => handleSwitchTab(tab, true)}
+                />
+              )}
+
+              {activeTab === 'baseline' && (
+                <ScopeBaselinePanel
+                  hasInput={hasActiveWorkspace}
+                  baseline={activeScopeBaseline}
+                  baselineVersions={baselineVersions}
+                  activeVersion={activeBaselineVersion}
+                  customVagueWords={customVagueWords}
+                  onLockBaseline={handleLockBaseline}
+                  onLockNewVersion={handleLockBaseline}
+                  onSelectVersion={handleSelectBaselineVersion}
+                  onUnlockBaseline={handleUnlockBaseline}
+                  onCopyText={handleCopyText}
                 />
               )}
             </div>
@@ -914,7 +986,7 @@ export function AppShell() {
               </p>
             ) : (
               <p className="kn-muted">
-                1. Paste a client request to extract confirmed items with verbatim quotes, check every sentence, and flag unclear wording or missing gaps. 2. Review the 6 scope cards, customize checklist tasks, and keep any "Builder guess, not confirmed" notes separate from client quotes. 3. Send ranked questions and paste replies to settle gaps or compare contradictions side by side.
+                1. Paste a client request in Review &amp; Quotes to extract confirmed items with verbatim quotes, check every sentence, and resolve uncertain splits. 2. Review the 6 scope cards, customize checklist tasks, and keep any &ldquo;Builder guess&rdquo; or &ldquo;kept despite warning&rdquo; notes separate from client quotes. 3. Send ranked questions and paste replies to settle gaps or compare contradictions in the Reply Ledger. 4. Freeze versioned scope snapshots (v1, v2) and check follow-up messages for scope creep in Baseline &amp; Diff.
               </p>
             )}
             <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '6px' }}>
