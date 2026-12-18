@@ -73,6 +73,23 @@ export function analyzeBriefRequest(
 
   const sourceIndex = createSourceIndex(rawText, sourceMessageId);
   const segments = splitMessyChatSegments(segmentMessage(sourceIndex.normalized));
+
+  // Conversation-level Hinglish prior: when majority (>= 2 and > 50%) of non-noise
+  // requirement segments are Hinglish, lower threshold on remaining clauses.
+  let reqSegmentCount = 0;
+  let strictHinglishCount = 0;
+  for (const seg of segments) {
+    if (seg.isChatNoise || isGreetingOrFiller(seg.text)) {
+      continue;
+    }
+    reqSegmentCount += 1;
+    if (inspectHinglishClause(seg.text).hinglish) {
+      strictHinglishCount += 1;
+    }
+  }
+  const conversationHinglishPrior =
+    strictHinglishCount >= 2 && strictHinglishCount * 2 > reqSegmentCount;
+
   const coverage: SentenceCoverage[] = [];
   const extractedSegments: Array<{
     segIdx: number;
@@ -87,7 +104,9 @@ export function analyzeBriefRequest(
     const rawSegSpan = sourceIndex.mapNormRangeToRaw(seg.start, seg.end);
     const rawSegText = rawText.slice(rawSegSpan.start, rawSegSpan.end);
 
-    const segFlags = inspectHinglishClause(rawSegText);
+    const segFlags = inspectHinglishClause(rawSegText, {
+      relaxed: conversationHinglishPrior,
+    });
 
     if (seg.isChatNoise) {
       coverage.push({
@@ -154,6 +173,7 @@ export function analyzeBriefRequest(
           referenceDate: options?.referenceDate,
           inPagesSection: segInPagesSection,
           customVagueWords: options?.customVagueWords,
+          hinglishContext: segFlags.hinglish || conversationHinglishPrior,
         });
 
     const missingOwnerNote =

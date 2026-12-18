@@ -225,13 +225,20 @@ export function splitMessyChatSegments(segments: TextSegment[]): SplitSegment[] 
     }
 
     // Second pass: terminate negation scope when a negated concept is immediately followed by a positive clause
+    // unless the remainder starts with a compound head noun (e.g. "No booking engine or ecommerce...")
+    // or continues a non-verbal "X or Y" / "X/Y" list.
     const finalSlices: Array<{ text: string; start: number; end: number }> = [];
     for (const sl of initialSlices) {
       const termMatch = NEGATION_TERMINATION_RE.exec(sl.text);
       if (termMatch) {
         const negPart = termMatch[1];
+        const rightRest = termMatch[2].trim();
+        const continuesCompoundOrList =
+          /^\/|^(?:engines?|systems?|modules?|tools?|flows?|forms?|widgets?|gateways?|portals?|services?|sections?|features?|options?|banners?)\b/i.test(
+            rightRest,
+          ) || /^(?:[a-z]+\s+){1,2}(?:or|\/|nor)\b/i.test(rightRest);
         const posOffset = sl.text.indexOf(termMatch[2], negPart.length);
-        if (posOffset > 0) {
+        if (posOffset > 0 && !continuesCompoundOrList) {
           finalSlices.push({
             text: negPart.trim(),
             start: sl.start,

@@ -32,6 +32,9 @@ const HINGLISH_VARIANT_REPLACEMENTS: ReadonlyArray<readonly [RegExp, string]> = 
   [/बनाओ/g, 'banao'],
   [/\b(?:nahin|nai|nhi|nahee)\b/g, 'nahi'],
   [/\b(?:chahie|chaiye|chahiye|chaahiye)\b/g, 'chahiye'],
+  [/\bkr(o|te|ti|ta|na|ni|ne|unga|ungi|enge|ega|oon)\b/g, 'kar$1'],
+  [/\brh(e|a|i|na|te)\b/g, 'rah$1'],
+  [/\b(?:vagera|wagera|waghera)\b/g, 'vagera'],
   [/\brakhnaa\b/g, 'rakhna'],
   [/\b(?:daalana|dalna)\b/g, 'daalna'],
   [/\b(?:daalo|dalo)\b/g, 'daalo'],
@@ -42,17 +45,28 @@ const HINGLISH_VARIANT_REPLACEMENTS: ReadonlyArray<readonly [RegExp, string]> = 
 // Regular Hindi verb families covered via patterns rather than listing every conjugation separately
 // Note: 'banana' ("to make" / English fruit) is kept out of unique particles and handled in weak/grammar context.
 const HINGLISH_VERB_FAMILY_PATTERNS: ReadonlyArray<RegExp> = [
-  /^kar(?:na|ni|ne|o|ein|enge|ega|unga|ungi|oon)$/,
-  /^rakh(?:na|ni|ne|o|ein|enge|unga|ungi)$/,
+  /^kar(?:na|ni|ne|o|ein|enge|ega|unga|ungi|oon|te|ta|ti)$/,
+  /^rakh(?:na|ni|ne|o|ein|enge|unga|ungi|te)$/,
   /^daal(?:na|ni|ne|o|ein|enge|unga|ungi)$/,
-  /^bana(?:o|enge|wa(?:na|ni|ne|o|yenge|ya|ye|yi))$/,
+  /^bana(?:o|enge|ya|ye|yi|wa(?:na|ni|ne|o|yenge|ya|ye|yi))$/,
   /^lag(?:ana|ani|ane|ao|enge|ega)$/,
   /^bhej(?:na|ni|ne|o|enge|ega|a)$/,
 ];
 
-// Weak Hinglish words that collide with English tokens ("me", "do", "ho", "hai", "to", "se", "banana"):
+// Weak Hinglish words that collide with English tokens ("me", "do", "ho", "hai", "to", "se", "banana", "k", "h", "b"):
 // counted only when paired with at least one non-colliding Hinglish token or structural pattern.
-const COLLIDING_HINGLISH_WORDS = new Set(['me', 'do', 'ho', 'hai', 'to', 'se', 'banana']);
+const COLLIDING_HINGLISH_WORDS = new Set([
+  'me',
+  'do',
+  'ho',
+  'hai',
+  'to',
+  'se',
+  'banana',
+  'k',
+  'h',
+  'b',
+]);
 
 // Structural non-colliding Hinglish words scored when >= 2 appear (or >= 1 paired with a weak signal).
 // Discourse marker `matlab` alone stays 1 point so English sentences with a single discourse word don't false-trigger.
@@ -100,8 +114,11 @@ const HINGLISH_FUNCTION_WORDS = new Set([
   'zyada',
   'baaki',
   'chhota',
+  'chota',
+  'bada',
   'bhai',
   'yaar',
+  'yar',
   'bas',
   'kyunki',
   'jisme',
@@ -109,13 +126,42 @@ const HINGLISH_FUNCTION_WORDS = new Set([
   'isme',
   'hona',
   'sakein',
+  'sake',
+  'saku',
   'chalu',
   'band',
   'pakka',
   'milte',
+  'milta',
   'diya',
   'chahte',
   'andar',
+  'agar',
+  'warna',
+  'liye',
+  'batao',
+  'kitna',
+  'padega',
+  'lenge',
+  'jab',
+  'tab',
+  'mahine',
+  'rahe',
+  'raha',
+  'rahi',
+  'hoga',
+  'hogi',
+  'jaha',
+  'seedha',
+  'cheez',
+  'thik',
+  'theek',
+  'jarur',
+  'faaltu',
+  'samajh',
+  'bhari',
+  'pe',
+  'vagera',
 ]);
 
 // Single unambiguous Hinglish tokens that do not collide with standard English prose
@@ -140,10 +186,10 @@ const UNIQUE_HINGLISH_PARTICLES = new Set([
 ]);
 
 const STRONG_HINGLISH_MARKERS =
-  /\bnahi\s+(?:chahiye|karna|karni|karne|banana|rakhna|daalna|lagana|chahte|hona)\b|\bmat\s+(?:rakhna|daalna|banao|karo|lagana|daalo|do)\b|\bbilkul\s+nahi\b|\b(?:hata|nikal)\s+do\b|\bskip\s+karo\b|\bzarurat\s+nahi\b|\bband\s+(?:karo|rakho|rakhna)\b|\babhi\s+(?:nahi|skip|mat)\b/i;
+  /\bnahi\s+(?:(?:hi|bhi|toh?)\s+)?(?:chahiye|karna|karni|karne|banana|rakhna|daalna|lagana|chahte|hona)\b|\bmat\s+(?:(?:hi|bhi|toh?)\s+)?(?:rakhna|daalna|banao|karo|lagana|daalo|do)\b|\bbilkul\s+nahi\b|\b(?:hata|nikal)\s+do\b|\bskip\s+(?:(?:hi|bhi|toh?)\s+)?kar(?:o|na|ni|ne)\b|\bzarurat\s+nahi\b|\bband\s+(?:(?:hi|bhi|toh?)\s+)?(?:karo|rakho|rakhna)\b|\babhi\s+(?:nahi|skip|mat)\b/i;
 
 const STRUCTURAL_HINGLISH_GRAMMAR =
-  /\b(?:ke\s+(?:andar|baad|liye|saath|bina)|(?:kar(?:na|ni|ne)|banana|rakhna|daalna|lagana|hona|banwana|banwani)\s+(?:hai|hain|tha|chahiye))\b/i;
+  /\b(?:ke\s+(?:andar|baad|liye|saath|bina)|(?:kar(?:na|ni|ne)|banana|rakhna|daalna|lagana|hona|banwana|banwani|raha|rahe|rahi)\s+(?:hai|h|hain|tha|chahiye)|kar\s+(?:lenge|liya|dega|denge|deta|dete)|mahine\s+baad)\b/i;
 
 export function normalizeHinglishClause(input: string): string {
   let out = input.toLowerCase().replace(/(.)\1{2,}/g, '$1$1');
@@ -156,7 +202,14 @@ export function normalizeHinglishClause(input: string): string {
     .trim();
 }
 
-export function inspectHinglishClause(clause: string): ClauseFlags {
+export interface InspectHinglishOptions {
+  relaxed?: boolean;
+}
+
+export function inspectHinglishClause(
+  clause: string,
+  options?: InspectHinglishOptions,
+): ClauseFlags {
   const norm = normalizeHinglishClause(clause);
   if (!norm) {
     return {
@@ -199,11 +252,12 @@ export function inspectHinglishClause(clause: string): ClauseFlags {
     }
   }
 
+  const minStrongForMix = options?.relaxed ? 1 : 2;
   const hinglish =
     Boolean(strongMatch) ||
     Boolean(grammarMatch) ||
     hasUniqueParticle ||
-    strongTokenCount >= 2 ||
+    strongTokenCount >= minStrongForMix ||
     (strongTokenCount >= 1 && weakTokenCount >= 1);
 
   const rawScore = strongTokenCount + (strongTokenCount >= 1 || strongMatch || grammarMatch ? weakTokenCount : 0);
@@ -224,9 +278,42 @@ export function hinglishScore(clause: string): number {
  * Returns true if the clause contains unambiguous Hinglish grammar or >= 2
  * Hinglish function words (at clause scope so adjacent English remains intact).
  */
-export function isHinglishClause(clause: string): boolean {
-  return inspectHinglishClause(clause).hinglish;
+export function isHinglishClause(clause: string, options?: InspectHinglishOptions): boolean {
+  return inspectHinglishClause(clause, options).hinglish;
 }
+
+export function hasAnyHinglishSignal(clause: string): boolean {
+  return inspectHinglishClause(clause).hinglishMarkers.length > 0;
+}
+
+/** Returns the temporal/phase-2 deferral phrase inside a Hinglish clause if present. */
+export function extractHinglishDeferralCue(clause: string): string | null {
+  const trimmed = clause.trim();
+  if (!trimmed) {
+    return null;
+  }
+  // Prefer raw trimmed match first so numeric ranges like "3-4 mahine baad" keep their hyphen
+  for (const re of HINGLISH_DEFER_PREDS) {
+    const rawMatch = re.exec(trimmed);
+    if (rawMatch) {
+      return rawMatch[0];
+    }
+  }
+  const c = normalizeHinglishClause(trimmed);
+  for (const re of HINGLISH_DEFER_PREDS) {
+    const m = re.exec(c);
+    if (m) {
+      return m[0];
+    }
+  }
+  return null;
+}
+
+// Conditional framing MUST run before exclusion/inclusion predicates so conditional
+// alternatives ("agar ranking ke liye compulsory h toh rakhte h warna skip kro")
+// always stay Unclear rather than getting locked into Excluded or Included.
+const HINGLISH_CONDITIONAL_GUARD =
+  /\b(?:agar|warna|jab|unless|depends(?:\s+on)?|if)\b|\btoh?\b(?=\s+(?:rakhte|rakhna|lagate|add|skip|hata)\b[^.!?\n]{0,50}\bwarna\b)/i;
 
 const HINGLISH_UNCERTAIN_GUARD =
   /\b(?:shayad|shaayad|pata\s+nahi|ya\s+nahi|maybe|perhaps|possibly|probably|might|unsure|not\s+sure|tbd|if\s+possible)\b/i;
@@ -234,34 +321,35 @@ const HINGLISH_UNCERTAIN_GUARD =
 const HINGLISH_DEFER_PREDS: ReadonlyArray<RegExp> = [
   /\babhi\s+(?:nahi|skip|mat|rehne\s+do|chhod\s+do)\b/i,
   /\b(?:baad|later)\s+(?:mein|me)\b/i,
-  /\bphase\s*2\s*(?:mein|me|ke\s+liye)\b/i,
-  /\bnext\s+(?:phase|version)\s*(?:mein|me)\b/i,
+  /\b\d+(?:\s*-\s*\d+)?\s+(?:mahine|hafte|weeks?|months?|days?)\s+(?:baad|later)\b/i,
+  /\bphase\s*2\s*(?:mein|me|ke\s+liye)?\b/i,
+  /\bnext\s+(?:phase|version)\s*(?:mein|me)?\b/i,
 ];
 
 const HINGLISH_EXCLUDE_PREDS: ReadonlyArray<RegExp> = [
-  /\bnahi\s+(?:chahiye|karna|karni|karne|banana|banwana|rakhna|daalna|lagana|chahte|hona)\b/i,
-  /\bmat\s+(?:rakhna|daalna|banao|banana|karo|karna|lagana|daalo|do)\b/i,
+  /\bnahi\s+(?:(?:hi|bhi|toh?)\s+)?(?:chahiye|karna|karni|karne|banana|banwana|rakhna|daalna|lagana|chahte|hona)\b/i,
+  /\bmat\s+(?:(?:hi|bhi|toh?)\s+)?(?:rakhna|daalna|banao|banana|karo|karna|lagana|daalo|do)\b/i,
   /\bbilkul\s+nahi\b/i,
-  /\b(?:hata|nikal|rehne|chhod)\s+do\b/i,
-  /\bskip\s+kar(?:o|na|ni|ne|enge)?\b/i,
+  /\b(?:hata|nikal|rehne|chhod)\s+(?:(?:hi|bhi|toh?)\s+)?do\b/i,
+  /\bskip\s+(?:(?:hi|bhi|toh?)\s+)?kar(?:o|na|ni|ne|enge)?\b/i,
   /\bzarurat\s+nahi\b/i,
-  /\bband\s+(?:karo|karna|rakho|rakhna)\b/i,
+  /\bband\s+(?:(?:hi|bhi|toh?)\s+)?(?:karo|karna|rakho|rakhna)\b/i,
   /\bnahi\s*$/i,
   /^(?:no|without|exclude|avoid)\b/i,
 ];
 
 const HINGLISH_INCLUDE_PREDS: ReadonlyArray<RegExp> = [
   /\bchahiye\b/i,
-  /\b(?:add|include|enable|build|make)\s+kar(?:o|na|ni|ne|ein|enge|unga|ungi|oon)?\b/i,
-  /\b(?:add|include|daal|bana|laga)\s+(?:hi\s+)?do\b/i,
+  /\b(?:add|include|enable|build|make)\s+(?:(?:hi|bhi|toh?)\s+)?kar(?:o|na|ni|ne|ein|enge|unga|ungi|oon)?\b/i,
+  /\b(?:add|include|daal|bana|laga)\s+(?:(?:hi|bhi|toh?)\s+)?do\b/i,
   /\b(?:banao|banana|banani|banwana|banwani|rakhna|rakho|daalna|daalo|lagana|lagao)\b/i,
-  /\b(?:chalu|on)\s+kar(?:o|na|ni|ne)\b/i,
+  /\b(?:chalu|on)\s+(?:(?:hi|bhi|toh?)\s+)?kar(?:o|na|ni|ne)\b/i,
 ];
 
 /**
  * Hinglish Layer B: parses clear SOV deferral, exclusion, and inclusion predicates
- * on verified Hinglish clauses. Returns null when uncertain/unknown so Layer A
- * fails closed to `Unclear`.
+ * on verified Hinglish clauses. Returns null when conditional, uncertain, or
+ * unknown so Layer A fails closed to `Unclear`.
  */
 export function classifyHinglishPolarity(clause: string): HinglishPolarityResult | null {
   const rawTrimmed = clause.trim();
@@ -270,9 +358,12 @@ export function classifyHinglishPolarity(clause: string): HinglishPolarityResult
     return null;
   }
 
-  // Uncertain phrasing or open question ("Blog ka kya scene hai?", "Blog shayad chahiye")
-  // must stay Unclear rather than getting forced to Included or Excluded.
-  if (/[?]\s*$/.test(rawTrimmed) || HINGLISH_UNCERTAIN_GUARD.test(c)) {
+  // Conditionals and uncertain/question framing MUST precede exclusion/inclusion predicates
+  if (
+    /[?]\s*$/.test(rawTrimmed) ||
+    HINGLISH_CONDITIONAL_GUARD.test(c) ||
+    HINGLISH_UNCERTAIN_GUARD.test(c)
+  ) {
     return null;
   }
 

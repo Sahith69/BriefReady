@@ -1,6 +1,8 @@
 import {
   HINGLISH_UNVERIFIED_REASON,
   classifyHinglishPolarity,
+  extractHinglishDeferralCue,
+  hasAnyHinglishSignal,
   isHinglishClause,
 } from './hinglish.ts';
 import type { CardId, PointStatus, ScopeTag } from './types.ts';
@@ -242,6 +244,7 @@ function extractLocalClause(
 ): {
   clause: string;
   clauseStart: number;
+  clauseEnd: number;
   additiveAsideSpans: Array<{ start: number; end: number }>;
 } {
   const separators =
@@ -329,6 +332,7 @@ function extractLocalClause(
   return {
     clause: segmentText.slice(clauseStart, clauseEnd),
     clauseStart,
+    clauseEnd,
     additiveAsideSpans,
   };
 }
@@ -397,6 +401,8 @@ function extractNarrowAndClause(
   const andRe = /\band\b/gi;
   const hinglishPredTailRe =
     /\b(?:chahiye|chahie|chaiye|rakhna|rakho|daalna|daalo|banao|banana|banwani|karo|karna|karni|karne|hona|karenge|nahi|do|hai)\s*$/i;
+  const temporalOrUncertainFrameRe =
+    /\b(?:maybe|perhaps|possibly|probably|might|baad|later|phase\s*(?:2|two)|v2|after\s+launch|\d+(?:\s*-\s*\d+)?\s+(?:mahine|hafte|weeks?|months?|days?)\s+(?:baad|later))\b/i;
   let start = 0;
   let end = clause.length;
   let m: RegExpExecArray | null;
@@ -404,21 +410,36 @@ function extractNarrowAndClause(
     const sepEnd = m.index + m[0].length;
     const leftPrefix = clause.slice(start, m.index).trim();
     const leftHasHinglishPred = hinglishPredTailRe.test(leftPrefix);
+    const leftHasVerbOrNeg =
+      CLAUSE_VERB_RE.test(leftPrefix) ||
+      CLAUSE_LEAD_MARKER_RE.test(leftPrefix) ||
+      leftHasHinglishPred;
+    // Preserve leading temporal/uncertainty frames (e.g. "maybe 3-4 mahine baad X and Y")
+    // across coordinated nouns when the left side has no independent closing verb.
+    const leftCarriesSharedDeferral =
+      temporalOrUncertainFrameRe.test(leftPrefix) && !leftHasVerbOrNeg;
+
+    const rightSide = clause.slice(sepEnd);
+    const rightStartsPositiveArticle =
+      /\b(?:no|without|exclude|skip|omit|avoid)\b/i.test(leftPrefix) &&
+      /^\s*(?:a|an|the)\s+/i.test(rightSide);
     if (sepEnd <= localMatchOffset) {
-      const rightSide = clause.slice(sepEnd);
       if (
-        INDEPENDENT_AND_RIGHT_RE.test(rightSide) ||
-        CLAUSE_VERB_RE.test(rightSide) ||
-        leftHasHinglishPred
+        rightStartsPositiveArticle ||
+        (!leftCarriesSharedDeferral &&
+          (INDEPENDENT_AND_RIGHT_RE.test(rightSide) ||
+            (leftHasVerbOrNeg && CLAUSE_VERB_RE.test(rightSide)) ||
+            leftHasHinglishPred))
       ) {
         start = sepEnd;
       }
     } else if (m.index > localMatchOffset) {
-      const rightSide = clause.slice(sepEnd);
       if (
-        leftHasHinglishPred ||
-        ((CLAUSE_VERB_RE.test(leftPrefix) || CLAUSE_LEAD_MARKER_RE.test(leftPrefix)) &&
-          (INDEPENDENT_AND_RIGHT_RE.test(rightSide) || RIGHT_SIDE_PREDICATE_HINT_RE.test(rightSide)))
+        rightStartsPositiveArticle ||
+        (!leftCarriesSharedDeferral &&
+          (leftHasHinglishPred ||
+            ((CLAUSE_VERB_RE.test(leftPrefix) || CLAUSE_LEAD_MARKER_RE.test(leftPrefix)) &&
+              (INDEPENDENT_AND_RIGHT_RE.test(rightSide) || RIGHT_SIDE_PREDICATE_HINT_RE.test(rightSide)))))
       ) {
         end = m.index;
       }
@@ -475,10 +496,10 @@ const DEFERRAL_PATTERN =
 const SEGMENT_LEADING_DEFERRAL = /^(?:phase\s*(?:2|two)|v2|version\s*2)\s*:/i;
 
 const NEGATION_PATTERN =
-  /\b(?:don'?t|do\s+not|doesn'?t|does\s+not|didn'?t|won'?t|will\s+not|can'?t|cannot|never|no\s+thanks\s+to|no\s+need(?:\s+for)?|not\s+need(?:ing)?|not\s+require[sd]?|not\s+include[sd]?|not\s+(?:a|an|the|any|for)|instead\s+of|rather\s+than|forget\s+(?:about\s+)?(?:the|a|an|this|that)\b|never\s+mind(?:\s+about)?|without|skip(?:ping)?|exclude(?:d|ing)?|drop(?!\s+(?:in\b|[^.!?\n,;]{1,40}\binto\b))(?:ping)?|omit(?:ted|ting)?|leave\s+out|keep\b(?=\s+(?:a|an|the\s+)?[a-z0-9\s-]{1,40}\s+off\b))\b|\bnot\s*$/i;
+  /\b(?:don'?t|do\s+not|doesn'?t|does\s+not|didn'?t|won'?t|will\s+not|can'?t|cannot|never|no\s+thanks\s+to|no\s+need(?:\s+for)?|not\s+(?:to\s+)?(?:need(?:ing)?|require[sd]?|include[sd]?|add|build)|not\s+(?:a|an|the|any|for)|instead\s+of|rather\s+than|forget\s+(?:about\s+)?(?:the|a|an|this|that)\b|never\s+mind(?:\s+about)?|without|skip(?:ping)?|exclude(?:d|ing)?|drop(?!\s+(?:in\b|[^.!?\n,;]{1,40}\binto\b))(?:ping)?|omit(?:ted|ting)?|leave\s+out|keep\b(?=\s+(?:a|an|the\s+)?[a-z0-9\s-]{1,40}\s+off\b))\b|\bnot\s*$/i;
 
 const CONTEXTUAL_NO_NEGATION =
-  /(?:^|\s|\b(?:with|have|want|need|and|or)\s+)\bno\s+(?:[a-z]+\s+){0,2}(?:(?:or\s+(?:a|an|the)?|and\s+(?!(?:a|an|the)\b))\s*(?:[a-z]+\s+){0,2})?$|\bno\s+(?:extra\s+)?(?:a|an|the)?\s*$/i;
+  /(?:^|\s|\b(?:with|have|want|need|and|or)\s+)\bno\s+(?:[a-z]+(?:\s+|\/)){0,3}(?:(?:or\b|\/|and\s+(?!(?:a|an|the)\b))\s*(?:[a-z]+(?:\s+|\/)){0,2})?$|\bno\s+(?:extra\s+)?(?:a|an|the)?\s*$/i;
 
 const APPROXIMATE_WORDING_PATTERN = new RegExp(
   `\\b(?:roughly|approx(?:imately)?)\\b|\\baround\\s+(?:(?:\\$|₹|€|£)\\s*)?(?:\\d+|one|two|three|four|five|six|seven|eight|nine|ten|${WEEKDAY_PATTERN}|${MONTH_PATTERN}|next|this)\\b|\\b\\d+\\s*(?:-|to|or)\\s*\\d+\\s+pages?\\b`,
@@ -510,8 +531,63 @@ function maskSpansInSlice(
 /**
  * Classifies whether a matched phrase is Included, Excluded, Deferred, or Unclear.
  */
-export function classifyPolarity(segmentText: string, matchStart: number): PolarityResult {
-  const { clause, clauseStart, additiveAsideSpans } = extractLocalClause(segmentText, matchStart);
+const HINGLISH_CLAUSE_VERB_RE =
+  /\b(?:chahiye|chahie|chaiye|rakhna|rakho|daalna|daalo|banao|banana|banwana|banwani|karo|karna|karni|karne|hona|karenge|lenge|krte|karte|h|hai|hain|tha|hoga|hogi|milta)\b|[?]\s*$/i;
+
+function resolveSharedCommaHinglishPolarity(
+  segmentText: string,
+  clause: string,
+  clauseEnd: number,
+): { polarity: ReturnType<typeof classifyHinglishPolarity>; strictSource: boolean } | null {
+  if (
+    clauseEnd >= segmentText.length ||
+    segmentText[clauseEnd] !== ',' ||
+    CLAUSE_VERB_RE.test(clause) ||
+    HINGLISH_CLAUSE_VERB_RE.test(clause)
+  ) {
+    return null;
+  }
+
+  // Walk subsequent comma items until hitting a hard clause boundary or the first trailing SOV predicate
+  const hardCut = /;|\s*[—–]+\s*|\b(?:but|however|although|whereas|lekin|magar|par)\b/i;
+  let cursor = clauseEnd + 1;
+  while (cursor < segmentText.length) {
+    const nextComma = segmentText.indexOf(',', cursor);
+    const chunkEnd = nextComma === -1 ? segmentText.length : nextComma;
+    const chunk = segmentText.slice(cursor, chunkEnd).trim();
+    const hardMatch = hardCut.exec(chunk);
+    const bounded = hardMatch ? chunk.slice(0, hardMatch.index).trim() : chunk;
+
+    if (bounded) {
+      const strictSource = isHinglishClause(bounded);
+      if (strictSource) {
+        const pol = classifyHinglishPolarity(bounded);
+        if (pol) {
+          return { polarity: pol, strictSource: true };
+        }
+      }
+      if (CLAUSE_VERB_RE.test(bounded) || HINGLISH_CLAUSE_VERB_RE.test(bounded)) {
+        return null;
+      }
+    }
+
+    if (hardMatch || nextComma === -1) {
+      break;
+    }
+    cursor = nextComma + 1;
+  }
+  return null;
+}
+
+export function classifyPolarity(
+  segmentText: string,
+  matchStart: number,
+  options?: { hinglishContext?: boolean },
+): PolarityResult {
+  const { clause, clauseStart, clauseEnd, additiveAsideSpans } = extractLocalClause(
+    segmentText,
+    matchStart,
+  );
   const maskedClause = maskSpansInSlice(clause, clauseStart, additiveAsideSpans);
   const localMatchOffset = Math.max(0, matchStart - clauseStart);
   const { subClause, subClauseStart } = extractNarrowAndClause(maskedClause, localMatchOffset);
@@ -519,14 +595,54 @@ export function classifyPolarity(segmentText: string, matchStart: number): Polar
   const beforeMatch = subClause.slice(0, subOffset);
   const afterMatch = subClause.slice(subOffset);
 
-  if (isHinglishClause(subClause)) {
-    const layerB = classifyHinglishPolarity(subClause);
+  // Sub-clauses inherit their local clause's Hinglish flag (bounded by , ; but lekin magar par)
+  // without leaking across explicit English conjunctions like "but add a contact form".
+  // When only `relaxed` conversation-prior matched, it may resolve Excluded/Deferred or fail closed
+  // to Unclear — it must never promote an ambiguous clause to Confirmed · Included.
+  const strictClauseHinglish =
+    isHinglishClause(subClause) || isHinglishClause(clause);
+  const hasWeakSignalOnly =
+    Boolean(options?.hinglishContext) &&
+    hasAnyHinglishSignal(clause) &&
+    !/\b(?:need|want|add|include|build|create|have|skip|exclude|omit|remove|no|without)\b/i.test(
+      clause,
+    );
+  const relaxedOnlyHinglish =
+    !strictClauseHinglish &&
+    Boolean(
+      options?.hinglishContext &&
+        (isHinglishClause(clause, { relaxed: true }) || hasWeakSignalOnly),
+    );
+
+  const sharedComma =
+    isHinglishClause(segmentText)
+      ? resolveSharedCommaHinglishPolarity(segmentText, clause, clauseEnd)
+      : null;
+
+  if (strictClauseHinglish || relaxedOnlyHinglish || sharedComma) {
+    const directLayerB = classifyHinglishPolarity(subClause) ?? classifyHinglishPolarity(clause);
+    const layerB = directLayerB ?? sharedComma?.polarity ?? null;
     if (layerB) {
+      if (relaxedOnlyHinglish && !directLayerB && !sharedComma?.strictSource && layerB.scopeTag === 'Included') {
+        return {
+          status: 'Unclear',
+          reason: HINGLISH_UNVERIFIED_REASON,
+        };
+      }
+      if (relaxedOnlyHinglish && layerB.scopeTag === 'Included' && !sharedComma?.strictSource) {
+        return {
+          status: 'Unclear',
+          reason: HINGLISH_UNVERIFIED_REASON,
+        };
+      }
       return layerB;
     }
+    const deferCue = extractHinglishDeferralCue(subClause) ?? extractHinglishDeferralCue(clause);
     return {
       status: 'Unclear',
-      reason: HINGLISH_UNVERIFIED_REASON,
+      reason: deferCue
+        ? `Deferred-pending-confirmation — client noted "${deferCue}" (confirm whether deferred or v1)`
+        : HINGLISH_UNVERIFIED_REASON,
     };
   }
 
@@ -960,6 +1076,20 @@ export const FEATURE_DEFS: FeatureDef[] = [
     pattern: /\b(?:promo\s+codes?|coupon(?:\s+codes?|s)|discount\s+codes?)\b/i,
   },
   {
+    key: 'online_ordering',
+    label: 'Order placement / ordering flow',
+    checklistText: 'Implement order placement & request flow',
+    cardId: 'features',
+    pattern: /\bonline\s+ordering\b/i,
+  },
+  {
+    key: 'popups',
+    label: 'Popups / overlay modals',
+    checklistText: 'Implement popup / modal overlay controls',
+    cardId: 'features',
+    pattern: /\bpop[\s-]?ups?\b/i,
+  },
+  {
     key: 'subscription_billing',
     label: 'Subscriptions / recurring billing',
     checklistText: 'Implement subscription & recurring billing flow',
@@ -1167,11 +1297,13 @@ export function extractNamedPages(
   for (const tm of segmentText.matchAll(TOPIC_PAGE_SUFFIX_PATTERN)) {
     const topicWord = tm[1].trim();
     const topicLower = topicWord.toLowerCase();
+    const beforeTopic = segmentText.slice(Math.max(0, (tm.index ?? 0) - 18), tm.index ?? 0);
     if (
       NON_TOPIC_PAGE_MODIFIERS.has(topicLower) ||
       topicLower.endsWith('-free') ||
       topicLower.endsWith('less') ||
-      /^(?:non|no|un)-/i.test(topicLower)
+      /^(?:non|no|un)-/i.test(topicLower) ||
+      (topicLower === 'results' && /\b(?:search|test|a\/b|lab|blood)\s*$/i.test(beforeTopic))
     ) {
       continue;
     }
@@ -1186,6 +1318,54 @@ export function extractNamedPages(
       key,
       index: tm.index ?? 0,
     });
+  }
+
+  const INFO_SECTION_PATTERNS: ReadonlyArray<{
+    key: string;
+    label: string;
+    pattern: RegExp;
+  }> = [
+    {
+      key: 'page:results',
+      label: 'Student / exam results section',
+      pattern:
+        /\b(?:our|student|exam|board|academic|topper)\s+results?\b|\bresults?(?=\s*,\s*faculty\b)/gi,
+    },
+    {
+      key: 'page:faculty',
+      label: 'Faculty / teachers info section',
+      pattern:
+        /\bfaculty(?:\s+(?:info|profiles?|members?|details|list))?\b|\b(?:teachers?|doctors?|instructors?)\s+(?:info|profiles?)\b/gi,
+    },
+    {
+      key: 'page:timings',
+      label: 'Batch / class / clinic timings section',
+      pattern:
+        /\b(?:batch|class(?:es)?|clinic|opd)\s+timings?\b|\b(?:clinic|opd|visiting)\s+hours\b/gi,
+    },
+    {
+      key: 'page:location',
+      label: 'Location / address details section',
+      pattern:
+        /\b(?:campus|center|centre|clinic|office|coaching|tuition|branch)\s+location\b|(?<=\b(?:batch\s+timings?|timings|faculty|results|hours)\s+(?:and|&)\s+)\blocation\b/gi,
+    },
+  ];
+
+  for (const sec of INFO_SECTION_PATTERNS) {
+    if (seenKeys.has(sec.key)) {
+      continue;
+    }
+    const sm = sec.pattern.exec(segmentText);
+    sec.pattern.lastIndex = 0;
+    if (sm) {
+      seenKeys.add(sec.key);
+      results.push({
+        label: sec.label,
+        quote: trimPunctuation(sm[0]),
+        key: sec.key,
+        index: sm.index,
+      });
+    }
   }
 
   return results.sort((a, b) => a.index - b.index);
@@ -1557,7 +1737,7 @@ export function inspectExplicitDate(
 }
 
 export const RELATIVE_DEADLINE_PATTERN = new RegExp(
-  `\\b(?:(?:no\\s+later\\s+than|not\\s+later\\s+than|by|before|on)\\s+(?:(?:this|next)\\s+)?(?:${WEEKDAY_PATTERN}|(?:the\\s+)?(?:[12]?\\d|3[01])(?:st|nd|rd|th))|(?:this|next)\\s+${WEEKDAY_PATTERN}|(?:no\\s+later\\s+than|within|in\\s+under|inside|in|under|over\\s+(?:the\\s+)?next|(?:timeline|deadline|turnaround|launch)\\s+(?:of|is|within|in))\\s+(?:\\*\\*|__|\\*)?\\d+(?:\\s+(?:working|business|calendar))?\\s+(?:days?|weeks?|months?)(?:\\*\\*|__|\\*)?|\\d+-(?:day|week|month)\\s+(?:timeline|deadline|turnaround|window)|end\\s+of\\s+(?:(?:this|next|the)\\s+)?(?:week|month|quarter)|(?:next|this)\\s+(?:week|month|quarter)|(?:early|mid|late)\\s+(?:spring|summer|fall|autumn|winter|next\\s+(?:year|month|quarter))|Q[1-4]\\s+(?:20\\d{2}|next\\s+year)|tomorrow)\\b`,
+  `\\b(?:(?:no\\s+later\\s+than|not\\s+later\\s+than|by|before|on)\\s+(?:(?:this|next)\\s+)?(?:${WEEKDAY_PATTERN}|(?:the\\s+)?(?:[12]?\\d|3[01])(?:st|nd|rd|th))|(?:this|next)\\s+${WEEKDAY_PATTERN}|(?:no\\s+later\\s+than|within|in\\s+under|inside|in|under|over\\s+(?:the\\s+)?next|(?:timeline|deadline|turnaround|launch)\\s+(?:of|is|within|in))\\s+(?:(?:like|about|around|approx(?:imately)?|roughly)\\s+)?(?:\\*\\*|__|\\*)?\\d+(?:\\s+(?:working|business|calendar))?\\s+(?:days?|weeks?|months?)(?:\\*\\*|__|\\*)?|\\d+-(?:day|week|month)\\s+(?:timeline|deadline|turnaround|window)|end\\s+of\\s+(?:(?:this|next|the)\\s+)?(?:week|month|quarter)|(?:next|this)\\s+(?:week|month|quarter)|(?:early|mid|late)\\s+(?:spring|summer|fall|autumn|winter|next\\s+(?:year|month|quarter))|Q[1-4]\\s+(?:20\\d{2}|next\\s+year)|tomorrow)\\b`,
   'i',
 );
 
@@ -1589,7 +1769,7 @@ export const DONE_CRITERIA_PATTERN =
   /\b(?:live\s+on\s+(?:(?:our|your|the|client'?s?)\s+)?(?:domain|server|host|hosting|vercel|netlify|github|aws)|go[\s-]?live\s+on|deployed(?:\s+(?:to|on))?|launch(?:ed)?\s+on\s+(?:(?:our|your|the|client'?s?)\s+)?(?:domain|server|host|hosting|vercel|netlify|aws)|staging\s+(?:link|site|url)|play\s+store|app\s+store|hand(?:off|over)|source\s+code|zip\s+file|figma\s+file|revision\s+rounds?|revisions?\s+included|acceptance\s+(?:criteria|testing)|final\s+sign[\s-]?off|definition\s+of\s+done|vercel|netlify|github\s+(?:pages|repo)|our\s+domain)\b/i;
 
 export const BUDGET_PATTERN =
-  /\bbudget(?:\s+(?:is|around|of))?(?:\s+(?:max|under))?\s+(?:\$|₹|€|£)?(?<![\d,])\d+(?:,\d+)*(?:\.\d+)?(?:\s*[kKmM])?|(?:\$|₹|€|£)\s*(?<![\d,])\d+(?:,\d+)*(?:\.\d+)?(?:\s*[kKmM])?|(?<![\d,])\b\d+(?:,\d+)*(?:\.\d+)?\s*(?:usd|inr|eur|gbp|rs|rupees|dollars)\b/i;
+  /\bbudget(?:\s+(?:is|around|of))?(?:\s+(?:max|under))?\s+(?:\$|₹|€|£)?(?<![\d,])\d+(?:,\d+)*(?:\.\d+)?(?:\s*-\s*\d+(?:,\d+)*(?:\.\d+)?)?(?:\s*[kKmM])?|(?:\$|₹|€|£)\s*(?<![\d,])\d+(?:,\d+)*(?:\.\d+)?(?:\s*-\s*\d+(?:,\d+)*(?:\.\d+)?)?(?:\s*[kKmM])?|(?<![\d,])\b\d+(?:,\d+)*(?:\.\d+)?\s*(?:usd|inr|eur|gbp|rs|rupees|dollars)\b|\b(?:max(?:imum)?|around|approx(?:imately)?|under|upto|up\s+to)\s+(?:\$|₹|€|£)?(?<![\d,])\d+(?:,\d+)*(?:\.\d+)?(?:\s*-\s*\d+(?:,\d+)*(?:\.\d+)?)?\s*[kKmM](?:\s+(?:around|approx(?:imately)?))?\b|(?:\$|₹|€|£)?(?<![\d,])\d+(?:,\d+)*(?:\.\d+)?\s*-\s*\d+(?:,\d+)*(?:\.\d+)?\s*[kKmM](?:\s+(?:around|approx(?:imately)?|max))?\b/i;
 
 const SPOKEN_UNITS: Record<string, number> = {
   one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9,
