@@ -160,6 +160,10 @@ export function splitMessyChatSegments(segments: TextSegment[]): SplitSegment[] 
         if (/\b(?:if|when|once|unless|whether|don't|do\s+not|never|and|or|to|with|for|that|which)\s*$/i.test(before)) {
           continue;
         }
+        // Do not split "launch by <date>" / "go live by <date>" into two fragments
+        if (/\b(?:launch(?:ing)?|go\s+live|live)\s*$/i.test(before) && /^(?:by|on|before)\b/i.test(after)) {
+          continue;
+        }
         // Do not split generic opener "hey need a project by <date>" when there is only 1 clause cue
         if (
           /^(?:hey|hi|hello)?\s*(?:i\s+)?(?:need|want)\s+(?:a|an)\s+project$/i.test(before) &&

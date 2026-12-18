@@ -207,8 +207,7 @@ describe('Improvement 2: Messy-Chat Clause Splitter & Custom Vague Words', () =>
     expect(texts).toEqual([
       'Need a website to sell drawings',
       "make it creative as it's for art or keep it simple",
-      'launch',
-      'by 31/2/27',
+      'launch by 31/2/27',
     ]);
     expect(res.items.some((i) => i.cardId === 'deadline' && i.status === 'Unclear' && i.quote === '31/2/27')).toBe(true);
 

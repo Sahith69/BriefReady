@@ -649,7 +649,7 @@ describe('Improvement 1: Live Edit Linter & Multi-Reply Ledger', () => {
   });
 
   it('avoids false alarms across all 12 newly added lexicon concept groups (36 total groups)', () => {
-    expect(SUPPORTED_LINT_CONCEPT_GROUPS).toHaveLength(38);
+    expect(SUPPORTED_LINT_CONCEPT_GROUPS).toHaveLength(40);
 
     // 1. Everyday builder/design wording when other features are excluded
     const excludedEvery = analyzeBriefRequest(

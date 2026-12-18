@@ -536,6 +536,33 @@ export const SUPPORTED_LINT_CONCEPT_GROUPS: readonly SupportedConceptGroup[] = [
     lexiconKeys: ['logo'],
     extraPhrases: ['company logo', 'brand logo', 'logo design'],
   },
+  {
+    concept: 'calculator',
+    label: 'Calculator / Interactive Estimator',
+    lexiconKeys: ['calculator'],
+    extraPhrases: [
+      'calculator',
+      'cost calculator',
+      'price calculator',
+      'nutrition calculator',
+      'mortgage calculator',
+      'roi calculator',
+      'estimator',
+    ],
+  },
+  {
+    concept: 'loyalty_rewards',
+    label: 'Loyalty / Rewards Portal',
+    lexiconKeys: ['loyalty_rewards'],
+    extraPhrases: [
+      'loyalty',
+      'loyalty program',
+      'loyalty portal',
+      'rewards portal',
+      'reward points',
+      'rewards system',
+    ],
+  },
 ];
 
 const KEY_TO_CONCEPT = new Map<string, SupportedConceptGroup>();
@@ -600,6 +627,10 @@ interface DetectedConcept {
 }
 
 const CONCEPT_SEMANTIC_PATTERNS: ReadonlyArray<readonly [string, RegExp]> = [
+  [
+    'booking',
+    /\b(?:to\s+book\b|book\s+(?:a|an|the|recurring|appointment|appointments|session|sessions|class|classes|table|slot|slots|online))\b/i,
+  ],
   [
     'auth',
     /\bthird[- ]?party\s+(?:login|log[- ]?in|sign[- ]?in|auth)\b|\b(?:google|gmail|facebook|fb|apple(?:\s+id)?)\b.{0,24}\b(?:sign[- ]?in|log[- ]?in|login|signin|oauth|auth|sso)\b|\b(?:sign[- ]?in|log[- ]?in|login|signin|authenticate|continue)\b.{0,24}\b(?:google|gmail|facebook|fb|apple(?:\s+id)?)\b|\bapple\s+id\b|\bsocial\s+(?:login|log[- ]?in|sign[- ]?in)\b|\bpasswordless\b|\bmagic\s+link\b|\bsingle\s+sign[- ]?on\b/i,
@@ -798,6 +829,16 @@ function detectConceptsInText(rawText: string): DetectedConcept[] {
         break;
       }
     }
+  }
+
+  if (
+    found.has('booking') &&
+    /\b(?:phone[- ]only|by\s+phone|via\s+phone|call[- ]only|offline|manual|front\s+desk\s+schedules?)\s+(?:scheduling|booking|appointments?)|\b(?:scheduling|booking)\s+(?:by|via)\s+phone\b/i.test(
+      text,
+    ) &&
+    !/\bonline\s+(?:booking|scheduling|appointments?)\b/i.test(text)
+  ) {
+    found.delete('booking');
   }
 
   return Array.from(found.values());
@@ -1220,16 +1261,24 @@ function matchesClientCorpus(
     'date', 'launch', 'before', 'test', 'flow', 'build', 'make', 'create', 'setup',
     'yes', 'still', 'please', 'keep', 'confirming', 'included', 'our', 'stay', 'stays',
     'aiming', 'deadline', 'agreed', 'deliver', 'total', 'under', 'within', 'budget',
-    'timeline',
+    'timeline', 'display', 'note', 'only',
   ]);
   const tokens = normEdit
     .replace(/[^a-z0-9\s]/g, ' ')
     .split(/\s+/)
     .filter((t) => t.length >= 3 && !stop.has(t));
 
-  // Check if all extracted concepts in the edit already exist in non-excluded client items
+  // Check if all extracted concepts in the edit already exist in non-excluded client items or client text
   const editConcepts = detectConceptsInText(text);
-  if (editConcepts.length > 0 && editConcepts.every((c) => corpusConcepts.has(c.concept))) {
+  const corpusTextConcepts = new Set(
+    detectConceptsInText(normCorpus)
+      .filter((c) => !analysis.items.some((i) => i.scopeTag === 'Excluded' && (KEY_TO_CONCEPT.get((i.key ?? '').toLowerCase())?.concept === c.concept)))
+      .map((c) => c.concept),
+  );
+  if (
+    editConcepts.length > 0 &&
+    editConcepts.every((c) => corpusConcepts.has(c.concept) || corpusTextConcepts.has(c.concept))
+  ) {
     return true;
   }
 
@@ -1244,7 +1293,12 @@ function matchesClientCorpus(
   if (tokens.length === 0 && /^(?:confirm|clarify|verify|check)\b/i.test(normEdit)) {
     return true;
   }
-  if (tokens.length > 0 && tokens.every((t) => normCorpus.includes(t))) {
+  const tokenInCorpus = (t: string): boolean => {
+    if (normCorpus.includes(t)) return true;
+    const stem = t.replace(/(?:able|ings?|s)$/, '');
+    return stem.length >= 4 && normCorpus.includes(stem);
+  };
+  if (tokens.length > 0 && tokens.every(tokenInCorpus)) {
     return true;
   }
 
