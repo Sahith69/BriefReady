@@ -1,4 +1,4 @@
-import { CARD_ORDER, CARD_TITLES } from './blockers.ts';
+import { CARD_ORDER, CARD_TITLES, partitionChecklistItems } from './blockers.ts';
 import type { BriefAnalysis, BriefItem } from './types.ts';
 
 export function sanitizeExportField(value: string): string {
@@ -133,26 +133,17 @@ export function formatBriefForCopy(analysis: BriefAnalysis): string {
  */
 export function formatChecklistForCopy(analysis: BriefAnalysis): string {
   const lines: string[] = ['DELIVERABLES CHECKLIST', ''];
+  const { deliverables, notInScope, constraints } = partitionChecklistItems(
+    analysis.checklist,
+  );
 
-  const confirmedIncluded = analysis.checklist.filter(
-    (c) =>
-      c.status === 'Confirmed' &&
-      c.provenance !== 'builder' &&
-      c.scopeTag !== 'Excluded' &&
-      c.scopeTag !== 'Deferred',
+  const confirmedIncluded = deliverables.filter(
+    (c) => c.status === 'Confirmed' && c.provenance !== 'builder',
   );
-  const excludedOrDeferred = analysis.checklist.filter(
-    (c) =>
-      c.status === 'Confirmed' &&
-      c.provenance !== 'builder' &&
-      (c.scopeTag === 'Excluded' || c.scopeTag === 'Deferred'),
-  );
-  const openItems = analysis.checklist.filter(
+  const openItems = deliverables.filter(
     (c) => c.status === 'To be confirmed' && c.provenance !== 'builder',
   );
-  const builderAdded = analysis.checklist.filter(
-    (c) => c.provenance === 'builder',
-  );
+  const builderAdded = deliverables.filter((c) => c.provenance === 'builder');
 
   lines.push('CONFIRMED DELIVERABLES');
   if (confirmedIncluded.length === 0) {
@@ -164,10 +155,18 @@ export function formatChecklistForCopy(analysis: BriefAnalysis): string {
     }
   }
 
-  if (excludedOrDeferred.length > 0) {
+  if (notInScope.length > 0) {
     lines.push('');
     lines.push('EXCLUDED / DEFERRED (OUT OF CURRENT SCOPE)');
-    for (const item of excludedOrDeferred) {
+    for (const item of notInScope) {
+      lines.push(`- ${sanitizeExportField(item.text)}`);
+    }
+  }
+
+  if (constraints.length > 0) {
+    lines.push('');
+    lines.push('CONSTRAINTS (BUDGET & TIMELINE)');
+    for (const item of constraints) {
       lines.push(`- ${sanitizeExportField(item.text)}`);
     }
   }

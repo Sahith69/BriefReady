@@ -1,4 +1,5 @@
 import { sanitizeExportField } from './export.ts';
+import { HINGLISH_UNVERIFIED_REASON } from './hinglish.ts';
 import {
   KEY_TO_CONCEPT,
   detectConceptsInText,
@@ -11,7 +12,8 @@ import {
 } from './linter.ts';
 import { analyzeBriefRequest } from './parser.ts';
 import { isVagueAcknowledgementOnly } from './reply.ts';
-import { classifyPolarity, inspectExplicitDate } from './rules.ts';
+import { classifyPolarity, inspectExplicitDate, isGreetingOrFiller, splitScopeClauses } from './rules.ts';
+import { normalizeTypoText } from './typo.ts';
 import type {
   BriefAnalysis,
   BriefItem,
@@ -44,9 +46,6 @@ const TENTATIVE_DATE_RE =
 const APPROXIMATE_BUDGET_RE =
   /\b(?:around|approx(?:imately)?|roughly|about|maybe|stretch|flexible)\b/i;
 
-const POSITIVE_COMPOUND_SPLIT_RE =
-  /\s*(?:[,;]+|\b(?:and|but)\s+(?=(?:(?:still|also|please)\s+)?(?:no|not|never|skip(?:ping)?|without|avoid|exclude|leave\s+out|hold\s+off|don't|do\s+not|add|include|enable|build|make|keep|we\s+(?:want|need)|also\s+(?:add|include|no|skip))\b))\s*/i;
-
 const NEGATED_START_RE =
   /^(?:(?:still|also|yes|confirmed|confirming|keep|please)\s+)*(?:no|not|skip(?:ping)?|without|exclude(?:d|ing)?|avoid|never|omit(?:ting)?|leave\s+out|hold\s+off|don't|do\s+not)\b|\bstays?\s+excluded\b|\bout\s+of\s+scope\b/i;
 
@@ -78,11 +77,50 @@ function containsWholePhraseOrPlural(haystack: string, phrase: string): boolean 
   return re.test(haystack);
 }
 
-function areDatesCanonicalEqual(rawA: string, rawB: string): boolean {
+const CHANNEL_TRANSFER_VERB_RE =
+  /\b(?:send(?:ing)?|sent|share(?:d|ing)?|forward(?:ed|ing)?|emailed?|upload(?:ed|ing)?|drop(?:ped|ping)?|ping(?:ed|ing)?|messag(?:e|ed|ing)|text(?:ed|ing)?|whatsapp(?:ed|ing)?)\b/i;
+
+const FEATURE_WIDGET_WORDS_RE =
+  /\b(?:widget|button|chat(?:bot)?|plugin|integration|bubble|embed(?:ded)?|on\s+(?:the\s+)?(?:site|website|store|app|page)|to\s+(?:the\s+)?(?:site|website|store|app|page)|support\s+channel)\b/i;
+
+const CLIENT_SUPPLIED_LOGO_RE =
+  /\b(?:our|my|the\s+existing)\s+(?:existing\s+)?logo(?:\s+(?:png|svg|file|files|pack|assets?))?\b|\blogo\s+(?:png|svg|files?)\b/i;
+
+const LOGO_DESIGN_REQUEST_RE =
+  /\b(?:design|create|make|build|redesign|refresh|revamp|new\s+logo|need\s+(?:a|an)\s+logo|want\s+(?:a|an)\s+logo)\b/i;
+
+function isChannelTransferMention(clauseText: string): boolean {
+  return CHANNEL_TRANSFER_VERB_RE.test(clauseText) && !FEATURE_WIDGET_WORDS_RE.test(clauseText);
+}
+
+function isClientAssetLogoHandoff(clauseText: string): boolean {
+  return (
+    (CHANNEL_TRANSFER_VERB_RE.test(clauseText) || CLIENT_SUPPLIED_LOGO_RE.test(clauseText)) &&
+    !LOGO_DESIGN_REQUEST_RE.test(clauseText)
+  );
+}
+
+function areDatesCanonicalEqual(
+  rawA: string,
+  rawB: string,
+  allowYearlessExactMonthDay = false,
+): boolean {
   const a = inspectExplicitDate(rawA);
   const b = inspectExplicitDate(rawB);
   if (a.canonicalDate && b.canonicalDate) {
-    return a.canonicalDate === b.canonicalDate;
+    if (a.canonicalDate === b.canonicalDate) {
+      return true;
+    }
+    if (allowYearlessExactMonthDay) {
+      const yA = a.canonicalDate.slice(0, 4);
+      const yB = b.canonicalDate.slice(0, 4);
+      const mdA = a.canonicalDate.slice(4);
+      const mdB = b.canonicalDate.slice(4);
+      if ((yA === '0000' && yB !== '0000') || (yB === '0000' && yA !== '0000')) {
+        return mdA === mdB;
+      }
+    }
+    return false;
   }
   return extractNormalizedDateToken(rawA) === extractNormalizedDateToken(rawB);
 }
@@ -147,6 +185,45 @@ export function generateScopeCreepReply(
     case 'unclear_shift':
       return `Earlier you noted (${earlierRef}). Your latest message mentions "${safeNew}", which is still unclear. Please confirm an exact date or budget figure.`;
   }
+}
+
+function canonicalBaselineSignature(
+  baseline: Pick<
+    ScopeBaseline,
+    'included' | 'excluded' | 'deferred' | 'explicitDate' | 'numericBudget'
+  >,
+): string {
+  const sig = (items: ScopeBaselineItem[]) =>
+    items
+      .map((i) => `${i.key}|${normalizeText(i.text)}`)
+      .sort()
+      .join(';;');
+  const budgetSig = baseline.numericBudget
+    ? `${baseline.numericBudget.currency ?? ''}:${baseline.numericBudget.amount ?? baseline.numericBudget.digits}`
+    : '';
+  return [
+    sig(baseline.included),
+    sig(baseline.excluded),
+    sig(baseline.deferred),
+    baseline.explicitDate?.token ?? '',
+    budgetSig,
+  ].join('||');
+}
+
+/** Computes a deterministic 6-hex content hash for unambiguous baseline receipts. */
+export function computeBaselineContentHash(
+  baseline: Pick<
+    ScopeBaseline,
+    'included' | 'excluded' | 'deferred' | 'explicitDate' | 'numericBudget'
+  >,
+): string {
+  const input = canonicalBaselineSignature(baseline);
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < input.length; i += 1) {
+    hash ^= input.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(16).padStart(8, '0').slice(0, 6);
 }
 
 /**
@@ -257,12 +334,18 @@ export function createScopeBaseline(
     );
 
   const version = Math.max(1, options?.version ?? 1);
-  return {
+  const uninformedCount = analysis.conflicts.filter(
+    (c) => !c.resolvedAction || c.clientInformed === false,
+  ).length;
+  const draftBaseline: ScopeBaseline = {
     id: `baseline-v${version}-${Date.now()}`,
     schemaVersion: 1,
     version,
     ...(options?.supersedesBaselineId
       ? { supersedesBaselineId: options.supersedesBaselineId }
+      : {}),
+    ...(uninformedCount > 0
+      ? { lockedWithUninformedConflicts: uninformedCount }
       : {}),
     lockedAt: options?.lockedAt ?? new Date().toISOString(),
     included,
@@ -275,6 +358,10 @@ export function createScopeBaseline(
     rawNegatedClauses,
     sourceMessages: analysis.messages.map((m) => ({ id: m.id, label: m.label, text: '' })),
   };
+  return {
+    ...draftBaseline,
+    contentHash: computeBaselineContentHash(draftBaseline),
+  };
 }
 
 /**
@@ -285,23 +372,7 @@ export function areBaselinesCanonicallyEqual(
   a: ScopeBaseline,
   b: ScopeBaseline,
 ): boolean {
-  const sig = (items: ScopeBaselineItem[]) =>
-    items
-      .map((i) => `${i.key}|${normalizeText(i.text)}`)
-      .sort()
-      .join(';;');
-  return (
-    sig(a.included) === sig(b.included) &&
-    sig(a.excluded) === sig(b.excluded) &&
-    sig(a.deferred) === sig(b.deferred) &&
-    (a.explicitDate?.token ?? '') === (b.explicitDate?.token ?? '') &&
-    (a.numericBudget
-      ? `${a.numericBudget.currency ?? ''}:${a.numericBudget.amount ?? a.numericBudget.digits}`
-      : '') ===
-      (b.numericBudget
-        ? `${b.numericBudget.currency ?? ''}:${b.numericBudget.amount ?? b.numericBudget.digits}`
-        : '')
-  );
+  return canonicalBaselineSignature(a) === canonicalBaselineSignature(b);
 }
 
 /**
@@ -399,14 +470,23 @@ export function formatScopeReceipt(baseline: ScopeBaseline): string {
     summaryParts.push(`timeline (unclear) ${sanitizeExportField(baseline.relativeDeadline.quote)}`);
   }
 
+  const hash = baseline.contentHash ?? computeBaselineContentHash(baseline);
+  const importedNote = baseline.importedFromVersion
+    ? ` [imported from v${baseline.importedFromVersion}]`
+    : '';
   const lines: string[] = [
     'LOCKED SCOPE RECEIPT',
-    `Version: ${versionLabel}${baseline.supersedesBaselineId ? ' (updated agreed scope)' : ''}`,
+    `Version: ${versionLabel} (${sanitizeExportField(hash)})${baseline.supersedesBaselineId ? ' (updated agreed scope)' : ''}${importedNote}`,
     `Summary: ${summaryParts.join(' · ')}`,
     `Locked: ${sanitizeExportField(baseline.lockedAt)}`,
     baseline.clientAcknowledged
       ? `CLIENT ACKNOWLEDGEMENT (as entered by builder — unverified): Acknowledged via ${sanitizeExportField(baseline.clientAcknowledged.channel)} on ${sanitizeExportField(baseline.clientAcknowledged.acknowledgedAt)} ("${sanitizeExportField(baseline.clientAcknowledged.confirmationQuote)}")`
       : 'CLIENT ACKNOWLEDGEMENT: NOT ACKNOWLEDGED BY CLIENT (builder-only snapshot)',
+    ...(baseline.lockedWithUninformedConflicts
+      ? [
+          `Audit note: Locked with ${baseline.lockedWithUninformedConflicts} conflict(s) not confirmed with the client`,
+        ]
+      : []),
     '',
     'Included Scope:',
   ];
@@ -474,13 +554,14 @@ export function formatScopeReceipt(baseline: ScopeBaseline): string {
 export function diffAgainstScopeBaseline(
   baseline: ScopeBaseline,
   messageText: string,
-  options?: { customVagueWords?: string[] },
+  options?: { customVagueWords?: string[]; referenceDate?: Date },
 ): ScopeCreepDiffResult {
   const trimmed = messageText.trim().slice(0, MAX_DIFF_CHARS);
   if (!trimmed || isVagueAcknowledgementOnly(trimmed)) {
     return {
       messageText,
       findings: [],
+      unmappedClauses: [],
       hasCreep: false,
       hasUnclearShift: false,
       combinedReply: '',
@@ -489,6 +570,7 @@ export function diffAgainstScopeBaseline(
 
   const parsed = analyzeBriefRequest(trimmed, {
     customVagueWords: options?.customVagueWords,
+    referenceDate: options?.referenceDate,
   });
 
   const findings: ScopeCreepFinding[] = [];
@@ -519,24 +601,36 @@ export function diffAgainstScopeBaseline(
 
   const flaggedConcepts = new Set<string>();
   const flaggedKeys = new Set<string>();
-  const positiveSegments = parsed.coverage
-    .flatMap((seg) =>
-      seg.text
-        .split(POSITIVE_COMPOUND_SPLIT_RE)
-        .map((part) => part.trim())
-        .filter((part) => part.length >= 2 && /[a-z0-9]/i.test(part))
-        .map((text) => ({ text })),
-    )
-    .filter(
-      (seg) =>
-        classifyPolarity(seg.text, seg.text.length).scopeTag !== 'Excluded' &&
-        !NEGATED_START_RE.test(seg.text),
-    );
+  const rawClauses = splitScopeClauses(trimmed);
+  const clauseTexts = rawClauses.length > 0 ? rawClauses : [trimmed];
+  const positiveSegments = clauseTexts
+    .map((text) => ({ text, norm: normalizeTypoText(text) }))
+    .filter((seg) => seg.text.length >= 2 && /[a-z0-9]/i.test(seg.text));
 
-  // 1. Re-requested exclusions (mapped items + positive concept hits + unmapped raw negated clauses)
+  // 1. Re-requested exclusions (mapped items + per-concept polarity checks + unmapped raw negated clauses)
   for (const seg of positiveSegments) {
     const conceptsInSeg = detectConceptsInText(seg.text);
     for (const c of conceptsInSeg) {
+      const hitPolarity = classifyPolarity(seg.norm, c.index ?? seg.norm.length);
+      if (hitPolarity.reason === HINGLISH_UNVERIFIED_REASON) {
+        if (!flaggedConcepts.has(c.concept)) {
+          flaggedConcepts.add(c.concept);
+          const draft: Omit<ScopeCreepFinding, 'replyText'> = {
+            id: `creep-hinglish-${c.concept}`,
+            kind: 'unclear_shift',
+            severity: 'info',
+            label: `${HINGLISH_UNVERIFIED_REASON}`,
+            newItemText: seg.text,
+            details: `Clause contains Hinglish wording ("${seg.text}") affecting "${c.label}" — confirm manually with the client.`,
+            status: 'Unclear',
+          };
+          findings.push({ ...draft, replyText: generateScopeCreepReply(draft) });
+        }
+        continue;
+      }
+      if (hitPolarity.scopeTag === 'Excluded' || hitPolarity.scopeTag === 'Deferred') {
+        continue;
+      }
       const candidates = baselineExcludedByConcept.get(c.concept);
       const matchedEx = candidates?.find(
         (ex) => !isDisjointSpecificSubchannel(c.concept, ex.quote, seg.text),
@@ -559,42 +653,50 @@ export function diffAgainstScopeBaseline(
     }
 
     // Check unmapped raw negated clauses from baseline
-    const normSeg = normalizeText(seg.text);
-    for (const neg of baseline.rawNegatedClauses) {
-      const stripped = normalizeText(neg.quote.replace(NEGATED_RAW_STRIP_RE, ''));
-      if (
-        stripped.length >= 4 &&
-        containsWholePhraseOrPlural(normSeg, stripped) &&
-        !flaggedKeys.has(`raw:${stripped}`)
-      ) {
-        const overriddenByIncluded = Boolean(
-          neg.concept &&
-            baselineIncludedConcepts.has(neg.concept) &&
-            !baselineExcludedByConcept.has(neg.concept),
-        );
-        const disjoint = Boolean(
-          neg.concept && isDisjointSpecificSubchannel(neg.concept, neg.quote, seg.text),
-        );
+    if (!NEGATED_START_RE.test(seg.norm)) {
+      const normSeg = normalizeText(seg.norm);
+      for (const neg of baseline.rawNegatedClauses) {
+        const stripped = normalizeText(neg.quote.replace(NEGATED_RAW_STRIP_RE, ''));
         if (
-          overriddenByIncluded ||
-          disjoint ||
-          (neg.concept && flaggedConcepts.has(neg.concept))
+          stripped.length >= 4 &&
+          containsWholePhraseOrPlural(normSeg, stripped) &&
+          !flaggedKeys.has(`raw:${stripped}`)
         ) {
-          continue;
+          const rawIdx = normSeg.indexOf(stripped);
+          if (
+            classifyPolarity(normSeg, rawIdx >= 0 ? rawIdx : 0).scopeTag === 'Excluded'
+          ) {
+            continue;
+          }
+          const overriddenByIncluded = Boolean(
+            neg.concept &&
+              baselineIncludedConcepts.has(neg.concept) &&
+              !baselineExcludedByConcept.has(neg.concept),
+          );
+          const disjoint = Boolean(
+            neg.concept && isDisjointSpecificSubchannel(neg.concept, neg.quote, seg.text),
+          );
+          if (
+            overriddenByIncluded ||
+            disjoint ||
+            (neg.concept && flaggedConcepts.has(neg.concept))
+          ) {
+            continue;
+          }
+          flaggedKeys.add(`raw:${stripped}`);
+          const draft: Omit<ScopeCreepFinding, 'replyText'> = {
+            id: `creep-readd-raw-${flaggedKeys.size}`,
+            kind: 'rerequested_exclusion',
+            severity: 'danger',
+            label: 'Re-requested exclusion',
+            newItemText: seg.text,
+            earlierQuote: neg.quote,
+            earlierSourceLabel: neg.messageLabel,
+            details: `Re-requested excluded scope (${neg.messageLabel}: "${neg.quote}").`,
+            status: 'Flagged',
+          };
+          findings.push({ ...draft, replyText: generateScopeCreepReply(draft) });
         }
-        flaggedKeys.add(`raw:${stripped}`);
-        const draft: Omit<ScopeCreepFinding, 'replyText'> = {
-          id: `creep-readd-raw-${flaggedKeys.size}`,
-          kind: 'rerequested_exclusion',
-          severity: 'danger',
-          label: 'Re-requested exclusion',
-          newItemText: seg.text,
-          earlierQuote: neg.quote,
-          earlierSourceLabel: neg.messageLabel,
-          details: `Re-requested excluded scope (${neg.messageLabel}: "${neg.quote}").`,
-          status: 'Flagged',
-        };
-        findings.push({ ...draft, replyText: generateScopeCreepReply(draft) });
       }
     }
   }
@@ -634,18 +736,37 @@ export function diffAgainstScopeBaseline(
   );
   const msgDateToken = extractNormalizedDateToken(trimmed);
   const relMention = extractRelativeTimelineMention(trimmed);
-  const msgDateInfo = msgDateToken ? inspectExplicitDate(msgDateToken) : null;
+  const msgDateInfo = msgDateToken
+    ? inspectExplicitDate(msgDateToken, options?.referenceDate)
+    : null;
   const isUnclearDate = Boolean(
     msgDateToken &&
-      ((msgDateInfo && (!msgDateInfo.isValid || msgDateInfo.isAmbiguousOrder)) ||
+      ((msgDateInfo && (!msgDateInfo.isValid || msgDateInfo.isAmbiguousOrder || msgDateInfo.isPast)) ||
         TENTATIVE_DATE_RE.test(trimmed)),
   );
   const dateItemQuote =
     nonExcludedDeadlineItems.find((i) => i.quote)?.quote ?? msgDateToken ?? '';
+  const baselineUnclearDateTokens = baseline.unclear
+    .map((u) => extractNormalizedDateToken(`${u.quote} ${u.text}`))
+    .filter((t): t is string => Boolean(t));
+  const repeatsBaselineUnclearDate = Boolean(
+    msgDateToken &&
+      baselineUnclearDateTokens.some((ut) => areDatesCanonicalEqual(msgDateToken, ut)),
+  );
 
   if (baseline.explicitDate) {
     if (msgDateToken) {
-      const sameDate = areDatesCanonicalEqual(msgDateToken, baseline.explicitDate.token);
+      const lockedDateCount = new Set(
+        baseline.included
+          .filter((i) => i.key === 'deadline_date')
+          .map((i) => extractNormalizedDateToken(`${i.quote} ${i.text}`))
+          .filter((t): t is string => Boolean(t)),
+      ).size;
+      const sameDate = areDatesCanonicalEqual(
+        msgDateToken,
+        baseline.explicitDate.token,
+        lockedDateCount === 1,
+      );
       if (isUnclearDate) {
         const draft: Omit<ScopeCreepFinding, 'replyText'> = {
           id: 'creep-unclear-date-shift',
@@ -718,7 +839,7 @@ export function diffAgainstScopeBaseline(
         findings.push({ ...draft, replyText: generateScopeCreepReply(draft) });
       }
     }
-  } else if (msgDateToken && nonExcludedDeadlineItems.length > 0) {
+  } else if (msgDateToken && nonExcludedDeadlineItems.length > 0 && !repeatsBaselineUnclearDate) {
     if (isUnclearDate) {
       const draft: Omit<ScopeCreepFinding, 'replyText'> = {
         id: 'creep-unclear-new-date',
@@ -837,6 +958,18 @@ export function diffAgainstScopeBaseline(
       continue;
     }
 
+    // Channel transfer mentions ("send photos on WhatsApp") and client asset handoffs ("sent over our logo PNG")
+    // do not count as new widget or design scope creep.
+    const itemNorm = normalizeText(item.quote ?? item.text);
+    const matchingClause =
+      clauseTexts.find((c) => itemNorm && normalizeText(c).includes(itemNorm)) ?? trimmed;
+    if (keyLower === 'live_chat' && isChannelTransferMention(matchingClause)) {
+      continue;
+    }
+    if (keyLower === 'logo' && isClientAssetLogoHandoff(matchingClause)) {
+      continue;
+    }
+
     if (
       (keyLower && baselineIncludedKeys.has(keyLower)) ||
       (concept && baselineIncludedConcepts.has(concept)) ||
@@ -859,6 +992,59 @@ export function diffAgainstScopeBaseline(
       status: 'Flagged',
     };
     findings.push({ ...draft, replyText: generateScopeCreepReply(draft) });
+  }
+
+  const unmappedClauses: string[] = [];
+  const findingTextsNorm = findings.map((f) => normalizeText(f.newItemText));
+  const UNMAPPED_ACTION_RE =
+    /\b(?:add|integrate|connect|build|include|support|create|sync|stream|viewer|tool|webhook|export|dashboard|api|portal|module|migration|workflow|automation|scanner|ledger|telemetry|install|embed|implement|setup|set\s+up|feature)\b/i;
+  const BENIGN_UPDATE_OR_DEFERRAL_RE =
+    /\b(?:everything\s+else\s+stays|nothing\s+(?:else|new)|no\s+scope\s+changes?|got\s+your\s+invoice|processing\s+the\s+deposit|sent\s+over|emailed\s+(?:our|the)|sharing\s+sample|not\s+(?:for\s+now|asking\s+to\s+build)|abhi\s+nahi|just\s+(?:wondering|floating|checking))\b/i;
+
+  for (const seg of positiveSegments) {
+    if (isGreetingOrFiller(seg.text) || isVagueAcknowledgementOnly(seg.text)) {
+      continue;
+    }
+    if (BENIGN_UPDATE_OR_DEFERRAL_RE.test(seg.norm) || NEGATED_START_RE.test(seg.norm)) {
+      continue;
+    }
+    const segNorm = normalizeText(seg.norm);
+    const coveredByFinding = findingTextsNorm.some(
+      (ft) => ft && (ft.includes(segNorm) || segNorm.includes(ft)),
+    );
+    if (coveredByFinding) {
+      continue;
+    }
+    const conceptsInSeg = detectConceptsInText(seg.text);
+    const allConceptsAccounted =
+      conceptsInSeg.length > 0 &&
+      conceptsInSeg.every(
+        (c) =>
+          baselineIncludedConcepts.has(c.concept) ||
+          baselineExcludedByConcept.has(c.concept) ||
+          flaggedConcepts.has(c.concept),
+      );
+    if (allConceptsAccounted) {
+      continue;
+    }
+    const segPolarity = classifyPolarity(seg.norm, seg.norm.length);
+    if (segPolarity.scopeTag === 'Excluded' || segPolarity.scopeTag === 'Deferred') {
+      continue;
+    }
+    const segHasDate = Boolean(extractNormalizedDateToken(seg.text) || extractRelativeTimelineMention(seg.text));
+    const segHasBudget = Boolean(extractNormalizedBudget(seg.text));
+    const segParsed = parsed.coverage.some(
+      (cov) =>
+        cov.linkedItemIds.length > 0 &&
+        segNorm.length >= 4 &&
+        normalizeText(cov.text).includes(segNorm),
+    );
+    if (segHasDate || segHasBudget || segParsed) {
+      continue;
+    }
+    if (UNMAPPED_ACTION_RE.test(seg.norm)) {
+      unmappedClauses.push(seg.text);
+    }
   }
 
   const baselineVersion = baseline.version ?? 1;
@@ -886,6 +1072,7 @@ export function diffAgainstScopeBaseline(
     messageText,
     baselineVersion,
     findings: versionedFindings,
+    unmappedClauses,
     hasCreep,
     hasUnclearShift,
     combinedReply,

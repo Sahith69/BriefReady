@@ -1,10 +1,14 @@
+import { inspectHinglishClause } from './hinglish.ts';
 import { EXPLICIT_DATE_PATTERN, classifyPolarity, segmentMessage } from './rules.ts';
 import type {
+  AnalyzedClause,
   BriefAnalysis,
   BriefItem,
   CardId,
   CardReadiness,
   ChecklistItem,
+  ChecklistItemKind,
+  ClauseFlags,
   ClientMessage,
   ClientQuestion,
   ProjectMode,
@@ -482,6 +486,77 @@ export function buildScopeCards(
  * Generates deliverables checklist strictly from Confirmed items (plus explicit
  * Excluded/Deferred entries and "To be confirmed" placeholders for missing gaps).
  */
+const CONSTRAINT_KEYS = new Set([
+  'budget',
+  'deadline',
+  'deadline_date',
+  'deadline_cap',
+]);
+
+/**
+ * Classifies a BriefItem into its typed checklist role at creation time so
+ * downstream groups and invariants never depend on display text matching.
+ */
+export function inferChecklistItemKind(
+  item: Pick<BriefItem, 'cardId' | 'key' | 'scopeTag'>,
+): ChecklistItemKind {
+  if (item.scopeTag === 'Excluded' || item.scopeTag === 'Deferred') {
+    return 'exclusion';
+  }
+  if (
+    item.cardId === 'deadline' ||
+    (item.key && CONSTRAINT_KEYS.has(item.key.toLowerCase()))
+  ) {
+    return 'constraint';
+  }
+  return 'deliverable';
+}
+
+/**
+ * Resolves the typed checklist kind, falling back safely for legacy snapshots
+ * saved before `kind` existed.
+ */
+export function getChecklistItemKind(
+  row: Pick<ChecklistItem, 'kind' | 'cardId' | 'scopeTag'>,
+): ChecklistItemKind {
+  if (row.kind === 'deliverable' || row.kind === 'exclusion' || row.kind === 'constraint') {
+    return row.kind;
+  }
+  if (row.scopeTag === 'Excluded' || row.scopeTag === 'Deferred') {
+    return 'exclusion';
+  }
+  if (row.cardId === 'deadline') {
+    return 'constraint';
+  }
+  return 'deliverable';
+}
+
+/**
+ * Partitions checklist items into Deliverables, Not in scope, and Constraints
+ * using the typed `kind` property.
+ */
+export function partitionChecklistItems(checklist: ChecklistItem[]): {
+  deliverables: ChecklistItem[];
+  notInScope: ChecklistItem[];
+  constraints: ChecklistItem[];
+} {
+  const deliverables: ChecklistItem[] = [];
+  const notInScope: ChecklistItem[] = [];
+  const constraints: ChecklistItem[] = [];
+
+  for (const row of checklist) {
+    const kind = getChecklistItemKind(row);
+    if (kind === 'exclusion') {
+      notInScope.push(row);
+    } else if (kind === 'constraint') {
+      constraints.push(row);
+    } else {
+      deliverables.push(row);
+    }
+  }
+  return { deliverables, notInScope, constraints };
+}
+
 export function buildChecklist(
   items: BriefItem[],
   previousChecklist?: ChecklistItem[],
@@ -530,10 +605,12 @@ export function buildChecklist(
       }
       seenKeys.add(dedupeKey);
 
+      const kind = inferChecklistItemKind(item);
       const prev = prevByText.get(`${item.cardId}:${label}`);
       next.push({
         id: prev?.id ?? generatedId,
         cardId: item.cardId,
+        kind,
         text: label,
         checked: prev?.checked ?? false,
         status: 'Confirmed',
@@ -563,10 +640,12 @@ export function buildChecklist(
       }
       seenKeys.add(dedupeKey);
 
+      const kind = inferChecklistItemKind(item);
       const prev = prevByText.get(`${item.cardId}:${label}`);
       next.push({
         id: prev?.id ?? generatedId,
         cardId: item.cardId,
+        kind,
         text: label,
         checked: prev?.checked ?? false,
         status: 'To be confirmed',
@@ -1139,18 +1218,37 @@ export function buildQuestions(
     ],
   };
 
+  const hasSelfReversal = /\bactually\s*,?\s*(?:yes|we\s+(?:will|do|need)|add|include|scratch\s+that)\b/i.test(
+    rawRequest,
+  );
+
   const hasAffirmativeMatch = (pattern: RegExp): boolean => {
+    let sawAffirmative = false;
+    let sawNegatedOrUnclear = false;
+
     for (const seg of segmentMessage(rawRequest)) {
       const m = pattern.exec(seg.text);
       if (!m) {
         continue;
       }
+      // Keep question whenever clause expresses an unconfirmed "X or Y" choice
+      if (/\b(?:upi|card|paypal|stripe|razorpay|google|apple)\s+or\s+/i.test(seg.text)) {
+        sawNegatedOrUnclear = true;
+        continue;
+      }
       const pol = classifyPolarity(seg.text, m.index);
       if (pol.status === 'Confirmed' && pol.scopeTag === 'Included') {
-        return true;
+        sawAffirmative = true;
+      } else {
+        sawNegatedOrUnclear = true;
       }
     }
-    return false;
+
+    // Safe default for ambiguous / contradicted cases: keep the follow-up question
+    if (sawNegatedOrUnclear && hasSelfReversal) {
+      return false;
+    }
+    return sawAffirmative && !sawNegatedOrUnclear;
   };
 
   for (const item of items) {
@@ -1530,6 +1628,24 @@ export function recomputeAnalysis(analysis: BriefAnalysis): BriefAnalysis {
     analysis.conflicts,
     analysis.messages,
   );
+  const itemById = new Map<string, BriefItem>();
+  for (const item of items) {
+    itemById.set(item.id, item);
+  }
+  const clauses: AnalyzedClause[] = coverage.map((seg) => {
+    const flags: ClauseFlags = seg.flags ?? inspectHinglishClause(seg.text);
+    const linkedItems = seg.linkedItemIds
+      .map((id) => itemById.get(id))
+      .filter((x): x is BriefItem => x !== undefined);
+    return {
+      id: seg.id,
+      text: seg.text,
+      start: seg.start,
+      end: seg.end,
+      flags,
+      items: linkedItems,
+    };
+  });
 
   return {
     ...analysis,
@@ -1538,5 +1654,6 @@ export function recomputeAnalysis(analysis: BriefAnalysis): BriefAnalysis {
     checklist,
     questions,
     coverage,
+    clauses,
   };
 }

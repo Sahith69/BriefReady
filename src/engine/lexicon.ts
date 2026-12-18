@@ -46,18 +46,104 @@ function normalizeMatchedPhrase(text: string): string {
   return text.trim().toLowerCase().replace(/\s+/g, ' ');
 }
 
+const NON_INFLECTING_TOKENS = new Set([
+  'sms', 'css', 'saas', 'ios', 'rss', 'pos', 'gps', 'lms', 'cms', 'tls', 'dns',
+  'aws', 'xss', 'seo', 'api', 'analytics', 'news', 'less', 'plus', 'this',
+  'thus', 'has', 'was', 'does', 'goes', 'yes', 'ads', 'access', 'status',
+  'progress', 'express', 'business', 'address', 'compass', 'class', 'pass',
+]);
+
+const NON_NOUN_ADJECTIVE_ENDINGS = /(?:ing|ed|ly|able|ible|ful|less|ous|ive|ic|al|ize|ise|ify|tion|sion|ment|ness)$/i;
+
+function expandWordInflections(head: string, allowPluralStem: boolean): string[] {
+  const out = new Set<string>([head]);
+  if (!/^[a-z]{3,}$/.test(head) || NON_INFLECTING_TOKENS.has(head)) {
+    return [head];
+  }
+
+  if (head.endsWith('ies') && head.length >= 5) {
+    out.add(`${head.slice(0, -3)}y`);
+  } else if (
+    allowPluralStem &&
+    /(?:ches|shes|xes|zes|ses)$/.test(head) &&
+    head.length >= 5
+  ) {
+    out.add(head.slice(0, -2));
+  } else if (
+    allowPluralStem &&
+    head.endsWith('s') &&
+    !/(?:ss|us|is)$/.test(head) &&
+    head.length >= 4
+  ) {
+    const stem = head.slice(0, -1);
+    if (!NON_INFLECTING_TOKENS.has(stem)) {
+      out.add(stem);
+    }
+  } else if (
+    allowPluralStem &&
+    !head.endsWith('s') &&
+    !NON_NOUN_ADJECTIVE_ENDINGS.test(head) &&
+    head.length >= 4 &&
+    head !== 'email'
+  ) {
+    if (/[^aeiou]y$/.test(head)) {
+      out.add(`${head.slice(0, -1)}ies`);
+    } else if (/(?:ch|sh|x|z)$/.test(head)) {
+      out.add(`${head}es`);
+    } else {
+      out.add(`${head}s`);
+    }
+  }
+
+  return Array.from(out);
+}
+
+function expandPhraseVariants(normalized: string): string[] {
+  const conjVariants = new Set<string>([normalized]);
+  if (normalized.includes(' and ')) {
+    conjVariants.add(normalized.replace(/\band\b/g, '&'));
+  }
+  if (normalized.includes(' & ')) {
+    conjVariants.add(normalized.replace(/\s&\s/g, ' and '));
+  }
+
+  const out = new Set<string>();
+  for (const variant of conjVariants) {
+    out.add(variant);
+    const words = variant.split(' ');
+    const lastWord = words[words.length - 1];
+    // Inflect multi-word head nouns ("google maps" <-> "google map", "search & filters" <-> "search & filter")
+    // while avoiding ambiguous singular verb homographs like "reviews" -> "review" on 1-word entries
+    if (words.length >= 2 || (lastWord.endsWith('ies') && lastWord.length >= 5)) {
+      for (const inflected of expandWordInflections(lastWord, words.length >= 2)) {
+        out.add([...words.slice(0, -1), inflected].join(' '));
+      }
+    }
+  }
+  return Array.from(out);
+}
+
 function compilePhraseScanner<T>(
   groups: ReadonlyArray<{ meta: T; phrases: readonly string[] }>,
+  options?: { expandInflections?: boolean },
 ): CompiledPhraseScanner<T> {
+  const basePhraseCountSet = new Set<string>();
   const phraseMap = new Map<string, T>();
+  const expand = options?.expandInflections !== false;
 
   for (const group of groups) {
     for (const rawPhrase of group.phrases) {
       const normalized = normalizeMatchedPhrase(rawPhrase);
-      if (!normalized || phraseMap.has(normalized)) {
+      if (!normalized) {
         continue;
       }
-      phraseMap.set(normalized, group.meta);
+      basePhraseCountSet.add(normalized);
+      const variants = expand ? expandPhraseVariants(normalized) : [normalized];
+      for (const v of variants) {
+        if (!phraseMap.has(v)) {
+          phraseMap.set(v, group.meta);
+        }
+      }
     }
   }
 
@@ -66,7 +152,7 @@ function compilePhraseScanner<T>(
   const matcher = patternBody ? new RegExp(`\\b(?:${patternBody})\\b`, 'gi') : null;
 
   return {
-    phraseCount: sortedPhrases.length,
+    phraseCount: basePhraseCountSet.size,
     scan(segmentText: string): PhraseMatch<T>[] {
       if (!matcher || !segmentText) {
         return [];
@@ -386,6 +472,8 @@ export const LEXICON_FEATURE_DEFS: readonly LexiconFeatureDef[] = [
     phrases: [
       'contact form',
       'contact forms',
+      'dynamic form',
+      'dynamic forms',
       'inquiry form',
       'inquiry forms',
       'enquiry form',
@@ -442,6 +530,7 @@ export const LEXICON_FEATURE_DEFS: readonly LexiconFeatureDef[] = [
     phrases: [
       'user accounts',
       'user account',
+      'accounts',
       'login',
       'log in',
       'logging in',
@@ -811,8 +900,13 @@ export const LEXICON_FEATURE_DEFS: readonly LexiconFeatureDef[] = [
     phrases: [
       'multilingual',
       'multi-lingual',
+      'multi lingual',
       'multi-language',
       'multi language',
+      'bilingual',
+      'german language',
+      'spanish language',
+      'french language',
       'language switcher',
       'language toggle',
       'translation support',
@@ -916,6 +1010,7 @@ export const LEXICON_FEATURE_DEFS: readonly LexiconFeatureDef[] = [
       'whatsapp business api',
       'whatsapp bot',
       'live chat',
+      'web chat',
       'text chat',
       'voice chat',
       'chat widget',
@@ -969,6 +1064,8 @@ export const LEXICON_FEATURE_DEFS: readonly LexiconFeatureDef[] = [
       'delivery radius map',
       'geofencing',
       'distance calculator',
+      'map',
+      'maps',
     ],
   },
   {

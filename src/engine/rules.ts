@@ -1,3 +1,8 @@
+import {
+  HINGLISH_UNVERIFIED_REASON,
+  classifyHinglishPolarity,
+  isHinglishClause,
+} from './hinglish.ts';
 import type { CardId, PointStatus, ScopeTag } from './types.ts';
 
 export interface TextSegment {
@@ -80,13 +85,34 @@ export function segmentMessage(rawText: string): TextSegment[] {
     const rawLine = rawText.slice(lineStart, lineEnd);
 
     // Restrict numbered bullets to 1-2 digits so years like "2025. Launch" stay normal text.
-    const bulletMatch = /^\s*(?:[-*•]+|\d{1,2}[.)])\s+/.exec(rawLine);
+    const bulletMatch = /^\s*(?:[-*•]+|\d{1,2}[.)]|o(?=\s+[A-Z]))\s+/.exec(rawLine);
     const isBullet = bulletMatch !== null;
     const contentOffset = bulletMatch ? bulletMatch[0].length : 0;
     const body = rawLine.slice(contentOffset);
     const bodyBaseStart = lineStart + contentOffset;
 
     if (body.trim().length > 0) {
+      // Split inline copy-pasted Word/Upwork "o CapitalizedItem" bullets cleanly
+      const inlineOBulletRe = /\s+o(?=\s+[A-Z])/g;
+      const inlineOMatches = Array.from(body.matchAll(inlineOBulletRe));
+      if (isBullet && inlineOMatches.length >= 1 || inlineOMatches.length >= 2) {
+        let pos = 0;
+        for (const om of inlineOMatches) {
+          const splitAt = om.index ?? pos;
+          if (splitAt > pos) {
+            pushTrimmedSegment(segments, body, bodyBaseStart, pos, splitAt, true);
+          }
+          pos = splitAt + om[0].length;
+          while (pos < body.length && /\s/.test(body[pos])) pos += 1;
+        }
+        if (pos < body.length) {
+          pushTrimmedSegment(segments, body, bodyBaseStart, pos, body.length, true);
+        }
+        if (nlIdx === -1) break;
+        lineStart = nlIdx + 1;
+        continue;
+      }
+
       let segStart = 0;
       for (let i = 0; i < body.length; i += 1) {
         const ch = body[i];
@@ -219,14 +245,31 @@ function extractLocalClause(
   additiveAsideSpans: Array<{ start: number; end: number }>;
 } {
   const separators =
-    /[,;]|\b(?:but|however|although|whereas)\b|\band\s+(?=(?:we|i|you|they|it|there|also|please|want|need|include|add|keep|make|skip|exclude|omit|drop|save|leave|have|has|are|is|will|won't|don't|do\s+not|doesn't|[a-z]+\s+(?:are|is|will|won't|don't|should|must|can|might|may))\b)/gi;
+    /[,;]|\s*[—–]+\s*|\b(?:but|however|although|whereas|lekin|magar|par|aur)\b|\bwith\s+(?=no\b|without\b)|\band\s+(?=(?:we|i|you|they|it|there|also|please|want|need|include|add|keep|make|skip|exclude|omit|drop|save|leave|have|has|are|is|will|won'?t|don'?t|do\s+not|doesn'?t|[a-z]+\s+(?:are|is|will|won'?t|don'?t|should|must|can|might|may))\b)/gi;
   let clauseStart = 0;
   let clauseEnd = segmentText.length;
   let chunkHasVerb = false;
   let scannedUpTo = 0;
+  const segIsHinglish = isHinglishClause(segmentText);
 
   let m: RegExpExecArray | null;
   while ((m = separators.exec(segmentText)) !== null) {
+    if (/^par\b/i.test(m[0])) {
+      const rightSide = segmentText.slice(m.index + m[0].length);
+      if (!segIsHinglish || /^\s*(?:for|value|excellence|with)\b/i.test(rightSide)) {
+        continue;
+      }
+    }
+    if (/^aur\b/i.test(m[0])) {
+      const leftPrefix = segmentText.slice(clauseStart, m.index).trim();
+      const leftHasHinglishPredicate =
+        /\b(?:chahiye|chahie|chaiye|rakhna|rakho|daalna|daalo|banao|banana|banwani|karo|karna|karni|karne|hona|karenge|karni\s+hai|nahi|mat|do|hai)\s*$/i.test(
+          leftPrefix,
+        );
+      if (!leftHasHinglishPredicate) {
+        continue;
+      }
+    }
     if (/^and\b/i.test(m[0])) {
       if (scannedUpTo < clauseStart) {
         chunkHasVerb = false;
@@ -241,6 +284,15 @@ function extractLocalClause(
       }
     }
     const sepEnd = m.index + m[0].length;
+    if (
+      m[0] === ',' &&
+      sepEnd <= matchIndex &&
+      /^(?:if|unless|provided\s+that|assuming)\b/i.test(
+        segmentText.slice(clauseStart, m.index).trim(),
+      )
+    ) {
+      continue;
+    }
     if (sepEnd <= matchIndex) {
       clauseStart = sepEnd;
       chunkHasVerb = false;
@@ -282,41 +334,91 @@ function extractLocalClause(
 }
 
 const CLAUSE_VERB_RE =
-  /\b(?:need|want|have|has|had|add|include|build|create|make|skip|exclude|omit|drop|save|leave|is|are|was|were|will|won't|don't|doesn't|can|should|must|get|set)\b/i;
+  /\b(?:need|want|have|has|had|add|include|build|create|make|skip|exclude|omit|drop|save|leave|is|are|was|were|will|won'?t|don'?t|doesn'?t|can|should|must|get|set)\b/i;
 
 const CLAUSE_LEAD_MARKER_RE =
   /\b(?:no|without|never|forget|skip|exclude|omit|drop|not)\b/i;
 
 const INDEPENDENT_AND_RIGHT_RE =
-  /^\s*(?:no|not|never|don't|do\s+not|won't|will\s+not|without|skip|exclude|omit|drop|forget|we|i|you|they|also|maybe|perhaps|possibly|probably|might|please|want|need|include|add|keep|make|leave|save)\b/i;
+  /^\s*(?:no|not|never|don'?t|do\s+not|won'?t|will\s+not|without|skip|exclude|omit|drop|forget|we|i|you|they|also|maybe|perhaps|possibly|probably|might|please|want|need|include|add|keep|make|leave|save)\b/i;
 
 const RIGHT_SIDE_PREDICATE_HINT_RE =
   /\b(?:phase\s*(?:2|two)|v2|version\s*2|for\s+later|after\s+launch|in\s+(?:the\s+)?future|not\s+(?:needed|required|included|ready)|excluded|out\s+of\s+scope|maybe|perhaps|if\s+(?:possible|needed|budget\s+allows))\b/i;
+
+/**
+ * Splits a multi-clause message or manual scope edit into independent atomic
+ * clauses (preserving URLs/decimals, extracting parenthetical clauses, and
+ * isolating negated/offline-fallback clauses across punctuation and dashes).
+ */
+export function splitScopeClauses(text: string): string[] {
+  const trimmed = text.trim();
+  if (!trimmed) {
+    return [];
+  }
+
+  // Extract inline parenthetical notes (e.g. "(no blog)") as standalone clauses too
+  const parensExtracted: string[] = [];
+  const withoutParens = trimmed.replace(/\(([^()]{1,120})\)/g, (_m, inner: string) => {
+    const cleanInner = inner.trim();
+    if (cleanInner) {
+      parensExtracted.push(cleanInner);
+    }
+    return ' ; ';
+  });
+
+  const baseSegments = segmentMessage(withoutParens).map((s) => s.text);
+  const out: string[] = [];
+
+  for (const seg of [...baseSegments, ...parensExtracted]) {
+    const primaryParts = seg
+      .split(
+        /\s*[—–]+\s*|\s+\bwith\s+(?=(?:no|without)\b)|,?\s+(?:oh\s+)?and\s+(?:also|then)\s+|\s+and\s+(?:also|then)\s+|,\s+then\s+|\s+\bplus\b\s+|,\s+(?=(?:no|none|not|without|never|skip(?:ping)?|exclude(?:d|ing)?|omit(?:ting)?|drop(?:ping)?|avoid(?:ing)?|don'?t|do\s+not|won'?t|will\s+not|hold\s+off|leave\s+out|keep\s+[^,.;!?]{1,35}\boff|phone[- ]only|email[- ]only|offline[- ]only|confirm(?:ing)?|verify(?:ing)?|make\s+sure)\b)|\s+\b(?:and|but|however|while)\b\s+(?=(?:no|none|not|never|skip(?:ping)?|without|avoid(?:ing)?|exclude(?:d|ing)?|omit(?:ting)?|leave\s+out|hold\s+off|don'?t|do\s+not|won'?t|will\s+not|still\s+(?:no|skip|without|exclude)|keep\s+[^,.;!?]{1,35}\boff|add|include|enable|build|make|we\s+(?:want|need)|also\s+(?:add|include|no|skip))\b)/i,
+      )
+      .map((p) =>
+        p
+          .replace(/^(?:and\s+)?while\s+we(?:'re|\s+are)\s+at\s+it,?\s+/i, '')
+          .replace(/^(?:oh\s+and|and\s+also|and\s+then|then|and|or|but|while|however)\s+/i, '')
+          .trim(),
+      )
+      .filter((p) => p.length > 0 && /[a-z0-9]/i.test(p));
+
+    for (const part of primaryParts) {
+      out.push(part);
+    }
+  }
+
+  return out;
+}
 
 function extractNarrowAndClause(
   clause: string,
   localMatchOffset: number,
 ): { subClause: string; subClauseStart: number } {
   const andRe = /\band\b/gi;
+  const hinglishPredTailRe =
+    /\b(?:chahiye|chahie|chaiye|rakhna|rakho|daalna|daalo|banao|banana|banwani|karo|karna|karni|karne|hona|karenge|nahi|do|hai)\s*$/i;
   let start = 0;
   let end = clause.length;
   let m: RegExpExecArray | null;
   while ((m = andRe.exec(clause)) !== null) {
     const sepEnd = m.index + m[0].length;
+    const leftPrefix = clause.slice(start, m.index).trim();
+    const leftHasHinglishPred = hinglishPredTailRe.test(leftPrefix);
     if (sepEnd <= localMatchOffset) {
       const rightSide = clause.slice(sepEnd);
       if (
         INDEPENDENT_AND_RIGHT_RE.test(rightSide) ||
-        CLAUSE_VERB_RE.test(rightSide)
+        CLAUSE_VERB_RE.test(rightSide) ||
+        leftHasHinglishPred
       ) {
         start = sepEnd;
       }
     } else if (m.index > localMatchOffset) {
-      const leftPrefix = clause.slice(start, m.index);
       const rightSide = clause.slice(sepEnd);
       if (
-        (CLAUSE_VERB_RE.test(leftPrefix) || CLAUSE_LEAD_MARKER_RE.test(leftPrefix)) &&
-        (INDEPENDENT_AND_RIGHT_RE.test(rightSide) || RIGHT_SIDE_PREDICATE_HINT_RE.test(rightSide))
+        leftHasHinglishPred ||
+        ((CLAUSE_VERB_RE.test(leftPrefix) || CLAUSE_LEAD_MARKER_RE.test(leftPrefix)) &&
+          (INDEPENDENT_AND_RIGHT_RE.test(rightSide) || RIGHT_SIDE_PREDICATE_HINT_RE.test(rightSide)))
       ) {
         end = m.index;
       }
@@ -352,7 +454,7 @@ const FIRM_LIMIT_EXCEPTION =
   /\b(?:no\s+later\s+than|not\s+later\s+than|at\s+the\s+latest|no\s+more\s+than)\b/i;
 const POSITIVE_INCLUSION_EXCEPTION = /\b(?:not\s+only|not\s+just)\b/i;
 const POSITIVE_REMINDER_OR_IDIOM =
-  /\b(?:(?:don't|do\s+not|never|make\s+sure\s+not\s+to)\s+(?:forget|miss|skip|omit|drop|exclude|leave\s+out)|no\s+(?:doubt|problem|worries|issue|question|matter\s+what)|not\s+a\s+problem)\b/gi;
+  /\b(?:(?:don't|do\s+not|never|make\s+sure\s+not\s+to)\s+(?:forget|miss|skip|omit|drop|exclude|leave\s+out)|no\s+(?:doubt|problem|worries|issue|question|matter\s+what)|not\s+a\s+problem|no\s*,?\s*wait\b(?=,?\s+(?:keep|include|add|we|i|actually|please|sorry)))\b/gi;
 
 // When "without <something>" precedes an active requirement verb ("Without question we need a logo"),
 // "without" modifies an introductory prepositional phrase rather than negating the object after the verb.
@@ -360,7 +462,7 @@ const WITHOUT_WITH_ACTIVE_VERB =
   /\bwithout\b[^.!?;,\n]{0,40}\b(?:(?:we|i|you|they|please)\s+(?:need|want|require|should|must|will|include|add)|(?:include|add)\s+(?:a|an|the)\b)/i;
 
 const UNCERTAINTY_PATTERN = new RegExp(
-  `\\b(?:maybe|perhaps|possibly|probably|might|unsure|not\\s+sure|don't\\s+know|do\\s+not\\s+know|(?:aren't|are\\s+not|not)\\s+(?:sure|certain|decided|finalized|confirmed)|(?:haven't|have\\s+not)\\s+(?:decided|been\\s+decided|chosen|finalized|confirmed)(?:\\s+yet)?|undecided|tentative|pending|depends\\s+on|up\\s+in\\s+the\\s+air|still\\s+deciding|whether\\s+(?:to|we)|unless|tbd|if\\s+possible|if\\s+budget\\s+allows|thinking\\s+about|optionally|roughly|approx(?:imately)?)\\b|\\bcould\\b(?!\\s+(?:you|we)\\b)|\\baround\\s+(?:(?:\\$|₹|€|£)\\s*)?(?:\\d+|one|two|three|four|five|six|seven|eight|nine|ten|${WEEKDAY_PATTERN}|${MONTH_PATTERN}|next|this)\\b|\\beither\\b(?=[^.!?;,\\n]{1,50}\\bor\\b)|\\b\\d+\\s*(?:-|to|or)\\s*\\d+\\s+pages?\\b`,
+  `\\b(?:maybe|perhaps|possibly|probably|might|unsure|not\\s+sure|don'?t\\s+know|do\\s+not\\s+know|(?:aren'?t|are\\s+not|not)\\s+(?:sure|certain|decided|finalized|confirmed|locked(?:\\s+yet)?)|(?:haven'?t|have\\s+not)\\s+(?:decided|been\\s+decided|chosen|finalized|confirmed)(?:\\s+yet)?|still\\s+checking|undecided|tentative|pending|depends\\s+on|up\\s+in\\s+the\\s+air|still\\s+deciding|whether\\s+(?:to|we)|unless|tbd|if\\s+possible|if\\s+budget\\s+allows|thinking\\s+about|optionally|roughly|approx(?:imately)?)\\b|\\bcould\\b(?!\\s+(?:you|we)\\b)|\\baround\\s+(?:(?:\\$|₹|€|£)\\s*)?(?:\\d+|one|two|three|four|five|six|seven|eight|nine|ten|${WEEKDAY_PATTERN}|${MONTH_PATTERN}|next|this)\\b|\\beither\\b(?=[^.!?;,\\n]{1,50}\\bor\\b)|\\b\\d+\\s*(?:-|to|or)\\s*\\d+\\s+pages?\\b`,
   'i',
 );
 
@@ -373,10 +475,10 @@ const DEFERRAL_PATTERN =
 const SEGMENT_LEADING_DEFERRAL = /^(?:phase\s*(?:2|two)|v2|version\s*2)\s*:/i;
 
 const NEGATION_PATTERN =
-  /\b(?:don't|do\s+not|doesn't|does\s+not|didn't|won't|will\s+not|can't|cannot|never|no\s+thanks\s+to|no\s+need(?:\s+for)?|not\s+need(?:ing)?|not\s+require[sd]?|not\s+include[sd]?|not\s+(?:a|an|the|any|for)|instead\s+of|rather\s+than|forget\s+(?:about\s+)?(?:the|a|an|this|that)\b|never\s+mind(?:\s+about)?|without|skip(?:ping)?|exclude(?:d|ing)?|drop(?!\s+(?:in\b|[^.!?\n,;]{1,40}\binto\b))(?:ping)?|omit(?:ted|ting)?|leave\s+out)\b|\bnot\s*$/i;
+  /\b(?:don'?t|do\s+not|doesn'?t|does\s+not|didn'?t|won'?t|will\s+not|can'?t|cannot|never|no\s+thanks\s+to|no\s+need(?:\s+for)?|not\s+need(?:ing)?|not\s+require[sd]?|not\s+include[sd]?|not\s+(?:a|an|the|any|for)|instead\s+of|rather\s+than|forget\s+(?:about\s+)?(?:the|a|an|this|that)\b|never\s+mind(?:\s+about)?|without|skip(?:ping)?|exclude(?:d|ing)?|drop(?!\s+(?:in\b|[^.!?\n,;]{1,40}\binto\b))(?:ping)?|omit(?:ted|ting)?|leave\s+out|keep\b(?=\s+(?:a|an|the\s+)?[a-z0-9\s-]{1,40}\s+off\b))\b|\bnot\s*$/i;
 
 const CONTEXTUAL_NO_NEGATION =
-  /(?:^|\s|\b(?:with|have|want|need|and|or)\s+)\bno\s+(?:[a-z]+\s+){0,2}(?:(?:or|and)\s+(?:a|an|the)?\s*(?:[a-z]+\s+){0,2})?$|\bno\s+(?:extra\s+)?(?:a|an|the)?\s*$/i;
+  /(?:^|\s|\b(?:with|have|want|need|and|or)\s+)\bno\s+(?:[a-z]+\s+){0,2}(?:(?:or\s+(?:a|an|the)?|and\s+(?!(?:a|an|the)\b))\s*(?:[a-z]+\s+){0,2})?$|\bno\s+(?:extra\s+)?(?:a|an|the)?\s*$/i;
 
 const APPROXIMATE_WORDING_PATTERN = new RegExp(
   `\\b(?:roughly|approx(?:imately)?)\\b|\\baround\\s+(?:(?:\\$|₹|€|£)\\s*)?(?:\\d+|one|two|three|four|five|six|seven|eight|nine|ten|${WEEKDAY_PATTERN}|${MONTH_PATTERN}|next|this)\\b|\\b\\d+\\s*(?:-|to|or)\\s*\\d+\\s+pages?\\b`,
@@ -384,7 +486,7 @@ const APPROXIMATE_WORDING_PATTERN = new RegExp(
 );
 
 const POST_NEGATION_PATTERN =
-  /\b(?:not\s+needed|not\s+required|excluded|out\s+of\s+scope|skipped|not\s+ready)\b/i;
+  /\b(?:not\s+(?:needed|required|included|ready|wanted|in\s+scope|enabled|present|built|added)|excluded(?:\s+per\s+[a-z]+)?|out\s+of\s+scope|skipped|omitted|disabled|switched\s+off|turned\s+off|(?:is|are|was|were|be|stays?|remains?|kept)\s+(?:(?:both|all|still|also|completely|explicitly|strictly)\s+)?off)\b/i;
 
 function maskSpansInSlice(
   text: string,
@@ -416,6 +518,17 @@ export function classifyPolarity(segmentText: string, matchStart: number): Polar
   const subOffset = Math.max(0, localMatchOffset - subClauseStart);
   const beforeMatch = subClause.slice(0, subOffset);
   const afterMatch = subClause.slice(subOffset);
+
+  if (isHinglishClause(subClause)) {
+    const layerB = classifyHinglishPolarity(subClause);
+    if (layerB) {
+      return layerB;
+    }
+    return {
+      status: 'Unclear',
+      reason: HINGLISH_UNVERIFIED_REASON,
+    };
+  }
 
   if (
     UNCERTAINTY_PATTERN.test(subClause) ||
@@ -472,18 +585,28 @@ export function classifyPolarity(segmentText: string, matchStart: number): Polar
 
   const listExclusionIntroRe =
     /^\s*(?:excluded(?:\s+(?:features?|items?|pages?|modules?|scope))?\s*(?:include|are|:)|out\s+of\s+scope\s*(?:includes?|are|:)|exclusions?\s*:|do\s+not\s+include\s*:|not\s+included\s*:|skip\s*:)/i;
+  const coordinatedExclusionIntroRe =
+    /(?:^|[.;\n—–]\s*)(?:(?:please|also|explicitly|definitely)\s+)?(?:exclude|skip|omit|avoid|leave\s+out|do\s+not\s+(?:include|need|want|add|build)|don'?t\s+(?:include|need|want|add|build)|no\s+need\s+for)\s+/i;
+  const listSwitchOrVerbRe =
+    /[.;:]|\b(?:but|however|except|unless|need|needs|needed|want|wants|wanted|include|includes|included|including|add|adds|added|adding|build|builds|built|building|create|creates|created|creating|have|has|had|keep|keeps|kept|is|are|will|should|must|can|yes|prefer|instead)\b/i;
   const segmentPrefixBeforeSub = segmentText.slice(0, clauseStart + subClauseStart);
+  const coordMatch = coordinatedExclusionIntroRe.exec(segmentPrefixBeforeSub);
+  const hasCoordinatedListExclusion =
+    coordMatch !== null &&
+    !listSwitchOrVerbRe.test(segmentPrefixBeforeSub.slice(coordMatch.index + coordMatch[0].length));
   const hasListLevelExclusionIntro =
     (listExclusionIntroRe.test(segmentPrefixBeforeSub) &&
       !/\b(?:but|however|except)\b/i.test(segmentPrefixBeforeSub)) ||
     (listExclusionIntroRe.test(beforeClean) &&
-      !/\b(?:but|however|except)\b/i.test(beforeClean));
+      !/\b(?:but|however|except)\b/i.test(beforeClean)) ||
+    hasCoordinatedListExclusion;
 
   if (
     hasListLevelExclusionIntro ||
     NEGATION_PATTERN.test(beforeClean) ||
     CONTEXTUAL_NO_NEGATION.test(beforeClean) ||
-    POST_NEGATION_PATTERN.test(afterMatch)
+    POST_NEGATION_PATTERN.test(afterMatch) ||
+    (/\bkeep\b/i.test(beforeClean) && /\boff\b/i.test(afterMatch))
   ) {
     return {
       status: 'Confirmed',
@@ -1434,7 +1557,7 @@ export function inspectExplicitDate(
 }
 
 export const RELATIVE_DEADLINE_PATTERN = new RegExp(
-  `\\b(?:(?:no\\s+later\\s+than|not\\s+later\\s+than|by|before|on)\\s+(?:(?:this|next)\\s+)?(?:${WEEKDAY_PATTERN}|(?:the\\s+)?(?:[12]?\\d|3[01])(?:st|nd|rd|th))|(?:this|next)\\s+${WEEKDAY_PATTERN}|(?:no\\s+later\\s+than|within|in\\s+under|inside|in|under|over\\s+(?:the\\s+)?next|(?:timeline|deadline|turnaround|launch)\\s+(?:of|is|within|in))\\s+(?:\\*\\*|__|\\*)?\\d+(?:\\s+(?:working|business|calendar))?\\s+(?:days?|weeks?|months?)(?:\\*\\*|__|\\*)?|\\d+-(?:day|week|month)\\s+(?:timeline|deadline|turnaround|window)|end\\s+of\\s+(?:(?:this|next|the)\\s+)?(?:week|month|quarter)|(?:next|this)\\s+(?:week|month|quarter)|tomorrow)\\b`,
+  `\\b(?:(?:no\\s+later\\s+than|not\\s+later\\s+than|by|before|on)\\s+(?:(?:this|next)\\s+)?(?:${WEEKDAY_PATTERN}|(?:the\\s+)?(?:[12]?\\d|3[01])(?:st|nd|rd|th))|(?:this|next)\\s+${WEEKDAY_PATTERN}|(?:no\\s+later\\s+than|within|in\\s+under|inside|in|under|over\\s+(?:the\\s+)?next|(?:timeline|deadline|turnaround|launch)\\s+(?:of|is|within|in))\\s+(?:\\*\\*|__|\\*)?\\d+(?:\\s+(?:working|business|calendar))?\\s+(?:days?|weeks?|months?)(?:\\*\\*|__|\\*)?|\\d+-(?:day|week|month)\\s+(?:timeline|deadline|turnaround|window)|end\\s+of\\s+(?:(?:this|next|the)\\s+)?(?:week|month|quarter)|(?:next|this)\\s+(?:week|month|quarter)|(?:early|mid|late)\\s+(?:spring|summer|fall|autumn|winter|next\\s+(?:year|month|quarter))|Q[1-4]\\s+(?:20\\d{2}|next\\s+year)|tomorrow)\\b`,
   'i',
 );
 
@@ -1467,3 +1590,60 @@ export const DONE_CRITERIA_PATTERN =
 
 export const BUDGET_PATTERN =
   /\bbudget(?:\s+(?:is|around|of))?(?:\s+(?:max|under))?\s+(?:\$|₹|€|£)?(?<![\d,])\d+(?:,\d+)*(?:\.\d+)?(?:\s*[kKmM])?|(?:\$|₹|€|£)\s*(?<![\d,])\d+(?:,\d+)*(?:\.\d+)?(?:\s*[kKmM])?|(?<![\d,])\b\d+(?:,\d+)*(?:\.\d+)?\s*(?:usd|inr|eur|gbp|rs|rupees|dollars)\b/i;
+
+const SPOKEN_UNITS: Record<string, number> = {
+  one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9,
+  ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15,
+  sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19,
+};
+const SPOKEN_TENS: Record<string, number> = {
+  twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90,
+};
+const SPOKEN_WORD_LIST =
+  '(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|lakh|lakhs|lac|lacs)';
+const SPOKEN_BUDGET_RE = new RegExp(
+  `\\b(${SPOKEN_WORD_LIST}(?:[\\s-]+${SPOKEN_WORD_LIST}){0,5})\\s+(dollars?|usd|rupees?|inr|euros?|eur|pounds?|gbp)\\b`,
+  'i',
+);
+
+export function extractSpokenBudget(
+  text: string,
+): { quote: string; amount: number; currency: string; ambiguous: boolean } | null {
+  const m = SPOKEN_BUDGET_RE.exec(text);
+  if (!m) {
+    return null;
+  }
+  const numPhrase = m[1].toLowerCase().trim();
+  const tokens = numPhrase.split(/[\s-]+/).filter(Boolean);
+  let total = 0;
+  let current = 0;
+  for (const tok of tokens) {
+    if (tok in SPOKEN_UNITS) {
+      current += SPOKEN_UNITS[tok];
+    } else if (tok in SPOKEN_TENS) {
+      current += SPOKEN_TENS[tok];
+    } else if (tok === 'hundred') {
+      current = (current || 1) * 100;
+    } else if (tok === 'thousand') {
+      total += (current || 1) * 1000;
+      current = 0;
+    } else if (tok === 'lakh' || tok === 'lakhs' || tok === 'lac' || tok === 'lacs') {
+      total += (current || 1) * 100_000;
+      current = 0;
+    }
+  }
+  total += current;
+  if (total <= 0) {
+    return null;
+  }
+  const leftWindow = text.slice(Math.max(0, m.index - 24), m.index);
+  const ambiguous = /\b(?:around|roughly|approx(?:imately)?|maybe|few|several|between|or)\b/i.test(
+    leftWindow,
+  );
+  return {
+    quote: m[0],
+    amount: total,
+    currency: m[2].toUpperCase(),
+    ambiguous,
+  };
+}

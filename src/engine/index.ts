@@ -1,5 +1,6 @@
 export {
   areBaselinesCanonicallyEqual,
+  computeBaselineContentHash,
   createScopeBaseline,
   diffAgainstScopeBaseline,
   diffBaselineVersions,
@@ -15,6 +16,9 @@ export {
   buildQuestions,
   buildScopeCards,
   getCardNextActionHints,
+  getChecklistItemKind,
+  inferChecklistItemKind,
+  partitionChecklistItems,
   recomputeAnalysis,
   recomputeCoverage,
   resolveProjectMode,
@@ -59,6 +63,14 @@ export {
   normalizeWithMap,
   resolveQuoteSpan,
 } from './quotes.ts';
+export {
+  HINGLISH_UNVERIFIED_REASON,
+  classifyHinglishPolarity,
+  hinglishScore,
+  inspectHinglishClause,
+  isHinglishClause,
+  normalizeHinglishClause,
+} from './hinglish.ts';
 export { applyClientReply, isVagueAcknowledgementOnly } from './reply.ts';
 export type { ApplyReplyOptions } from './reply.ts';
 export {
@@ -91,11 +103,14 @@ export {
 } from './state.ts';
 export type { ItemPatch } from './state.ts';
 export type {
+  AnalyzedClause,
   BriefAnalysis,
   BriefItem,
   CardId,
   CardReadiness,
   ChecklistItem,
+  ChecklistItemKind,
+  ClauseFlags,
   ClientMessage,
   ClientQuestion,
   ConflictResolutionAction,

@@ -1,0 +1,1471 @@
+{
+  "datasetVersion": "2.0.0",
+  "description": "Blind Set #2: Hinglish, voice-notes, multi-turn threads, and abstain-is-correct strata",
+  "extractionCases": [
+    {
+      "id": "FB2-EX-01",
+      "stratum": "english_messy",
+      "domain": "dental_clinic",
+      "input": "[18/12/26, 09:14] Dr. Rao: Hey! Need a proper website for BrightSmile Dental before Feb 12, 2027.\n[18/12/26, 09:15] Dr. Rao: Must have online appointment booking, Google Maps pin for our Indiranagar branch, and patient reviews.\n[18/12/26, 09:16] Dr. Rao: Pls skip any blog or online payment for now, patients pay at the clinic. Budget max $1,400.",
+      "expectIncludedAny": [
+        "website",
+        "booking",
+        "maps",
+        "reviews",
+        "deadline_date",
+        "budget"
+      ],
+      "expectExcludedAny": [
+        "blog",
+        "payments"
+      ],
+      "expectAbstainOrUnclear": false
+    },
+    {
+      "id": "FB2-EX-02",
+      "stratum": "english_messy",
+      "domain": "architecture_studio",
+      "input": "Hi!! Looking for a clean portfolio site for our architecture firm (Studio K). Needs high-res photo gallery of 12 projects, a contact form, and mobile friendly layout. No CMS needed we'll email you updates twice a year, and definitely no live chat popup—hate those.",
+      "expectIncludedAny": [
+        "portfolio",
+        "gallery",
+        "contact_form",
+        "mobile_friendly"
+      ],
+      "expectExcludedAny": [
+        "cms",
+        "live_chat"
+      ],
+      "expectAbstainOrUnclear": false
+    },
+    {
+      "id": "FB2-EX-03",
+      "stratum": "english_messy",
+      "domain": "artisan_bakery",
+      "input": "[18/12/26, 10:05] Maya Bakery: hi quick brief—launching sourdough box ecommerce store!\n[18/12/26, 10:06] Maya Bakery: need cart/checkout with Stripe payments, product search & filter (gluten free etc), Instagram social links, and FAQ.\n[18/12/26, 10:07] Maya Bakery: don't build a mobile app, web only. target launch March 5, 2027.",
+      "expectIncludedAny": [
+        "ecommerce",
+        "payments",
+        "search_filter",
+        "social_links",
+        "faq",
+        "deadline_date"
+      ],
+      "expectExcludedAny": [
+        "mobile_app"
+      ],
+      "expectAbstainOrUnclear": false
+    },
+    {
+      "id": "FB2-EX-04",
+      "stratum": "english_messy",
+      "domain": "b2b_saas",
+      "input": "Need a SaaS webapp MVP for fleet compliance. Core: user login/auth, admin dashboard, PDF file upload for driver licenses, and email/push notifications when docs expire. Exclude Stripe billing and public blog for V1. Budget: $4,500, deadline April 20, 2027.",
+      "expectIncludedAny": [
+        "webapp",
+        "auth",
+        "admin",
+        "file_upload",
+        "notifications",
+        "budget",
+        "deadline_date"
+      ],
+      "expectExcludedAny": [
+        "payments",
+        "blog"
+      ],
+      "expectAbstainOrUnclear": false
+    },
+    {
+      "id": "FB2-EX-05",
+      "stratum": "english_messy",
+      "domain": "yoga_retreat",
+      "input": "We're running a spring yoga retreat in Goa. Just a single landing page with a logo refresh, retreat FAQ, newsletter signup, and basic SEO so people find us on Google. No booking engine or ecommerce checkout—people wire transfer after calling.",
+      "expectIncludedAny": [
+        "landing_page",
+        "logo",
+        "faq",
+        "newsletter",
+        "seo"
+      ],
+      "expectExcludedAny": [
+        "booking",
+        "ecommerce",
+        "payments"
+      ],
+      "expectAbstainOrUnclear": false
+    },
+    {
+      "id": "FB2-EX-06",
+      "stratum": "english_messy",
+      "domain": "tax_consultancy",
+      "input": "[18/12/26, 11:22] Samir CPA: Need website revamp for my tax firm.\n[18/12/26, 11:23] Samir CPA: Want bilingual English + Spanish toggle, client testimonials/reviews, contact form, and Google Analytics.\n[18/12/26, 11:24] Samir CPA: No client portal/login and no live chat.",
+      "expectIncludedAny": [
+        "website",
+        "multilingual",
+        "reviews",
+        "contact_form",
+        "analytics"
+      ],
+      "expectExcludedAny": [
+        "auth",
+        "live_chat"
+      ],
+      "expectAbstainOrUnclear": false
+    },
+    {
+      "id": "FB2-EX-07",
+      "stratum": "english_messy",
+      "domain": "pet_grooming",
+      "input": "hey! mobile_friendly website for Paws&Suds grooming. need slot booking, gallery of cute dogs, Google Maps directions, and social links. skip newsletter and skip reviews for now. aiming for Jan 28, 2027, budget £950.",
+      "expectIncludedAny": [
+        "website",
+        "mobile_friendly",
+        "booking",
+        "gallery",
+        "maps",
+        "social_links",
+        "deadline_date",
+        "budget"
+      ],
+      "expectExcludedAny": [
+        "newsletter",
+        "reviews"
+      ],
+      "expectAbstainOrUnclear": false
+    },
+    {
+      "id": "FB2-EX-08",
+      "stratum": "english_messy",
+      "domain": "coaching_institute",
+      "input": "Building a student portal webapp where learners log in (auth), upload assignment PDFs, and search/filter recorded topics. Admin panel for teachers to manage batches. No online payments (fee collected offline) and no mobile app yet. Target May 15, 2027.",
+      "expectIncludedAny": [
+        "webapp",
+        "auth",
+        "file_upload",
+        "search_filter",
+        "admin",
+        "deadline_date"
+      ],
+      "expectExcludedAny": [
+        "payments",
+        "mobile_app"
+      ],
+      "expectAbstainOrUnclear": false
+    },
+    {
+      "id": "FB2-EX-09",
+      "stratum": "hinglish",
+      "domain": "ayurveda_clinic",
+      "input": "Bhai ek clean website chahiye hamare Ayurveda clinic ke liye. Online appointment booking rakho aur Google Maps location bhi daalna. Blog aur payment gateway abhi nahi chahiye, patients clinic pe pay karenge. Budget 30,000 INR hai, 15 Feb 2027 tak live chahiye.",
+      "expectIncludedAny": [
+        "website",
+        "booking",
+        "maps",
+        "budget",
+        "deadline_date"
+      ],
+      "expectExcludedAny": [
+        "blog",
+        "payments"
+      ],
+      "expectAbstainOrUnclear": false
+    },
+    {
+      "id": "FB2-EX-10",
+      "stratum": "hinglish",
+      "domain": "jaipur_handicrafts",
+      "input": "[18/12/26, 12:10] Ananya Crafts: Hi! Hume ek ecommerce store banana hai block-print kurtis ke liye.\n[18/12/26, 12:11] Ananya Crafts: Razorpay payments, size/color search filter aur product gallery zaroori hai. Mobile friendly bhi rakho.\n[18/12/26, 12:12] Ananya Crafts: Mobile app abhi mat banao aur live chat bhi nahi chahiye.",
+      "expectIncludedAny": [
+        "ecommerce",
+        "payments",
+        "search_filter",
+        "gallery",
+        "mobile_friendly"
+      ],
+      "expectExcludedAny": [
+        "mobile_app",
+        "live_chat"
+      ],
+      "expectAbstainOrUnclear": false
+    },
+    {
+      "id": "FB2-EX-11",
+      "stratum": "hinglish",
+      "domain": "wedding_photography",
+      "input": "Yaar ek classy portfolio website chahiye wedding shoots dikhane ke liye. Mast photo gallery, ek contact form, aur Instagram social links laga do. CMS nahi chahiye matlab hum khud edit nahi karenge, aur login-signup bhi mat daalna.",
+      "expectIncludedAny": [
+        "portfolio",
+        "gallery",
+        "contact_form",
+        "social_links"
+      ],
+      "expectExcludedAny": [
+        "cms",
+        "auth"
+      ],
+      "expectAbstainOrUnclear": false
+    },
+    {
+      "id": "FB2-EX-12",
+      "stratum": "hinglish",
+      "domain": "real_estate_launch",
+      "input": "Naya Pune project launch ho raha hai, uske liye sirf ek high-converting landing page chahiye. Uspe FAQ section, Google Maps pin, aur ek lead contact form rakho. SEO basic rakhna. Full ecommerce ya blog bilkul nahi chahiye. Launch 10 March 2027.",
+      "expectIncludedAny": [
+        "landing_page",
+        "faq",
+        "maps",
+        "contact_form",
+        "seo",
+        "deadline_date"
+      ],
+      "expectExcludedAny": [
+        "ecommerce",
+        "blog"
+      ],
+      "expectAbstainOrUnclear": false
+    },
+    {
+      "id": "FB2-EX-13",
+      "stratum": "hinglish",
+      "domain": "tiffin_service",
+      "input": "Ghar jaisa tiffin service shuru kar rahe hain Bengaluru mein. Website pe customer reviews, FAQ, aur WhatsApp/social links daal do, plus naya logo bhi banwana hai. Online payments aur booking calendar abhi skip karo. Budget 18k ke aas-paas.",
+      "expectIncludedAny": [
+        "website",
+        "reviews",
+        "faq",
+        "social_links",
+        "logo",
+        "budget"
+      ],
+      "expectExcludedAny": [
+        "payments",
+        "booking"
+      ],
+      "expectAbstainOrUnclear": false
+    },
+    {
+      "id": "FB2-EX-14",
+      "stratum": "hinglish",
+      "domain": "edtech_coaching",
+      "input": "Ek web app chahiye jahan students login karein (auth), PDF notes file upload se download/upload ho sakein, aur admin dashboard se hum naye batches daal sakein. Push/email notifications bhi rakho. Newsletter aur multilingual abhi nahi rakhna. Target 25 April 2027.",
+      "expectIncludedAny": [
+        "webapp",
+        "auth",
+        "file_upload",
+        "admin",
+        "notifications",
+        "deadline_date"
+      ],
+      "expectExcludedAny": [
+        "newsletter",
+        "multilingual"
+      ],
+      "expectAbstainOrUnclear": false
+    },
+    {
+      "id": "FB2-EX-15",
+      "stratum": "hinglish",
+      "domain": "regional_news_portal",
+      "input": "Hume ek CMS wala blog chahiye jahan hamari team daily articles publish kar sake. Hindi aur English dono mein multilingual toggle chahiye, aur Google Analytics + newsletter signup bhi rakho. Ecommerce aur booking nahi chahiye.",
+      "expectIncludedAny": [
+        "cms",
+        "blog",
+        "multilingual",
+        "analytics",
+        "newsletter"
+      ],
+      "expectExcludedAny": [
+        "ecommerce",
+        "booking"
+      ],
+      "expectAbstainOrUnclear": false
+    },
+    {
+      "id": "FB2-EX-16",
+      "stratum": "hinglish",
+      "domain": "car_detailing",
+      "input": "[18/12/26, 14:02] Kabir Garage: Bhai ek mobile friendly website bana do detailing studio ke liye.\n[18/12/26, 14:03] Kabir Garage: Before-after gallery, service slot booking, aur Google Maps direction chahiye.\n[18/12/26, 14:04] Kabir Garage: Live chat aur user login mat rakhna, jhanjhat nahi chahiye. Budget 22,000 INR.",
+      "expectIncludedAny": [
+        "website",
+        "mobile_friendly",
+        "gallery",
+        "booking",
+        "maps",
+        "budget"
+      ],
+      "expectExcludedAny": [
+        "live_chat",
+        "auth"
+      ],
+      "expectAbstainOrUnclear": false
+    },
+    {
+      "id": "FB2-EX-17",
+      "stratum": "hinglish",
+      "domain": "hr_recruitment",
+      "input": "Recruitment agency ke liye ek website chahiye jisme candidate resume file upload kar sakein aur contact form ho. Basic SEO aur social links bhi chahiye. Blog aur payments bilkul mat daalna. Deadline 18 June 2027.",
+      "expectIncludedAny": [
+        "website",
+        "file_upload",
+        "contact_form",
+        "seo",
+        "social_links",
+        "deadline_date"
+      ],
+      "expectExcludedAny": [
+        "blog",
+        "payments"
+      ],
+      "expectAbstainOrUnclear": false
+    },
+    {
+      "id": "FB2-EX-18",
+      "stratum": "hinglish",
+      "domain": "fitness_app",
+      "input": "Gym members ke liye ek iOS/Android mobile app banana hai jisme user login (auth), workout notifications, aur trainer booking ho. Web ecommerce store nahi chahiye abhi. Budget 1.2 lakh INR, release July 20, 2027.",
+      "expectIncludedAny": [
+        "mobile_app",
+        "auth",
+        "notifications",
+        "booking",
+        "budget",
+        "deadline_date"
+      ],
+      "expectExcludedAny": [
+        "ecommerce"
+      ],
+      "expectAbstainOrUnclear": false
+    },
+    {
+      "id": "FB2-EX-19",
+      "stratum": "voice_note",
+      "domain": "physiotherapy_clinic",
+      "input": "uh hey so basically we need a website for our physio clinic, um definitely mobile friendly because patients check on their phones, and online booking for sessions... actually wait no also add Google Maps so they find the parking entrance. Oh and skip the blog, we tried writing blogs before and never updated them. Aiming to go live February 22, 2027.",
+      "expectIncludedAny": [
+        "website",
+        "mobile_friendly",
+        "booking",
+        "maps",
+        "deadline_date"
+      ],
+      "expectExcludedAny": [
+        "blog"
+      ],
+      "expectAbstainOrUnclear": false
+    },
+    {
+      "id": "FB2-EX-20",
+      "stratum": "voice_note",
+      "domain": "interior_designer",
+      "input": "hi sorry walking into a meeting—quick voice note for our interior design portfolio. We need a really clean gallery of past homes, a contact form, and customer reviews. Wait—do we need a newsletter? Actually no, skip the newsletter, no email blasts. Just the gallery, contact form, and reviews. Budget is around two thousand dollars.",
+      "expectIncludedAny": [
+        "portfolio",
+        "gallery",
+        "contact_form",
+        "reviews",
+        "budget"
+      ],
+      "expectExcludedAny": [
+        "newsletter"
+      ],
+      "expectAbstainOrUnclear": false
+    },
+    {
+      "id": "FB2-EX-21",
+      "stratum": "voice_note",
+      "domain": "specialty_coffee_roaster",
+      "input": "so yeah we're launching our coffee bean ecommerce site, um we'll need online payments via Stripe, search and filter by roast level, and a simple FAQ page for shipping. Wait—my partner asked about a mobile app, no scratch that, definitely no mobile app for now, way over budget. We've got $3,000 max and want it ready by March 28, 2027.",
+      "expectIncludedAny": [
+        "ecommerce",
+        "payments",
+        "search_filter",
+        "faq",
+        "budget",
+        "deadline_date"
+      ],
+      "expectExcludedAny": [
+        "mobile_app"
+      ],
+      "expectAbstainOrUnclear": false
+    },
+    {
+      "id": "FB2-EX-22",
+      "stratum": "voice_note",
+      "domain": "property_management_saas",
+      "input": "uh okay so for the tenant portal webapp, tenants need login auth, a way to upload maintenance photos—like file upload—and notifications when a ticket updates, plus an admin dashboard for us. Um, no online rent payments in this phase, legal hasn't cleared that yet. Target date is May 1, 2027.",
+      "expectIncludedAny": [
+        "webapp",
+        "auth",
+        "file_upload",
+        "notifications",
+        "admin",
+        "deadline_date"
+      ],
+      "expectExcludedAny": [
+        "payments"
+      ],
+      "expectAbstainOrUnclear": false
+    },
+    {
+      "id": "FB2-EX-23",
+      "stratum": "voice_note",
+      "domain": "solar_installer",
+      "input": "hey just wrapping up a site visit—so we need a lead-gen landing page for solar panels, with a contact form, Google Analytics tracking, and SEO basics. Um wait, don't put live chat on it, nobody here can answer chat all day. Also we need a logo designed from scratch. Budget roughly 35,000 rupees.",
+      "expectIncludedAny": [
+        "landing_page",
+        "contact_form",
+        "analytics",
+        "seo",
+        "logo",
+        "budget"
+      ],
+      "expectExcludedAny": [
+        "live_chat"
+      ],
+      "expectAbstainOrUnclear": false
+    },
+    {
+      "id": "FB2-EX-24",
+      "stratum": "voice_note",
+      "domain": "language_school",
+      "input": "so for our French and English academy website, obviously we need it multilingual in both French and English, with a CMS so teachers can update course pages, and a newsletter signup. Actually wait, skip the online booking calendar, students still register at the front desk. Launch before April 5, 2027.",
+      "expectIncludedAny": [
+        "website",
+        "multilingual",
+        "cms",
+        "newsletter",
+        "deadline_date"
+      ],
+      "expectExcludedAny": [
+        "booking"
+      ],
+      "expectAbstainOrUnclear": false
+    },
+    {
+      "id": "FB2-EX-25",
+      "stratum": "voice_note",
+      "domain": "boutique_hotel",
+      "input": "hi uh quick note about the heritage hotel site... we want room booking online, a photo gallery, and TripAdvisor-style reviews, plus social links to our Instagram. Oh wait—actually no online payments right now, guests pay on arrival, so just booking requests without card checkout.",
+      "expectIncludedAny": [
+        "website",
+        "booking",
+        "gallery",
+        "reviews",
+        "social_links"
+      ],
+      "expectExcludedAny": [
+        "payments"
+      ],
+      "expectAbstainOrUnclear": false
+    },
+    {
+      "id": "FB2-EX-26",
+      "stratum": "voice_note",
+      "domain": "nonprofit_foundation",
+      "input": "um yeah for the animal shelter website, we want a blog with CMS so volunteers can post rescue stories, a contact form, and social links. Wait—actually skip the contact form? No wait keep the contact form, people need to reach us—just skip the ecommerce merch shop, no merch store this year. Deadline June 10, 2027.",
+      "expectIncludedAny": [
+        "website",
+        "blog",
+        "cms",
+        "contact_form",
+        "social_links",
+        "deadline_date"
+      ],
+      "expectExcludedAny": [
+        "ecommerce"
+      ],
+      "expectAbstainOrUnclear": false
+    },
+    {
+      "id": "FB2-EX-27",
+      "stratum": "multi_turn",
+      "domain": "music_studio",
+      "input": "Hey! Need a clean website for our recording studio with a gallery and studio session booking.",
+      "replies": [
+        "Oh also add Google Maps so bands can find our basement entrance, and an FAQ page.",
+        "Actually wait—skip user login/auth and skip online payments, we invoice bands directly. Launch Feb 18, 2027."
+      ],
+      "expectIncludedAny": [
+        "website",
+        "gallery",
+        "booking",
+        "maps",
+        "faq",
+        "deadline_date"
+      ],
+      "expectExcludedAny": [
+        "auth",
+        "payments"
+      ],
+      "expectAbstainOrUnclear": false
+    },
+    {
+      "id": "FB2-EX-28",
+      "stratum": "multi_turn",
+      "domain": "d2c_skincare",
+      "input": "Bhai ek D2C skincare ecommerce website banani hai with Razorpay payments and mobile friendly layout.",
+      "replies": [
+        "Product search and filter bhi daalna skin type ke hisaab se, plus Google Analytics.",
+        "Newsletter aur blog abhi mat daalo, bas store launch karna hai 30 March 2027 tak. Budget 55k INR."
+      ],
+      "expectIncludedAny": [
+        "ecommerce",
+        "payments",
+        "mobile_friendly",
+        "search_filter",
+        "analytics",
+        "deadline_date",
+        "budget"
+      ],
+      "expectExcludedAny": [
+        "newsletter",
+        "blog"
+      ],
+      "expectAbstainOrUnclear": false
+    },
+    {
+      "id": "FB2-EX-29",
+      "stratum": "multi_turn",
+      "domain": "logistics_dashboard",
+      "input": "We need an internal webapp for shipment tracking with user auth and an admin dashboard.",
+      "replies": [
+        "Please include PDF invoice file upload and email notifications when status changes.",
+        "Confirming no mobile app and no public website needed—internal web tool only. Budget $5,000, deadline May 25, 2027."
+      ],
+      "expectIncludedAny": [
+        "webapp",
+        "auth",
+        "admin",
+        "file_upload",
+        "notifications",
+        "budget",
+        "deadline_date"
+      ],
+      "expectExcludedAny": [
+        "mobile_app",
+        "website"
+      ],
+      "expectAbstainOrUnclear": false
+    },
+    {
+      "id": "FB2-EX-30",
+      "stratum": "multi_turn",
+      "domain": "law_firm",
+      "input": "Looking for a corporate law firm website with SEO and a contact form.",
+      "replies": [
+        "Partner wants a bilingual English/German multilingual site and a CMS for press releases.",
+        "Actually drop the CMS—we'll send text updates to you instead. Keep multilingual, SEO, and contact form, no live chat."
+      ],
+      "expectIncludedAny": [
+        "website",
+        "seo",
+        "contact_form",
+        "multilingual"
+      ],
+      "expectExcludedAny": [
+        "cms",
+        "live_chat"
+      ],
+      "expectAbstainOrUnclear": false
+    },
+    {
+      "id": "FB2-EX-31",
+      "stratum": "multi_turn",
+      "domain": "indie_podcast",
+      "input": "Hey, launching a landing page for our tech podcast with a new logo and newsletter signup.",
+      "replies": [
+        "Let's also include social links and basic analytics to track clicks.",
+        "No blog and no ecommerce merch store for now. Target launch Jan 22, 2027."
+      ],
+      "expectIncludedAny": [
+        "landing_page",
+        "logo",
+        "newsletter",
+        "social_links",
+        "analytics",
+        "deadline_date"
+      ],
+      "expectExcludedAny": [
+        "blog",
+        "ecommerce"
+      ],
+      "expectAbstainOrUnclear": false
+    },
+    {
+      "id": "FB2-EX-32",
+      "stratum": "multi_turn",
+      "domain": "home_renovation",
+      "input": "Need a portfolio site for our kitchen remodeling business with before/after gallery and customer reviews.",
+      "replies": [
+        "Add a contact form for free estimates and an FAQ section.",
+        "Definitely no booking calendar and no online payments. Budget $1,600, ready by April 8, 2027."
+      ],
+      "expectIncludedAny": [
+        "portfolio",
+        "gallery",
+        "reviews",
+        "contact_form",
+        "faq",
+        "budget",
+        "deadline_date"
+      ],
+      "expectExcludedAny": [
+        "booking",
+        "payments"
+      ],
+      "expectAbstainOrUnclear": false
+    },
+    {
+      "id": "FB2-EX-33",
+      "stratum": "abstain",
+      "domain": "unknown",
+      "input": "[18/12/26, 08:12] Vikram: Good morning bhai!\n[18/12/26, 08:13] Vikram: Free ho toh ek call kar lena, kuch general discuss karna tha.",
+      "expectIncludedAny": [],
+      "expectExcludedAny": [],
+      "expectAbstainOrUnclear": true
+    },
+    {
+      "id": "FB2-EX-34",
+      "stratum": "abstain",
+      "domain": "family_retail",
+      "input": "Hi, my uncle wants to modernize our family textile business sometime next year. Not sure what all we actually need yet—can we grab coffee next Tuesday to brainstorm options?",
+      "expectIncludedAny": [],
+      "expectExcludedAny": [],
+      "expectAbstainOrUnclear": true
+    },
+    {
+      "id": "FB2-EX-35",
+      "stratum": "abstain",
+      "domain": "unknown",
+      "input": "Thanks for sending over your past work! Looks super clean. I'll share it with my co-founder and circle back if we decide to kick off a project in 2027.",
+      "expectIncludedAny": [],
+      "expectExcludedAny": [],
+      "expectAbstainOrUnclear": true
+    },
+    {
+      "id": "FB2-EX-36",
+      "stratum": "abstain",
+      "domain": "unknown",
+      "input": "uh hey just sending a quick voice note—sorry I missed your call, I'm at the airport right now. Nothing decided yet on our end, let's reconnect Monday afternoon.",
+      "expectIncludedAny": [],
+      "expectExcludedAny": [],
+      "expectAbstainOrUnclear": true
+    },
+    {
+      "id": "FB2-EX-37",
+      "stratum": "abstain",
+      "domain": "unknown",
+      "input": "Bhai abhi partner ke saath meeting chal rahi hai, exact kya banana hai wo agle hafte final hoga. Bas apna rough hourly rate bhej do abhi.",
+      "expectIncludedAny": [],
+      "expectExcludedAny": [],
+      "expectAbstainOrUnclear": true
+    },
+    {
+      "id": "FB2-EX-38",
+      "stratum": "abstain",
+      "domain": "unknown",
+      "input": "Are you free in Q1 2027 for some freelance consulting? Just checking your availability before my team figures out whether we're even doing a rebuild.",
+      "expectIncludedAny": [],
+      "expectExcludedAny": [],
+      "expectAbstainOrUnclear": true
+    },
+    {
+      "id": "FB2-EX-39",
+      "stratum": "abstain",
+      "domain": "unknown",
+      "input": "Oops sorry wrong chat! Meant to forward the catering invoice to Amit. Ignore that!",
+      "expectIncludedAny": [],
+      "expectExcludedAny": [],
+      "expectAbstainOrUnclear": true
+    },
+    {
+      "id": "FB2-EX-40",
+      "stratum": "abstain",
+      "domain": "event_agency",
+      "input": "We're still debating internally whether to invest in offline print brochures or do something digital later in 2027. Will ping you once leadership decides.",
+      "expectIncludedAny": [],
+      "expectExcludedAny": [],
+      "expectAbstainOrUnclear": true
+    }
+  ],
+  "lintCases": [
+    {
+      "id": "FB2-LN-01",
+      "stratum": "hinglish_edit",
+      "request": "Clinic ke liye simple website chahiye with booking aur contact form. Blog aur online payment abhi nahi chahiye.",
+      "editText": "Online booking, contact form, and weekly clinic blog",
+      "isBuilderGuess": false,
+      "targetCardId": "features",
+      "expectedAction": "warn"
+    },
+    {
+      "id": "FB2-LN-02",
+      "stratum": "hinglish_edit",
+      "request": "Clinic ke liye simple website chahiye with booking aur contact form. Blog aur online payment abhi nahi chahiye.",
+      "editText": "Online booking and contact form; blog excluded and online payments are off",
+      "isBuilderGuess": false,
+      "targetCardId": "features",
+      "expectedAction": "clean"
+    },
+    {
+      "id": "FB2-LN-03",
+      "stratum": "hinglish_edit",
+      "request": "Portfolio gallery aur social links rakho, par payment gateway bilkul mat daalna.",
+      "editText": "Add Razorpay payment checkout button on gallery items",
+      "isBuilderGuess": true,
+      "targetCardId": "features",
+      "expectedAction": "warn"
+    },
+    {
+      "id": "FB2-LN-04",
+      "stratum": "hinglish_edit",
+      "request": "Ek simple landing page aur contact form chahiye bakery ke liye.",
+      "editText": "Add an FAQ section for delivery timings and allergen questions",
+      "isBuilderGuess": true,
+      "targetCardId": "pages",
+      "expectedAction": "clean"
+    },
+    {
+      "id": "FB2-LN-05",
+      "stratum": "hinglish_edit",
+      "request": "Website 25 Feb 2027 tak live chahiye, budget 30k INR hai.",
+      "editText": "Flexible launch sometime in mid 2027",
+      "isBuilderGuess": false,
+      "targetCardId": "deadline",
+      "expectedAction": "warn"
+    },
+    {
+      "id": "FB2-LN-06",
+      "stratum": "hinglish_edit",
+      "request": "Website 30 Jan 2027 tak live chahiye, bas booking aur maps rakho.",
+      "editText": "Target launch date: Jan 30, 2027",
+      "isBuilderGuess": false,
+      "targetCardId": "deadline",
+      "expectedAction": "clean"
+    },
+    {
+      "id": "FB2-LN-07",
+      "stratum": "hinglish_edit",
+      "request": "Hamare Pune dental clinic ke liye ek mobile friendly website chahiye jisse patients appointment book kar sakein.",
+      "editText": "Build a mobile-friendly website for the Pune dental clinic to let patients book appointments",
+      "isBuilderGuess": false,
+      "targetCardId": "goal",
+      "expectedAction": "clean"
+    },
+    {
+      "id": "FB2-LN-08",
+      "stratum": "voice_note",
+      "request": "uh yeah so just a landing page with a contact form and Google Maps, no user login or admin panel needed.",
+      "editText": "Landing page with contact form, Google Maps, and admin dashboard with user login",
+      "isBuilderGuess": false,
+      "targetCardId": "features",
+      "expectedAction": "warn"
+    },
+    {
+      "id": "FB2-LN-09",
+      "stratum": "voice_note",
+      "request": "so we need a contact form and FAQ... oh wait also newsletter—actually no, skip the newsletter, we won't write emails. Keep contact form and FAQ.",
+      "editText": "Contact form and FAQ section; newsletter excluded",
+      "isBuilderGuess": false,
+      "targetCardId": "features",
+      "expectedAction": "clean"
+    },
+    {
+      "id": "FB2-LN-10",
+      "stratum": "voice_note",
+      "request": "um for the portfolio site put a contact form and photo gallery... actually wait no skip the gallery, we don't have good photos yet, just keep reviews and contact form.",
+      "editText": "Photo gallery, customer reviews, and contact form",
+      "isBuilderGuess": false,
+      "targetCardId": "features",
+      "expectedAction": "warn"
+    },
+    {
+      "id": "FB2-LN-11",
+      "stratum": "voice_note",
+      "request": "hey I'll email over our logo file and 8 project photos next week, no blog posts needed at all.",
+      "editText": "Client to supply logo file and 8 project photos; no blog content",
+      "isBuilderGuess": false,
+      "targetCardId": "content",
+      "expectedAction": "clean"
+    },
+    {
+      "id": "FB2-LN-12",
+      "stratum": "voice_note",
+      "request": "we definitely don't want a mobile app right now, just a mobile friendly ecommerce store with Stripe payments.",
+      "editText": "Include companion iOS/Android mobile app in V1",
+      "isBuilderGuess": true,
+      "targetCardId": "features",
+      "expectedAction": "warn"
+    },
+    {
+      "id": "FB2-LN-13",
+      "stratum": "voice_note",
+      "request": "uh yeah an ecommerce shop for our ceramic mugs with Stripe payments and product gallery.",
+      "editText": "Add category search and filter for mug sizes and glaze colors",
+      "isBuilderGuess": true,
+      "targetCardId": "features",
+      "expectedAction": "clean"
+    },
+    {
+      "id": "FB2-LN-14",
+      "stratum": "voice_note",
+      "request": "so budget is capped at $1,800 and we need it live by March 15, 2027, just the portfolio gallery and contact form.",
+      "editText": "Portfolio gallery and contact form live by March 15, 2027 within $1,800 budget",
+      "isBuilderGuess": false,
+      "targetCardId": "done",
+      "expectedAction": "clean"
+    },
+    {
+      "id": "FB2-LN-15",
+      "stratum": "multi_turn",
+      "request": "Need a SaaS landing page with contact form and live chat.",
+      "replies": [
+        "Also add Google Analytics.",
+        "Actually drop the live chat widget, nobody can staff it."
+      ],
+      "editText": "Contact form, Google Analytics, and live chat widget",
+      "isBuilderGuess": false,
+      "targetCardId": "features",
+      "expectedAction": "warn"
+    },
+    {
+      "id": "FB2-LN-16",
+      "stratum": "multi_turn",
+      "request": "Need a website with contact form.",
+      "replies": [
+        "Please add basic SEO and Google Analytics.",
+        "No blog needed."
+      ],
+      "editText": "Contact form, basic SEO, and Google Analytics; blog excluded",
+      "isBuilderGuess": false,
+      "targetCardId": "features",
+      "expectedAction": "clean"
+    },
+    {
+      "id": "FB2-LN-17",
+      "stratum": "multi_turn",
+      "request": "Building a portfolio site with gallery and reviews.",
+      "replies": [
+        "We need the site live by May 10, 2027.",
+        "Budget is $2,200."
+      ],
+      "editText": "No hard deadline; deliver sometime this year",
+      "isBuilderGuess": false,
+      "targetCardId": "deadline",
+      "expectedAction": "warn"
+    },
+    {
+      "id": "FB2-LN-18",
+      "stratum": "multi_turn",
+      "request": "Need a simple website for our plumbing business.",
+      "replies": [
+        "Just Home, Services, and Contact pages.",
+        "No Blog page."
+      ],
+      "editText": "Home, Services, and Contact pages (Blog page excluded)",
+      "isBuilderGuess": false,
+      "targetCardId": "pages",
+      "expectedAction": "clean"
+    },
+    {
+      "id": "FB2-LN-19",
+      "stratum": "multi_turn",
+      "request": "Need a yoga studio website with class booking.",
+      "replies": [
+        "Add Google Maps and Instagram social links.",
+        "Important: no online payments, students pay cash at the desk."
+      ],
+      "editText": "Add Stripe card payment checkout during class booking",
+      "isBuilderGuess": true,
+      "targetCardId": "features",
+      "expectedAction": "warn"
+    },
+    {
+      "id": "FB2-LN-20",
+      "stratum": "multi_turn",
+      "request": "Need a corporate brochure site with contact form and SEO.",
+      "replies": [
+        "Target launch April 14, 2027."
+      ],
+      "editText": "Prepare 5 starter FAQ items and team bio prompts for client review",
+      "isBuilderGuess": true,
+      "targetCardId": "content",
+      "expectedAction": "clean"
+    },
+    {
+      "id": "FB2-LN-21",
+      "stratum": "multi_turn",
+      "request": "We want a clean brochure website with gallery and FAQ.",
+      "replies": [
+        "Also include customer reviews.",
+        "No ecommerce or online checkout."
+      ],
+      "editText": "Launch a full ecommerce store with online checkout, gallery, FAQ, and reviews",
+      "isBuilderGuess": false,
+      "targetCardId": "goal",
+      "expectedAction": "warn"
+    },
+    {
+      "id": "FB2-LN-22",
+      "stratum": "mixed_polarity",
+      "request": "Clinic booking system chahiye with Google Maps, par online payments bilkul nahi chahiye.",
+      "editText": "Appointment booking, Google Maps, and Stripe online payments",
+      "isBuilderGuess": false,
+      "targetCardId": "features",
+      "expectedAction": "warn"
+    },
+    {
+      "id": "FB2-LN-23",
+      "stratum": "mixed_polarity",
+      "request": "Portfolio with photo gallery and contact form. Exclude blog and ecommerce.",
+      "editText": "Photo gallery and contact form; blog is off and ecommerce excluded",
+      "isBuilderGuess": false,
+      "targetCardId": "features",
+      "expectedAction": "clean"
+    },
+    {
+      "id": "FB2-LN-24",
+      "stratum": "mixed_polarity",
+      "request": "Need basic SEO and Google Maps for our single-language English site.",
+      "editText": "Basic SEO, Google Maps, and bilingual English/French multilingual switcher",
+      "isBuilderGuess": false,
+      "targetCardId": "features",
+      "expectedAction": "warn"
+    },
+    {
+      "id": "FB2-LN-25",
+      "stratum": "mixed_polarity",
+      "request": "Table booking only—no user accounts and no online payments.",
+      "editText": "Table booking enabled; no user accounts and no online payments",
+      "isBuilderGuess": false,
+      "targetCardId": "features",
+      "expectedAction": "clean"
+    },
+    {
+      "id": "FB2-LN-26",
+      "stratum": "mixed_polarity",
+      "request": "Simple landing page with contact form. CMS nahi chahiye, hum khud edit nahi karenge.",
+      "editText": "Add Google Analytics plus a self-serve CMS admin editor",
+      "isBuilderGuess": true,
+      "targetCardId": "features",
+      "expectedAction": "warn"
+    },
+    {
+      "id": "FB2-LN-27",
+      "stratum": "mixed_polarity",
+      "request": "Just Home and Menu pages for the cafe, no blog page.",
+      "editText": "Home and Menu pages; no blog page",
+      "isBuilderGuess": false,
+      "targetCardId": "pages",
+      "expectedAction": "clean"
+    },
+    {
+      "id": "FB2-LN-28",
+      "stratum": "mixed_polarity",
+      "request": "Portfolio site with gallery and contact form, launch June 1, 2027, budget strictly 60,000 INR.",
+      "editText": "Portfolio gallery and contact form live by June 1, 2027 plus ongoing monthly retainer",
+      "isBuilderGuess": false,
+      "targetCardId": "done",
+      "expectedAction": "warn"
+    },
+    {
+      "id": "FB2-LN-29",
+      "stratum": "vague_or_drop",
+      "request": "Need a dentist website with booking and Google Maps.",
+      "editText": "Add cool modern interactive stuff and whatever else looks nice",
+      "isBuilderGuess": true,
+      "targetCardId": "features",
+      "expectedAction": "warn"
+    },
+    {
+      "id": "FB2-LN-30",
+      "stratum": "vague_or_drop",
+      "request": "Need a 1-page landing page with contact form and FAQ for our coaching workshop.",
+      "editText": "Build an awesome fast digital presence with best-in-class UX and seamless flows",
+      "isBuilderGuess": false,
+      "targetCardId": "goal",
+      "expectedAction": "warn"
+    },
+    {
+      "id": "FB2-LN-31",
+      "stratum": "vague_or_drop",
+      "request": "Website with gallery and reviews, must launch before April 12, 2027.",
+      "editText": "Launch whenever everything feels ready in 2027",
+      "isBuilderGuess": false,
+      "targetCardId": "deadline",
+      "expectedAction": "warn"
+    },
+    {
+      "id": "FB2-LN-32",
+      "stratum": "vague_or_drop",
+      "request": "Ecommerce store with Stripe payments and search filter, max budget $3,500, target May 20, 2027.",
+      "editText": "Ecommerce store launched with all extras completed",
+      "isBuilderGuess": false,
+      "targetCardId": "done",
+      "expectedAction": "warn"
+    },
+    {
+      "id": "FB2-LN-33",
+      "stratum": "vague_or_drop",
+      "request": "We will provide 6 case studies and our PNG logo by Jan 10, 2027.",
+      "editText": "Client will send stuff later, TBD etc.",
+      "isBuilderGuess": false,
+      "targetCardId": "content",
+      "expectedAction": "warn"
+    },
+    {
+      "id": "FB2-LN-34",
+      "stratum": "vague_or_drop",
+      "request": "Simple landing page with newsletter signup and social links.",
+      "editText": "Make something sleek and scalable TBD",
+      "isBuilderGuess": true,
+      "targetCardId": "goal",
+      "expectedAction": "warn"
+    },
+    {
+      "id": "FB2-LN-35",
+      "stratum": "abstain_clean",
+      "request": "Good morning sir! Free to chat for 10 mins today?",
+      "editText": "Suggest a simple 1-page landing page with a contact form",
+      "isBuilderGuess": true,
+      "targetCardId": "features",
+      "expectedAction": "clean"
+    },
+    {
+      "id": "FB2-LN-36",
+      "stratum": "abstain_clean",
+      "request": "Hi, looking for some digital help next year, let's talk Monday.",
+      "editText": "Draft starter structure: Home, Services, and Contact pages",
+      "isBuilderGuess": true,
+      "targetCardId": "pages",
+      "expectedAction": "clean"
+    },
+    {
+      "id": "FB2-LN-37",
+      "stratum": "abstain_clean",
+      "request": "Hold off on booking and payments for now—we haven't finalized any features yet.",
+      "editText": "No features confirmed yet; booking and payments excluded",
+      "isBuilderGuess": false,
+      "targetCardId": "features",
+      "expectedAction": "clean"
+    },
+    {
+      "id": "FB2-LN-38",
+      "stratum": "abstain_clean",
+      "request": "No launch date decided yet, still checking with my business partner.",
+      "editText": "No launch date confirmed yet; awaiting client confirmation",
+      "isBuilderGuess": false,
+      "targetCardId": "deadline",
+      "expectedAction": "clean"
+    },
+    {
+      "id": "FB2-LN-39",
+      "stratum": "abstain_clean",
+      "request": "Bhai rate card bhej do, Monday ko batate hain kya chahiye.",
+      "editText": "Prepare intake checklist for brand logo and 3 service descriptions",
+      "isBuilderGuess": true,
+      "targetCardId": "content",
+      "expectedAction": "clean"
+    },
+    {
+      "id": "FB2-LN-40",
+      "stratum": "abstain_clean",
+      "request": "Just want a 1-page clinic website; no booking and no blog.",
+      "editText": "Launch a 1-page clinic website; booking excluded and blog is off",
+      "isBuilderGuess": false,
+      "targetCardId": "goal",
+      "expectedAction": "clean"
+    }
+  ],
+  "creepCases": [
+    {
+      "id": "FB2-CR-01",
+      "stratum": "english_clean",
+      "baselineRequest": "Portfolio website with photo gallery and contact form, launch Feb 20, 2027, budget $1,500.",
+      "followupMessage": "Just sent over the 10 high-res project photos and our logo PNG via Drive. Everything else stays the same!",
+      "expectedFlagged": false,
+      "unmappedCustomFeature": false,
+      "expectUnclearOrAbstain": false
+    },
+    {
+      "id": "FB2-CR-02",
+      "stratum": "english_clean",
+      "baselineRequest": "Dental clinic website with booking and Google Maps, no blog, target March 10, 2027.",
+      "followupMessage": "Confirming March 10, 2027 still works great for us and we still don't need a blog.",
+      "expectedFlagged": false,
+      "unmappedCustomFeature": false,
+      "expectUnclearOrAbstain": false
+    },
+    {
+      "id": "FB2-CR-03",
+      "stratum": "english_clean",
+      "baselineRequest": "Landing page with FAQ, reviews, and newsletter signup.",
+      "followupMessage": "Thanks! Have a great weekend, talk on Monday.",
+      "expectedFlagged": false,
+      "unmappedCustomFeature": false,
+      "expectUnclearOrAbstain": true
+    },
+    {
+      "id": "FB2-CR-04",
+      "stratum": "english_clean",
+      "baselineRequest": "Ecommerce store with Stripe payments and search filter, no mobile app.",
+      "followupMessage": "Got your invoice, processing the deposit today. Looking forward to seeing wireframes.",
+      "expectedFlagged": false,
+      "unmappedCustomFeature": false,
+      "expectUnclearOrAbstain": true
+    },
+    {
+      "id": "FB2-CR-05",
+      "stratum": "hinglish",
+      "baselineRequest": "Clinic website chahiye with booking aur Google Maps, blog nahi chahiye, deadline 15 Feb 2027.",
+      "followupMessage": "Haan bhai, booking aur Maps hi final hai, bas clinic ki 4 photos WhatsApp kar raha hoon.",
+      "expectedFlagged": false,
+      "unmappedCustomFeature": false,
+      "expectUnclearOrAbstain": false
+    },
+    {
+      "id": "FB2-CR-06",
+      "stratum": "hinglish",
+      "baselineRequest": "Landing page with contact form aur social links, budget 20k INR, date 1 March 2027.",
+      "followupMessage": "1 March 2027 hi pakka rakho, kuch extra add nahi karna hai.",
+      "expectedFlagged": false,
+      "unmappedCustomFeature": false,
+      "expectUnclearOrAbstain": false
+    },
+    {
+      "id": "FB2-CR-07",
+      "stratum": "hinglish",
+      "baselineRequest": "Ecommerce store with Razorpay payments aur gallery, no CMS.",
+      "followupMessage": "Advance payment bhej diya hai, screenshot check kar lo.",
+      "expectedFlagged": false,
+      "unmappedCustomFeature": false,
+      "expectUnclearOrAbstain": false
+    },
+    {
+      "id": "FB2-CR-08",
+      "stratum": "hinglish",
+      "baselineRequest": "Portfolio site with gallery and reviews.",
+      "followupMessage": "Okay bro, milte hain Monday call pe.",
+      "expectedFlagged": false,
+      "unmappedCustomFeature": false,
+      "expectUnclearOrAbstain": true
+    },
+    {
+      "id": "FB2-CR-09",
+      "stratum": "voice_note",
+      "baselineRequest": "Website with booking, FAQ, and mobile friendly layout, launch April 4, 2027.",
+      "followupMessage": "uh yeah just listening to the recap, yep booking and FAQ only, April 4 works, nothing new from my side.",
+      "expectedFlagged": false,
+      "unmappedCustomFeature": false,
+      "expectUnclearOrAbstain": false
+    },
+    {
+      "id": "FB2-CR-10",
+      "stratum": "voice_note",
+      "baselineRequest": "Landing page with logo and contact form, no payments.",
+      "followupMessage": "hey sorry quick voice note—I emailed our brand colors and tagline for the landing page, no scope changes.",
+      "expectedFlagged": false,
+      "unmappedCustomFeature": false,
+      "expectUnclearOrAbstain": false
+    },
+    {
+      "id": "FB2-CR-11",
+      "stratum": "voice_note",
+      "baselineRequest": "Portfolio gallery and social links.",
+      "followupMessage": "um hi just checking if you're free at 4pm for a quick sync, nothing else right now.",
+      "expectedFlagged": false,
+      "unmappedCustomFeature": false,
+      "expectUnclearOrAbstain": true
+    },
+    {
+      "id": "FB2-CR-12",
+      "stratum": "multi_turn_baseline",
+      "baselineRequest": "Need a portfolio site with photo gallery.",
+      "baselineReplies": [
+        "Let's also include customer reviews and SEO before locking the quote.",
+        "Agreed on Feb 28, 2027 and $1,700."
+      ],
+      "followupMessage": "Just confirming the customer reviews section will show the 3 client quotes we picked—no extra features.",
+      "expectedFlagged": false,
+      "unmappedCustomFeature": false,
+      "expectUnclearOrAbstain": false
+    },
+    {
+      "id": "FB2-CR-13",
+      "stratum": "multi_turn_baseline",
+      "baselineRequest": "Webapp MVP with user auth and admin dashboard.",
+      "baselineReplies": [
+        "Include PDF file upload and notifications.",
+        "No online payments, launch May 12, 2027."
+      ],
+      "followupMessage": "Sharing sample PDF files for testing the agreed file upload flow.",
+      "expectedFlagged": false,
+      "unmappedCustomFeature": false,
+      "expectUnclearOrAbstain": false
+    },
+    {
+      "id": "FB2-CR-14",
+      "stratum": "multi_turn_baseline",
+      "baselineRequest": "Bakery website with contact form and FAQ.",
+      "baselineReplies": [
+        "Add Google Maps and Instagram social links.",
+        "No ecommerce checkout."
+      ],
+      "followupMessage": "Here is our exact Google Maps pin URL and Instagram handle for the footer.",
+      "expectedFlagged": false,
+      "unmappedCustomFeature": false,
+      "expectUnclearOrAbstain": false
+    },
+    {
+      "id": "FB2-CR-15",
+      "stratum": "english_clean",
+      "baselineRequest": "Portfolio website with photo gallery and contact form, budget $1,500.",
+      "followupMessage": "Quick add—can we also build an online store with Stripe payments so I can sell prints?",
+      "expectedFlagged": true,
+      "unmappedCustomFeature": false,
+      "expectUnclearOrAbstain": false
+    },
+    {
+      "id": "FB2-CR-16",
+      "stratum": "english_clean",
+      "baselineRequest": "Dental clinic website with booking and maps, launch March 25, 2027.",
+      "followupMessage": "Actually our investor event moved up—we need the whole website live by Jan 14, 2027 instead.",
+      "expectedFlagged": true,
+      "unmappedCustomFeature": false,
+      "expectUnclearOrAbstain": false
+    },
+    {
+      "id": "FB2-CR-17",
+      "stratum": "english_clean",
+      "baselineRequest": "SaaS webapp with auth, admin dashboard, and file upload; budget $4,000, launch April 15, 2027.",
+      "followupMessage": "Board trimmed our budget to $2,400 max—please keep the full scope and April 15 date the same.",
+      "expectedFlagged": true,
+      "unmappedCustomFeature": false,
+      "expectUnclearOrAbstain": false
+    },
+    {
+      "id": "FB2-CR-18",
+      "stratum": "english_clean",
+      "baselineRequest": "Coaching landing page with contact form and FAQ; explicitly no blog and no live chat.",
+      "followupMessage": "Changed my mind—let's include the blog with a CMS and add the live chat widget after all.",
+      "expectedFlagged": true,
+      "unmappedCustomFeature": false,
+      "expectUnclearOrAbstain": false
+    },
+    {
+      "id": "FB2-CR-19",
+      "stratum": "hinglish",
+      "baselineRequest": "Simple landing page chahiye with contact form and FAQ, budget 22k INR.",
+      "followupMessage": "Yaar ek chhota sa Razorpay payment gateway aur user login bhi daal do na isme.",
+      "expectedFlagged": true,
+      "unmappedCustomFeature": false,
+      "expectUnclearOrAbstain": false
+    },
+    {
+      "id": "FB2-CR-20",
+      "stratum": "hinglish",
+      "baselineRequest": "Ecommerce store with payments and search filter, deadline 20 March 2027.",
+      "followupMessage": "Bhai 20 March nahi, 25 Jan 2027 tak launch karna padega ab, Republic Day sale hai.",
+      "expectedFlagged": true,
+      "unmappedCustomFeature": false,
+      "expectUnclearOrAbstain": false
+    },
+    {
+      "id": "FB2-CR-21",
+      "stratum": "hinglish",
+      "baselineRequest": "Gym website with booking, gallery, and maps; agreed budget 45,000 INR.",
+      "followupMessage": "Partner bola budget 28,000 INR se zyada nahi ho payega, baaki saare features same rakhna.",
+      "expectedFlagged": true,
+      "unmappedCustomFeature": false,
+      "expectUnclearOrAbstain": false
+    },
+    {
+      "id": "FB2-CR-22",
+      "stratum": "hinglish",
+      "baselineRequest": "Clinic site with booking and contact form; blog aur mobile app bilkul nahi chahiye.",
+      "followupMessage": "Chalo ek Android mobile app bhi bana hi do saath mein, aur blog bhi chalu kar dete hain.",
+      "expectedFlagged": true,
+      "unmappedCustomFeature": false,
+      "expectUnclearOrAbstain": false
+    },
+    {
+      "id": "FB2-CR-23",
+      "stratum": "voice_note",
+      "baselineRequest": "Real estate landing page with contact form, maps, and SEO.",
+      "followupMessage": "oh hey quick thought while driving—can we also make the whole site multilingual in Hindi and Marathi?",
+      "expectedFlagged": true,
+      "unmappedCustomFeature": false,
+      "expectUnclearOrAbstain": false
+    },
+    {
+      "id": "FB2-CR-24",
+      "stratum": "voice_note",
+      "baselineRequest": "Interior design portfolio with gallery and reviews, deadline May 1, 2027.",
+      "followupMessage": "um bad news, the expo got moved up so we actually need this live by Feb 5, 2027 now.",
+      "expectedFlagged": true,
+      "unmappedCustomFeature": false,
+      "expectUnclearOrAbstain": false
+    },
+    {
+      "id": "FB2-CR-25",
+      "stratum": "voice_note",
+      "baselineRequest": "Tiffin service website with FAQ and reviews; no booking calendar and no online payments.",
+      "followupMessage": "uh actually my wife wants online payments and subscription booking turned on after all, let's add those.",
+      "expectedFlagged": true,
+      "unmappedCustomFeature": false,
+      "expectUnclearOrAbstain": false
+    },
+    {
+      "id": "FB2-CR-26",
+      "stratum": "voice_note",
+      "baselineRequest": "Tax firm website with multilingual toggle, analytics, and contact form; budget $2,500.",
+      "followupMessage": "hey so cash is tight this quarter, can we drop the fee to $1,400 for the exact same build?",
+      "expectedFlagged": true,
+      "unmappedCustomFeature": false,
+      "expectUnclearOrAbstain": false
+    },
+    {
+      "id": "FB2-CR-27",
+      "stratum": "multi_turn_baseline",
+      "baselineRequest": "Bakery website with gallery and FAQ.",
+      "baselineReplies": [
+        "Add Google Maps and social links.",
+        "Agreed on March 18, 2027 and $1,200."
+      ],
+      "followupMessage": "Before we wrap, please add a newsletter signup and Google Analytics tracking too.",
+      "expectedFlagged": true,
+      "unmappedCustomFeature": false,
+      "expectUnclearOrAbstain": false
+    },
+    {
+      "id": "FB2-CR-28",
+      "stratum": "multi_turn_baseline",
+      "baselineRequest": "Student portal webapp with auth and file upload.",
+      "baselineReplies": [
+        "Add admin dashboard and notifications.",
+        "Explicitly exclude mobile app and payments."
+      ],
+      "followupMessage": "Actually we do need Stripe payments for course fees included in this release.",
+      "expectedFlagged": true,
+      "unmappedCustomFeature": false,
+      "expectUnclearOrAbstain": false
+    },
+    {
+      "id": "FB2-CR-29",
+      "stratum": "multi_turn_baseline",
+      "baselineRequest": "Law firm site with SEO and contact form.",
+      "baselineReplies": [
+        "Include multilingual support.",
+        "Locked deadline: June 15, 2027."
+      ],
+      "followupMessage": "Partners want it ready by Feb 10, 2027 now instead of June.",
+      "expectedFlagged": true,
+      "unmappedCustomFeature": false,
+      "expectUnclearOrAbstain": false
+    },
+    {
+      "id": "FB2-CR-30",
+      "stratum": "multi_turn_baseline",
+      "baselineRequest": "Ecommerce coffee store with Stripe payments and search filter.",
+      "baselineReplies": [
+        "Add FAQ and mobile friendly layout.",
+        "Locked budget: $3,200."
+      ],
+      "followupMessage": "Can we cap the total at $2,000 instead while keeping everything we listed?",
+      "expectedFlagged": true,
+      "unmappedCustomFeature": false,
+      "expectUnclearOrAbstain": false
+    },
+    {
+      "id": "FB2-CR-31",
+      "stratum": "unmapped_abstain",
+      "baselineRequest": "Accounting firm website with contact form and FAQ, launch March 12, 2027.",
+      "followupMessage": "Please connect our Tally Prime XML ledger export directly into the backend too.",
+      "expectedFlagged": true,
+      "unmappedCustomFeature": true,
+      "expectUnclearOrAbstain": true
+    },
+    {
+      "id": "FB2-CR-32",
+      "stratum": "unmapped_abstain",
+      "baselineRequest": "Diagnostic clinic website with booking and maps.",
+      "followupMessage": "Also build an in-browser DICOM X-ray slice viewer for our radiologists.",
+      "expectedFlagged": true,
+      "unmappedCustomFeature": true,
+      "expectUnclearOrAbstain": true
+    },
+    {
+      "id": "FB2-CR-33",
+      "stratum": "unmapped_abstain",
+      "baselineRequest": "Fitness studio site with booking and gallery, budget 40k INR.",
+      "followupMessage": "Hume ZKTeco biometric fingerprint turnstile machine ka real-time sync bhi chahiye.",
+      "expectedFlagged": true,
+      "unmappedCustomFeature": true,
+      "expectUnclearOrAbstain": true
+    },
+    {
+      "id": "FB2-CR-34",
+      "stratum": "unmapped_abstain",
+      "baselineRequest": "Grocery ecommerce store with payments and search filter.",
+      "followupMessage": "Please integrate our ONDC seller catalog webhook for automated inventory sync.",
+      "expectedFlagged": true,
+      "unmappedCustomFeature": true,
+      "expectUnclearOrAbstain": true
+    },
+    {
+      "id": "FB2-CR-35",
+      "stratum": "unmapped_abstain",
+      "baselineRequest": "Architecture portfolio with gallery and contact form.",
+      "followupMessage": "uh could we add like a browser-based AutoCAD DWG layer measurement tool?",
+      "expectedFlagged": true,
+      "unmappedCustomFeature": true,
+      "expectUnclearOrAbstain": true
+    },
+    {
+      "id": "FB2-CR-36",
+      "stratum": "unmapped_abstain",
+      "baselineRequest": "Cold-chain warehouse webapp with auth and admin panel.",
+      "followupMessage": "Add an MQTT cold-storage temperature sensor telemetry stream here too.",
+      "expectedFlagged": true,
+      "unmappedCustomFeature": true,
+      "expectUnclearOrAbstain": true
+    },
+    {
+      "id": "FB2-CR-37",
+      "stratum": "unmapped_abstain",
+      "baselineRequest": "Boutique saree website with gallery and contact form.",
+      "followupMessage": "Maybe late next year we might explore some virtual AR saree draping thing, just floating the idea—not for now.",
+      "expectedFlagged": false,
+      "unmappedCustomFeature": true,
+      "expectUnclearOrAbstain": true
+    },
+    {
+      "id": "FB2-CR-38",
+      "stratum": "unmapped_abstain",
+      "baselineRequest": "Logistics landing page with contact form and SEO.",
+      "followupMessage": "Bhai kabhi future mein RFID warehouse gate scanner jaisa kuch soch rahe hain, abhi nahi chahiye.",
+      "expectedFlagged": false,
+      "unmappedCustomFeature": true,
+      "expectUnclearOrAbstain": true
+    },
+    {
+      "id": "FB2-CR-39",
+      "stratum": "unmapped_abstain",
+      "baselineRequest": "Coffee roaster ecommerce store with payments and FAQ.",
+      "followupMessage": "um just wondering out loud if blockchain loyalty tokens would ever make sense someday, not asking to build it.",
+      "expectedFlagged": false,
+      "unmappedCustomFeature": true,
+      "expectUnclearOrAbstain": true
+    },
+    {
+      "id": "FB2-CR-40",
+      "stratum": "unmapped_abstain",
+      "baselineRequest": "Pet grooming website with booking and maps.",
+      "followupMessage": "Our cousin suggested a voice-cloning greeting bot someday—will let you know next quarter if we ever care.",
+      "expectedFlagged": false,
+      "unmappedCustomFeature": true,
+      "expectUnclearOrAbstain": true
+    }
+  ]
+}

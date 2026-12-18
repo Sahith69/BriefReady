@@ -264,11 +264,16 @@ function syncLedgerConflictResolution(
   if (!ledger || ledger.length === 0) {
     return ledger;
   }
+  const clientInformed = action !== 'kept_original';
   return ledger.map((entry) => ({
     ...entry,
     conflictsOpened: entry.conflictsOpened.map((c) =>
       c.conflictId === conflictId
-        ? appendConflictResolution(c, action, decidedAt)
+        ? {
+            ...appendConflictResolution(c, action, decidedAt),
+            clientInformed,
+            ...(clientInformed ? { clientInformedAt: decidedAt } : { clientInformedAt: undefined }),
+          }
         : c,
     ),
   }));
@@ -518,6 +523,7 @@ export function addChecklistItem(
   const newItem: ChecklistItem = {
     id: nextUserChecklistId(analysis.checklist),
     cardId,
+    kind: cardId === 'deadline' ? 'constraint' : 'deliverable',
     text: trimmed,
     checked: false,
     status: 'To be confirmed',
@@ -786,15 +792,28 @@ export function resolveUncertainSplit(
 export function markConflictClientInformed(
   analysis: BriefAnalysis,
   conflictId: string,
+  options?: { informedAt?: string },
 ): BriefAnalysis {
   const hasMatch = analysis.conflicts.some((c) => c.id === conflictId);
   if (!hasMatch) {
     return analysis;
   }
+  const informedAt = options?.informedAt ?? new Date().toISOString();
+  const replyLedger = analysis.replyLedger?.map((entry) => ({
+    ...entry,
+    conflictsOpened: entry.conflictsOpened.map((c) =>
+      c.conflictId === conflictId
+        ? { ...c, clientInformed: true, clientInformedAt: informedAt }
+        : c,
+    ),
+  }));
   return {
     ...analysis,
     conflicts: analysis.conflicts.map((c) =>
-      c.id === conflictId ? { ...c, clientInformed: true } : c,
+      c.id === conflictId
+        ? { ...c, clientInformed: true, clientInformedAt: informedAt }
+        : c,
     ),
+    ...(replyLedger ? { replyLedger } : {}),
   };
 }

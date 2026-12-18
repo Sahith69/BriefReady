@@ -1,0 +1,166 @@
+{
+  "datasetVersion": "1.0.0",
+  "source": "HuggingFace ayesha08/pake-freelancer-dataset (untruncated real public freelance postings, anonymized, untuned)",
+  "cases": [
+    {
+      "id": "REAL-01",
+      "sourceRow": 17,
+      "domain": "drone_mobile_app",
+      "input": "We are looking for a Techie who is keen to make a mark. Someone who can build an Android app from scratch. It will be on Kotlin This app will include multiple flows from Login, Mission planning, Media, Streaming and few others. This will require working closely with the In-house team (Avionics, Software, AI). It will need full time work over 2-3 months",
+      "expectIncludedAny": ["site_mobile_app", "auth"],
+      "expectDeferredAny": [],
+      "expectExcludedAny": [],
+      "expectUnclearPresent": false
+    },
+    {
+      "id": "REAL-02",
+      "sourceRow": 22,
+      "domain": "website_or_app",
+      "input": "Build website like this it must have exact same functionalities please view website before bid for project. if possible build app like this website",
+      "expectIncludedAny": ["site_website"],
+      "expectDeferredAny": [],
+      "expectExcludedAny": [],
+      "expectUnclearPresent": true
+    },
+    {
+      "id": "REAL-03",
+      "sourceRow": 23,
+      "domain": "website_rebuild",
+      "input": "How much would you charge to recreate a existing Website: I will provide you with domain, logo, disclaimer and so on. You just have to rebuild it. Preferably in Wordpress, Wix or Google Site",
+      "expectIncludedAny": ["site_website", "logo", "content_owner"],
+      "expectDeferredAny": [],
+      "expectExcludedAny": [],
+      "expectUnclearPresent": false
+    },
+    {
+      "id": "REAL-04",
+      "sourceRow": 58,
+      "domain": "wordpress_landing",
+      "input": "I need to fix my brand new landing page in wordpress, its a new install to test and made to be dynamic and show different versions of the page to the returning visitor. The wordpress is connected to my server and you could use its script to recongnize the visitor or you could also use analytics server for the tracking script, we don't mind which one tracks as long as I can see and test that my returnig visitors will get a different page on return. Test project will be awarded as soon as possible. please have experience with dynamic content creation for wordpress. contact me.",
+      "expectIncludedAny": ["site_landing", "cms", "analytics"],
+      "expectDeferredAny": [],
+      "expectExcludedAny": [],
+      "expectUnclearPresent": true
+    },
+    {
+      "id": "REAL-05",
+      "sourceRow": 67,
+      "domain": "ecommerce_seo",
+      "input": "Hello, i have ecommerce website and 5 ads and i'm searching about copywriter with german language (supported SEO), if you're interested contact me . Have nice day",
+      "expectIncludedAny": ["site_ecommerce", "seo", "multilingual"],
+      "expectDeferredAny": [],
+      "expectExcludedAny": [],
+      "expectUnclearPresent": false
+    },
+    {
+      "id": "REAL-06",
+      "sourceRow": 78,
+      "domain": "react_website",
+      "input": "hello. I want to make website with react and gatsby. If you have interest in my project please bid.",
+      "expectIncludedAny": ["site_website"],
+      "expectDeferredAny": [],
+      "expectExcludedAny": [],
+      "expectUnclearPresent": false
+    },
+    {
+      "id": "REAL-07",
+      "sourceRow": 178,
+      "domain": "multivendor_payments",
+      "input": "I have a multi cart website where buyer can buy multiple products and on checkout all seller should get payment at once and 10% of commission should goes to admin. Payments will release to seller after 5 days.",
+      "expectIncludedAny": ["site_website", "payments"],
+      "expectDeferredAny": [],
+      "expectExcludedAny": [],
+      "expectUnclearPresent": false
+    },
+    {
+      "id": "REAL-08",
+      "sourceRow": 180,
+      "domain": "landing_newsletter",
+      "input": "Hi I need to send an email marketing campaign through our mailer.I have the contact list. I need a person who can create a landing page and cold email template for selling our services. We are into B2B Lead Generation/ Data Mining/ Research . Thanks",
+      "expectIncludedAny": ["site_landing", "newsletter"],
+      "expectDeferredAny": [],
+      "expectExcludedAny": [],
+      "expectUnclearPresent": false
+    },
+    {
+      "id": "REAL-09",
+      "sourceRow": 192,
+      "domain": "product_search_web",
+      "input": "Only Frontend wanted. Backend and real data are ready and working well. Also I will provide you with good working c# .net project. The project is desktop version of the website. So you can have the c# project and see its code and see how it works then make its website version. In brief, there will be an input textbox, person types product name, clicks search button, results come out, user clicks an item from the results then seller's phone address comes up. Design must be light, plain, white like google. Loading speed is top priority. I will provide good explanation.",
+      "expectIncludedAny": ["site_website", "search_filter"],
+      "expectDeferredAny": [],
+      "expectExcludedAny": [],
+      "expectUnclearPresent": true
+    },
+    {
+      "id": "REAL-10",
+      "sourceRow": 211,
+      "domain": "it_company_website",
+      "input": "o Customized WordPress & PHP Development o Interactive Sliding Banners o Content Management System o Online Appointment /Booking /Scheduling o Multi Lingual o Custom Dynamic Forms o Signup Area (For Newsletters, Offers etc.) o Search Bar o Live Feeds of Social Networks integration o Mobile Responsive o FREE 12 Months Domain Name o FREE 12 Month Hosting o Up to 5 Professional Email ID's o Google Friendly Sitemap o Search Engine Submission o Complete W3C Certified HTML o Complete Deployment",
+      "expectIncludedAny": ["site_website", "cms", "booking", "multilingual", "contact_form", "newsletter", "search_filter", "social_links", "mobile_friendly"],
+      "expectDeferredAny": [],
+      "expectExcludedAny": [],
+      "expectUnclearPresent": false
+    },
+    {
+      "id": "REAL-11",
+      "sourceRow": 222,
+      "domain": "firebase_webapp",
+      "input": "We are looking to create a web app, where customers can log in and private specific data will be shown, the data they need to see once they log in is successfully sent to google firebase. However, the data in firebase needs to be translated into the web application for that specific customer.",
+      "expectIncludedAny": ["site_webapp", "auth"],
+      "expectDeferredAny": [],
+      "expectExcludedAny": [],
+      "expectUnclearPresent": false
+    },
+    {
+      "id": "REAL-12",
+      "sourceRow": 223,
+      "domain": "used_car_app_website",
+      "input": "We are a newly formed Used Car sales company that Buys and Sells high quality Vehicles and makes them available to the general public at below retail or trade in pricing. We believe that no one should have to worry about their vehicle failing them while driving with their families or going to work so we do a 115 Point inspection on all vehicles and repair any and all issues before selling them to the public. We would like a mobile App so that people can view our inventory, upload their car with photos to sell theirs on the site also. Must be able to connect to website so info uploaded either place will Show both places.",
+      "expectIncludedAny": ["site_mobile_app", "site_website", "file_upload"],
+      "expectDeferredAny": [],
+      "expectExcludedAny": [],
+      "expectUnclearPresent": false
+    },
+    {
+      "id": "REAL-13",
+      "sourceRow": 228,
+      "domain": "web_chat_content",
+      "input": "Hi, I have a website that provides psychic and healing services through web chat. (for now, Services will expand). The website is of a spiritual nature, but is intended to act with both feet on the ground. I am looking for someone that can help me edit, write and manage content, possibly including blog and SEO, SEA to make and keep the website appealing, fresh and give users something to come back for. If you think you can help, please show websites for which you have created the content, and provide a description of your activities and I will get back to you!",
+      "expectIncludedAny": ["site_website", "live_chat", "seo"],
+      "expectDeferredAny": [],
+      "expectExcludedAny": [],
+      "expectUnclearPresent": true
+    },
+    {
+      "id": "REAL-14",
+      "sourceRow": 239,
+      "domain": "export_revamp",
+      "input": "Need a subtle website of International Standard for my Export House in 10 days Business : Exports of Agro, Spices and Garments Scope of work: 1. Revamp Existing Website, design, images, development and content 2. Logo, Brochure and visiting Cards Freelancers who has worked on Business Websites Preferred.",
+      "expectIncludedAny": ["site_website", "logo", "deadline_cap"],
+      "expectDeferredAny": [],
+      "expectExcludedAny": [],
+      "expectUnclearPresent": true
+    },
+    {
+      "id": "REAL-15",
+      "sourceRow": 251,
+      "domain": "interior_logo",
+      "input": "I have the following website that shows our Interior Design services and projects: I need a logo that suits the website design and colors.",
+      "expectIncludedAny": ["site_website", "logo"],
+      "expectDeferredAny": [],
+      "expectExcludedAny": [],
+      "expectUnclearPresent": false
+    },
+    {
+      "id": "REAL-16",
+      "sourceRow": 286,
+      "domain": "ayurveda_booking",
+      "input": "I want to a build a basic website for ayurveda related services like appointment booking, online consultation and later on selling ayurveda medicine",
+      "expectIncludedAny": ["site_website", "booking"],
+      "expectDeferredAny": ["site_ecommerce"],
+      "expectExcludedAny": [],
+      "expectUnclearPresent": true
+    }
+  ]
+}

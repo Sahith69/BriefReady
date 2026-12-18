@@ -26,6 +26,7 @@ import {
   classifyPolarity,
   extractContextualClause,
   extractNamedPages,
+  extractSpokenBudget,
   inspectExplicitDate,
   matchEcommerceGoal,
   trimPunctuation,
@@ -503,6 +504,24 @@ export function extractClaimsFromSegment(
       reason: polarity.reason,
       resolvesKeys: ['budget'],
     });
+  } else {
+    const spokenBudget = extractSpokenBudget(segText);
+    if (spokenBudget) {
+      const polarity = classifyPolarity(segText, segText.indexOf(spokenBudget.quote));
+      const isUnclear = spokenBudget.ambiguous || polarity.status === 'Unclear';
+      claims.push({
+        cardId: 'goal',
+        key: 'budget',
+        text: `Budget constraint: ${trimPunctuation(spokenBudget.quote)}`,
+        status: isUnclear ? 'Unclear' : polarity.status,
+        scopeTag: isUnclear ? undefined : polarity.scopeTag,
+        quote: trimPunctuation(spokenBudget.quote),
+        reason: isUnclear
+          ? (polarity.reason ?? 'Approximate or spoken budget wording (confirm exact figure)')
+          : polarity.reason,
+        resolvesKeys: ['budget'],
+      });
+    }
   }
 
   // 7b. Implied selling / monetization verbs ("to sell drawings", "accept donations", "take orders")

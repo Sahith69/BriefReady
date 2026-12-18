@@ -1,0 +1,1260 @@
+{
+  "datasetVersion": "1.0.0",
+  "description": "Independent 120-case blind benchmark covering extraction, messy chats, live edit linting, and scope creep",
+  "extractionCases": [
+    {
+      "id": "FB-EX-01",
+      "domain": "salon",
+      "input": "Hi there, we're opening a new hair color studio and need a mobile-friendly website with online appointment booking, a stylist photo gallery, and a Google Map showing our parking entrance. Please do not include a blog or online payments since clients pay at the front desk. Our budget is $3,200 and we need to launch on November 12, 2026.",
+      "expectIncludedAny": [
+        "mobile_friendly",
+        "booking",
+        "gallery",
+        "maps_location",
+        "budget",
+        "deadline_date"
+      ],
+      "expectExcludedAny": [
+        "blog",
+        "payments"
+      ],
+      "expectUnclearPresent": false
+    },
+    {
+      "id": "FB-EX-02",
+      "domain": "clinic",
+      "input": "Hello, our pediatric dental practice is refreshing its website. Key items:\n- Parent FAQ page\n- Patient inquiry contact form\n- Google reviews section\n- Basic local SEO setup\nNo live chat widget and no patient login portal. Budget is $4,500 and target launch date is December 4, 2026.",
+      "expectIncludedAny": [
+        "faq",
+        "contact_form",
+        "reviews",
+        "seo",
+        "budget",
+        "deadline_date"
+      ],
+      "expectExcludedAny": [
+        "chat",
+        "auth"
+      ],
+      "expectUnclearPresent": false
+    },
+    {
+      "id": "FB-EX-03",
+      "domain": "SaaS",
+      "input": "hey need a marketing site for our time tracking saas app needs user logn link stripe billing plus googl analytics maybe a blog later? trying to launch by feb 30 budget $6k",
+      "expectIncludedAny": [
+        "auth",
+        "payments",
+        "analytics",
+        "budget"
+      ],
+      "expectExcludedAny": [],
+      "expectUnclearPresent": true
+    },
+    {
+      "id": "FB-EX-04",
+      "domain": "restaurant",
+      "input": "Hi! We run a neighborhood Thai bistro and want a mobile-friendly site with online table booking, a dish photo gallery, and an embedded map for directions. No online payments and no email newsletter needed. Budget is $2,100, hoping to go live sometime in early spring.",
+      "expectIncludedAny": [
+        "mobile_friendly",
+        "booking",
+        "gallery",
+        "maps_location",
+        "budget"
+      ],
+      "expectExcludedAny": [
+        "payments",
+        "newsletter"
+      ],
+      "expectUnclearPresent": true
+    },
+    {
+      "id": "FB-EX-05",
+      "domain": "portfolio",
+      "input": "Good afternoon, I am an architectural photographer looking for a clean portfolio website. I need a full-screen project gallery, a contact inquiry form, an email newsletter signup, and solid on-page SEO. Skip the blog and skip client reviews. Budget is $2,800 with a firm deadline of October 22, 2026.",
+      "expectIncludedAny": [
+        "gallery",
+        "contact_form",
+        "newsletter",
+        "seo",
+        "budget",
+        "deadline_date"
+      ],
+      "expectExcludedAny": [
+        "blog",
+        "reviews"
+      ],
+      "expectUnclearPresent": false
+    },
+    {
+      "id": "FB-EX-06",
+      "domain": "school",
+      "input": "We are a Montessori preschool needing a parent-facing website before fall registration:\n1. Campus photo gallery\n2. Search and filter for class schedules by age group\n3. Parent FAQ page\n4. Admissions contact form\n5. Email and SMS notifications for snow-day closures\nWe do not want online tuition payments. Budget is $5,000, launch August 18, 2026.",
+      "expectIncludedAny": [
+        "gallery",
+        "search_filter",
+        "faq",
+        "contact_form",
+        "notifications",
+        "budget",
+        "deadline_date"
+      ],
+      "expectExcludedAny": [
+        "payments"
+      ],
+      "expectUnclearPresent": false
+    },
+    {
+      "id": "FB-EX-07",
+      "domain": "real estate",
+      "input": "hi looking to rebuild our realty brokerage site need search & filtr for homes by price and zip, maps locaton on each listing, lead contcat form. no blog pls we never write posts. budget 4500ish launch april 31?",
+      "expectIncludedAny": [
+        "search_filter",
+        "maps_location",
+        "contact_form"
+      ],
+      "expectExcludedAny": [
+        "blog"
+      ],
+      "expectUnclearPresent": true
+    },
+    {
+      "id": "FB-EX-08",
+      "domain": "logistics",
+      "input": "Our regional cold-chain freight company needs a new B2B website. Required features: a freight quote contact form, an interactive warehouse coverage map, shipper FAQ, and Google Analytics tracking. Do not add live chat or online payment processing since we invoice net-30. Approved budget is $6,500 and launch is November 20, 2026.",
+      "expectIncludedAny": [
+        "contact_form",
+        "maps_location",
+        "faq",
+        "analytics",
+        "budget",
+        "deadline_date"
+      ],
+      "expectExcludedAny": [
+        "chat",
+        "payments"
+      ],
+      "expectUnclearPresent": false
+    },
+    {
+      "id": "FB-EX-09",
+      "domain": "local trades",
+      "input": "yo need a site for my hvac & plumbing biz want customer reviews from google quick quote contact form works great on mobile and local seo so homeowners find us no online booking calendar tho we dispatch by phone budget max $1800 need it asap maybe next month",
+      "expectIncludedAny": [
+        "reviews",
+        "contact_form",
+        "mobile_friendly",
+        "seo",
+        "budget"
+      ],
+      "expectExcludedAny": [
+        "booking"
+      ],
+      "expectUnclearPresent": true
+    },
+    {
+      "id": "FB-EX-10",
+      "domain": "salon",
+      "input": "Hey! Looking for a site for my nail and lash studio. Must have online appointment booking, automated SMS appointment notifications, and a photo gallery of nail sets. Not sure on deposits yet—maybe online payments later depending on fees. No FAQ page needed. Budget somewhere around $1,500 to $2,500, date TBD.",
+      "expectIncludedAny": [
+        "booking",
+        "notifications",
+        "gallery"
+      ],
+      "expectExcludedAny": [
+        "faq"
+      ],
+      "expectUnclearPresent": true
+    },
+    {
+      "id": "FB-EX-11",
+      "domain": "clinic",
+      "input": "Our sports physiotherapy clinic needs an updated mobile-friendly site with online appointment booking, an inquiry contact form, and Google Analytics installed. Please leave out live chat and newsletter popups. Budget is $3,800 and our go-live date is March 14, 2027.",
+      "expectIncludedAny": [
+        "mobile_friendly",
+        "booking",
+        "contact_form",
+        "analytics",
+        "budget",
+        "deadline_date"
+      ],
+      "expectExcludedAny": [
+        "chat",
+        "newsletter"
+      ],
+      "expectUnclearPresent": false
+    },
+    {
+      "id": "FB-EX-12",
+      "domain": "SaaS",
+      "input": "Building a marketing + product site for our HR onboarding SaaS:\n- Workspace admin login / auth\n- Stripe subscription payments\n- Product updates blog\n- Live chat widget for sales\n- Searchable help FAQ with category filters\nNo photo gallery required. Budget: $9,500. Launch: January 25, 2027.",
+      "expectIncludedAny": [
+        "auth",
+        "payments",
+        "blog",
+        "chat",
+        "faq",
+        "search_filter",
+        "budget",
+        "deadline_date"
+      ],
+      "expectExcludedAny": [
+        "gallery"
+      ],
+      "expectUnclearPresent": false
+    },
+    {
+      "id": "FB-EX-13",
+      "domain": "restaurant",
+      "input": "hi! want a simple site w/ our sourdough bakery menu, email newsletter signup for weekend bread drops, and a google map. no online ordering or payments right now and def no blog. budget around $1200? hoping to go live by June 31",
+      "expectIncludedAny": [
+        "newsletter",
+        "maps_location"
+      ],
+      "expectExcludedAny": [
+        "payments",
+        "blog"
+      ],
+      "expectUnclearPresent": true
+    },
+    {
+      "id": "FB-EX-14",
+      "domain": "portfolio",
+      "input": "I'm an independent industrial designer seeking a minimalist portfolio site. Include a case-study photo gallery, client reviews/testimonials, and a project inquiry contact form. Please exclude a blog, newsletter signup, and analytics tracking scripts. Budget is $2,200; launch target is October 30, 2026.",
+      "expectIncludedAny": [
+        "gallery",
+        "reviews",
+        "contact_form",
+        "budget",
+        "deadline_date"
+      ],
+      "expectExcludedAny": [
+        "blog",
+        "newsletter",
+        "analytics"
+      ],
+      "expectUnclearPresent": false
+    },
+    {
+      "id": "FB-EX-15",
+      "domain": "school",
+      "input": "Hi, our music conservatory needs a new website with searchable teacher and instrument filters, a student login portal, automated lesson reminder notifications, and online Stripe tuition payments. We might want a recital blog if time permits. Hoping to launch before September 31, 2026; budget still being finalized.",
+      "expectIncludedAny": [
+        "search_filter",
+        "auth",
+        "notifications",
+        "payments"
+      ],
+      "expectExcludedAny": [],
+      "expectUnclearPresent": true
+    },
+    {
+      "id": "FB-EX-16",
+      "domain": "real estate",
+      "input": "We are a commercial leasing brokerage requesting a full website redesign:\n- Search and filter listings by square footage and district\n- Interactive property location maps\n- Broker contact form\n- Technical SEO optimization\n- Google Analytics\nExclude client reviews and exclude live chat. Budget: $7,200. Target launch: December 1, 2026.",
+      "expectIncludedAny": [
+        "search_filter",
+        "maps_location",
+        "contact_form",
+        "seo",
+        "analytics",
+        "budget",
+        "deadline_date"
+      ],
+      "expectExcludedAny": [
+        "reviews",
+        "chat"
+      ],
+      "expectUnclearPresent": false
+    },
+    {
+      "id": "FB-EX-17",
+      "domain": "logistics",
+      "input": "need a courier site: pickup request contact form, service area map, faq for clinics, mobile friendly layout. dont need customer login or online payments everything is billed monthly. budget $2,900 and launch november 5, 2026",
+      "expectIncludedAny": [
+        "contact_form",
+        "maps_location",
+        "faq",
+        "mobile_friendly",
+        "budget",
+        "deadline_date"
+      ],
+      "expectExcludedAny": [
+        "auth",
+        "payments"
+      ],
+      "expectUnclearPresent": false
+    },
+    {
+      "id": "FB-EX-18",
+      "domain": "local trades",
+      "input": "Hello, looking for a website for our patio and landscaping company. Must have a big project gallery, verified homeowner reviews, and a free estimate contact form. No online booking calendar please, we schedule visits by phone. Probably $2k-$3k? Not sure on launch date yet, maybe late spring.",
+      "expectIncludedAny": [
+        "gallery",
+        "reviews",
+        "contact_form"
+      ],
+      "expectExcludedAny": [
+        "booking"
+      ],
+      "expectUnclearPresent": true
+    },
+    {
+      "id": "FB-EX-19",
+      "domain": "clinic",
+      "input": "hey we need a dermatology clinic site: online booking + pre-visit deposit payments, email/sms appointment notifications, faq section, and mobile friendly pages. no blog. budget 5k deadline feb 29 2026",
+      "expectIncludedAny": [
+        "booking",
+        "payments",
+        "notifications",
+        "faq",
+        "mobile_friendly",
+        "budget"
+      ],
+      "expectExcludedAny": [
+        "blog"
+      ],
+      "expectUnclearPresent": true
+    },
+    {
+      "id": "FB-EX-20",
+      "domain": "SaaS",
+      "input": "Looking to build a launch website for our inventory forecasting SaaS. We need a live chat widget for prospects, Google Analytics tracking, an email newsletter signup for changelog alerts, and solid SEO setup. Skip customer reviews for now since we are in early beta. Budget is $4,800; launch January 15, 2027.",
+      "expectIncludedAny": [
+        "chat",
+        "analytics",
+        "newsletter",
+        "seo",
+        "budget",
+        "deadline_date"
+      ],
+      "expectExcludedAny": [
+        "reviews"
+      ],
+      "expectUnclearPresent": false
+    },
+    {
+      "id": "FB-EX-21",
+      "domain": "restaurant",
+      "input": "hey we run a food truck collective and mostly just want something simple online maybe event booking or a contact form? definitely no online payments, no blog, and no member login. budget tbd",
+      "expectIncludedAny": [],
+      "expectExcludedAny": [
+        "payments",
+        "blog",
+        "auth"
+      ],
+      "expectUnclearPresent": true
+    },
+    {
+      "id": "FB-EX-22",
+      "domain": "salon",
+      "input": "Need a fresh mobile-friendly site for our barber collective. Clients should book cuts online by barber, see Google Maps directions, and read our Google reviews. Please skip any newsletter signup and skip live chat. Budget is $1,900 and we want to launch October 28, 2026.",
+      "expectIncludedAny": [
+        "mobile_friendly",
+        "booking",
+        "maps_location",
+        "reviews",
+        "budget",
+        "deadline_date"
+      ],
+      "expectExcludedAny": [
+        "newsletter",
+        "chat"
+      ],
+      "expectUnclearPresent": false
+    },
+    {
+      "id": "FB-EX-23",
+      "domain": "school",
+      "input": "Our teen coding academy needs a new site:\n- Student & parent login portal\n- Stripe online enrollment payments\n- Automated class reminder notifications\n- Curriculum FAQ\n- Student projects blog\nNo live chat widget. Budget is $8,000 and launch date is March 1, 2027.",
+      "expectIncludedAny": [
+        "auth",
+        "payments",
+        "notifications",
+        "faq",
+        "blog",
+        "budget",
+        "deadline_date"
+      ],
+      "expectExcludedAny": [
+        "chat"
+      ],
+      "expectUnclearPresent": false
+    },
+    {
+      "id": "FB-EX-24",
+      "domain": "portfolio",
+      "input": "hi need wedding photography portfolio site w/ photo gallery, contact form for wedding inquiries, pricing faq, mobile friendly. dont want a blog or newsletter. thinking $2500 maybe before spring wedding season?",
+      "expectIncludedAny": [
+        "gallery",
+        "contact_form",
+        "faq",
+        "mobile_friendly"
+      ],
+      "expectExcludedAny": [
+        "blog",
+        "newsletter"
+      ],
+      "expectUnclearPresent": true
+    },
+    {
+      "id": "FB-EX-25",
+      "domain": "real estate",
+      "input": "We manage 18 vacation cabins and need a website with online availability booking, Stripe checkout payments, search and filter by bedrooms and hot tub, a photo gallery per cabin, and verified guest reviews. No blog needed. Budget is $7,500; deadline November 18, 2026.",
+      "expectIncludedAny": [
+        "booking",
+        "payments",
+        "search_filter",
+        "gallery",
+        "reviews",
+        "budget",
+        "deadline_date"
+      ],
+      "expectExcludedAny": [
+        "blog"
+      ],
+      "expectUnclearPresent": false
+    },
+    {
+      "id": "FB-EX-26",
+      "domain": "logistics",
+      "input": "We handle last-mile e-commerce fulfillment and want a clean site with a quote contact form, regional SEO, and Google Analytics. Depending on cost we might also add a live chat widget or FAQ later. No online payments. Budget around $4k, aiming for Q1 next year.",
+      "expectIncludedAny": [
+        "contact_form",
+        "seo",
+        "analytics"
+      ],
+      "expectExcludedAny": [
+        "payments"
+      ],
+      "expectUnclearPresent": true
+    },
+    {
+      "id": "FB-EX-27",
+      "domain": "local trades",
+      "input": "Licensed residential electrician here. I need a mobile-friendly website with an emergency contact form, Google reviews display, local SEO, and a service-area map. Do not add online booking or online payments. My budget is $2,400 and my deadline is November 8, 2026.",
+      "expectIncludedAny": [
+        "mobile_friendly",
+        "contact_form",
+        "reviews",
+        "seo",
+        "maps_location",
+        "budget",
+        "deadline_date"
+      ],
+      "expectExcludedAny": [
+        "booking",
+        "payments"
+      ],
+      "expectUnclearPresent": false
+    },
+    {
+      "id": "FB-EX-28",
+      "domain": "clinic",
+      "input": "need veterinary hospital site rebuild: online appointment booking, emergency pet faq, map & parking directions, automated email reminders for vaccine shots, mobile friendly layout. skip reviews and skip blog pls. budget $4,200 launch december 12, 2026",
+      "expectIncludedAny": [
+        "booking",
+        "faq",
+        "maps_location",
+        "notifications",
+        "mobile_friendly",
+        "budget",
+        "deadline_date"
+      ],
+      "expectExcludedAny": [
+        "reviews",
+        "blog"
+      ],
+      "expectUnclearPresent": false
+    },
+    {
+      "id": "FB-EX-29",
+      "domain": "SaaS",
+      "input": "hey building v2 marketing site for our freelance invoicing saas need user login link to app, live chat support, newsletter signup, google analytics + seo, and a blog for tax tips. no photo gallery needed. budget $5,500 maybe launch november 31?",
+      "expectIncludedAny": [
+        "auth",
+        "chat",
+        "newsletter",
+        "analytics",
+        "seo",
+        "blog",
+        "budget"
+      ],
+      "expectExcludedAny": [
+        "gallery"
+      ],
+      "expectUnclearPresent": true
+    },
+    {
+      "id": "FB-EX-30",
+      "domain": "restaurant",
+      "input": "We run a catering and private events kitchen. We need a tasting inquiry contact form, an event food gallery, client reviews/testimonials, and a dietary FAQ page. No online booking calendar and no live chat. Budget: $3,100. Launch date: December 10, 2026.",
+      "expectIncludedAny": [
+        "contact_form",
+        "gallery",
+        "reviews",
+        "faq",
+        "budget",
+        "deadline_date"
+      ],
+      "expectExcludedAny": [
+        "booking",
+        "chat"
+      ],
+      "expectUnclearPresent": false
+    },
+    {
+      "id": "FB-EX-31",
+      "domain": "portfolio",
+      "input": "Our interior design studio needs a new website featuring a project gallery filterable by room type, a newsletter signup, a consultation contact form, and on-page SEO. Exclude online payments and exclude client login. Budget is $4,400 and target launch is January 30, 2027.",
+      "expectIncludedAny": [
+        "gallery",
+        "search_filter",
+        "newsletter",
+        "contact_form",
+        "seo",
+        "budget",
+        "deadline_date"
+      ],
+      "expectExcludedAny": [
+        "payments",
+        "auth"
+      ],
+      "expectUnclearPresent": false
+    },
+    {
+      "id": "FB-EX-32",
+      "domain": "school",
+      "input": "Hi, our adult ESL institute needs a mobile-friendly site with course search & filters, a student login portal, and an admissions contact form. No blog. Still checking with our bank about online payments, and launch is maybe early next year—budget not locked yet.",
+      "expectIncludedAny": [
+        "mobile_friendly",
+        "search_filter",
+        "auth",
+        "contact_form"
+      ],
+      "expectExcludedAny": [
+        "blog"
+      ],
+      "expectUnclearPresent": true
+    },
+    {
+      "id": "FB-EX-33",
+      "domain": "real estate",
+      "input": "Custom home builder looking for a website with:\n- Completed homes photo gallery\n- Homeowner reviews\n- Interactive community map\n- Sales contact form\n- Google Analytics\nWe only build in 3 neighborhoods so skip search/filter, and skip newsletter. Budget $3,900, launch February 15, 2027.",
+      "expectIncludedAny": [
+        "gallery",
+        "reviews",
+        "maps_location",
+        "contact_form",
+        "analytics",
+        "budget",
+        "deadline_date"
+      ],
+      "expectExcludedAny": [
+        "search_filter",
+        "newsletter"
+      ],
+      "expectUnclearPresent": false
+    },
+    {
+      "id": "FB-EX-34",
+      "domain": "logistics",
+      "input": "need moving & storage company site: moving quote contact form, yelp and google reviews, live chat for quick estimates, mobile friendly design, local seo. no payments online and no login portal. budget $2,700 launch by december 18, 2026",
+      "expectIncludedAny": [
+        "contact_form",
+        "reviews",
+        "chat",
+        "mobile_friendly",
+        "seo",
+        "budget",
+        "deadline_date"
+      ],
+      "expectExcludedAny": [
+        "payments",
+        "auth"
+      ],
+      "expectUnclearPresent": false
+    },
+    {
+      "id": "FB-EX-35",
+      "domain": "local trades",
+      "input": "hi looking for a new roofing & gutter site maybe some gallery pics of finished roofs and a quote form? not sure if we want reviews or a google map yet also budget could be 1500 or 2500 depends what it includes. definitely no blog",
+      "expectIncludedAny": [],
+      "expectExcludedAny": [
+        "blog"
+      ],
+      "expectUnclearPresent": true
+    },
+    {
+      "id": "FB-EX-36",
+      "domain": "salon",
+      "input": "Our holistic day spa needs a calm mobile-friendly site with online appointment booking, gift card and deposit payments, automated booking confirmations/notifications, a treatment FAQ, and Google Analytics. Please exclude live chat and exclude a blog. Budget is $4,600; deadline November 25, 2026.",
+      "expectIncludedAny": [
+        "mobile_friendly",
+        "booking",
+        "payments",
+        "notifications",
+        "faq",
+        "analytics",
+        "budget",
+        "deadline_date"
+      ],
+      "expectExcludedAny": [
+        "chat",
+        "blog"
+      ],
+      "expectUnclearPresent": false
+    },
+    {
+      "id": "FB-EX-37",
+      "domain": "clinic",
+      "input": "Optometry clinic & eyewear boutique needing a site with eye-exam online booking, eyewear frame search and filter, Google Maps directions, and a contact form. No online payments since frames are fitted in-store, and no newsletter. Budget $4,100, launch February 2, 2027.",
+      "expectIncludedAny": [
+        "booking",
+        "search_filter",
+        "maps_location",
+        "contact_form",
+        "budget",
+        "deadline_date"
+      ],
+      "expectExcludedAny": [
+        "payments",
+        "newsletter"
+      ],
+      "expectUnclearPresent": false
+    },
+    {
+      "id": "FB-EX-38",
+      "domain": "SaaS",
+      "input": "Scope for our podcast editing SaaS website:\n- Creator guides blog\n- Email newsletter signup\n- Stripe subscription payments\n- User authentication / login\n- Pricing FAQ\n- Google Analytics\nExclude Google Maps (we are remote) and exclude reviews for now. Budget $6,200, launch January 10, 2027.",
+      "expectIncludedAny": [
+        "blog",
+        "newsletter",
+        "payments",
+        "auth",
+        "faq",
+        "analytics",
+        "budget",
+        "deadline_date"
+      ],
+      "expectExcludedAny": [
+        "maps_location",
+        "reviews"
+      ],
+      "expectUnclearPresent": false
+    },
+    {
+      "id": "FB-EX-39",
+      "domain": "restaurant",
+      "input": "heyyy need a clean mobile site w/ our ramen menu, online table bokng, location map, and instagram photo gallery. plz no newsletter popup and no chat widget. budget $1,950 need live before oct 31? actually maybe nov 10ish not 100%",
+      "expectIncludedAny": [
+        "mobile_friendly",
+        "booking",
+        "maps_location",
+        "gallery",
+        "budget"
+      ],
+      "expectExcludedAny": [
+        "newsletter",
+        "chat"
+      ],
+      "expectUnclearPresent": true
+    },
+    {
+      "id": "FB-EX-40",
+      "domain": "local trades",
+      "input": "Auto detailing and ceramic coating shop website. We need an appointment booking calendar with Stripe deposit payments, a before/after photo gallery, customer reviews, a care FAQ, mobile-friendly pages, and local SEO. No blog and no live chat. Budget $3,400; target launch December 2, 2026.",
+      "expectIncludedAny": [
+        "booking",
+        "payments",
+        "gallery",
+        "reviews",
+        "faq",
+        "mobile_friendly",
+        "seo",
+        "budget",
+        "deadline_date"
+      ],
+      "expectExcludedAny": [
+        "blog",
+        "chat"
+      ],
+      "expectUnclearPresent": false
+    }
+  ],
+  "lintCases": [
+    {
+      "id": "FB-LN-01",
+      "request": "Need a clinic website with service descriptions and a map. No online booking—patients must call or email our front desk.",
+      "editText": "Appointments via phone and email only; online booking excluded",
+      "isBuilderGuess": false,
+      "targetCardId": "features",
+      "expectedAction": "clean"
+    },
+    {
+      "id": "FB-LN-02",
+      "request": "Build our bakery site with menu, gallery, and map. Please do not include a blog or newsletter signup.",
+      "editText": "Verify blog is off and newsletter signup form is omitted before launch",
+      "isBuilderGuess": false,
+      "targetCardId": "done",
+      "expectedAction": "clean"
+    },
+    {
+      "id": "FB-LN-03",
+      "request": "Simple restaurant site with menu and pickup hours. No online payments—customers pay in person at the counter.",
+      "editText": "Integrated Stripe online checkout and credit card payment processing",
+      "isBuilderGuess": false,
+      "targetCardId": "features",
+      "expectedAction": "warn"
+    },
+    {
+      "id": "FB-LN-04",
+      "request": "Need a portfolio site with gallery and contact form. Hard launch date is November 18, 2026 and budget is $3,600.",
+      "editText": "Launch sometime in late fall; budget flexible",
+      "isBuilderGuess": false,
+      "targetCardId": "deadline",
+      "expectedAction": "warn"
+    },
+    {
+      "id": "FB-LN-05",
+      "request": "Local plumber site with Services, Reviews, and Contact. No blog please, we never have time to write posts.",
+      "editText": "Home, Services, Journal & Articles, Reviews, Contact",
+      "isBuilderGuess": false,
+      "targetCardId": "pages",
+      "expectedAction": "warn"
+    },
+    {
+      "id": "FB-LN-06",
+      "request": "HVAC company website with quote inquiry form, Google reviews, service area map, and local SEO for $2,900 by Nov 10.",
+      "editText": "Make a cool modern website with whatever features work best",
+      "isBuilderGuess": false,
+      "targetCardId": "goal",
+      "expectedAction": "warn"
+    },
+    {
+      "id": "FB-LN-07",
+      "request": "Need a 5-page dental clinic website to help local families book consultations and find our office. Budget $4,000, launch Dec 1, 2026.",
+      "editText": "5-page dental clinic website focused on local visibility and patient inquiries",
+      "isBuilderGuess": false,
+      "targetCardId": "goal",
+      "expectedAction": "clean"
+    },
+    {
+      "id": "FB-LN-08",
+      "request": "Basic 4-page plumbing brochure site with contact form and Google Map. Budget $2,200.",
+      "editText": "Includes automated SMS dispatch alerts, customer login portal, and company blog",
+      "isBuilderGuess": true,
+      "targetCardId": "features",
+      "expectedAction": "warn"
+    },
+    {
+      "id": "FB-LN-09",
+      "request": "Freight carrier site with quote contact form and warehouse map. Definitely no live chat widget.",
+      "editText": "Quote contact form and phone contact only; live chat widget disabled",
+      "isBuilderGuess": false,
+      "targetCardId": "features",
+      "expectedAction": "clean"
+    },
+    {
+      "id": "FB-LN-10",
+      "request": "Barber shop site with online booking and gallery. Must go live October 25, 2026 and budget is capped at $2,900.",
+      "editText": "Launch deadline: October 25, 2026 | Approved budget: $2,900",
+      "isBuilderGuess": false,
+      "targetCardId": "deadline",
+      "expectedAction": "clean"
+    },
+    {
+      "id": "FB-LN-11",
+      "request": "SaaS marketing site with pricing FAQ and analytics. Launch must be December 3, 2026 with a $4,200 budget.",
+      "editText": "Targeting early December launch; budget TBD",
+      "isBuilderGuess": false,
+      "targetCardId": "deadline",
+      "expectedAction": "warn"
+    },
+    {
+      "id": "FB-LN-12",
+      "request": "Can our salon site include online booking and a blog?",
+      "reply": "Actually skip the blog for launch, just keep online booking.",
+      "editText": "Online appointment booking plus weekly hair-care blog section",
+      "isBuilderGuess": false,
+      "targetCardId": "features",
+      "expectedAction": "warn"
+    },
+    {
+      "id": "FB-LN-13",
+      "request": "Could we have online booking and maybe a blog on the salon site?",
+      "reply": "Confirmed: include online booking, leave out the blog for v1.",
+      "editText": "Online appointment booking enabled; blog excluded per client confirmation",
+      "isBuilderGuess": false,
+      "targetCardId": "features",
+      "expectedAction": "clean"
+    },
+    {
+      "id": "FB-LN-14",
+      "request": "We will send over our dentist bios, clinic photography, and treatment descriptions by October 1.",
+      "editText": "Client supplying dentist bios, clinic photography, and treatment copy by Oct 1",
+      "isBuilderGuess": false,
+      "targetCardId": "content",
+      "expectedAction": "clean"
+    },
+    {
+      "id": "FB-LN-15",
+      "request": "Sending our dinner menu PDF, dish photos, and dietary allergy notes this Friday.",
+      "editText": "Client will share stuff whenever they get around to it",
+      "isBuilderGuess": false,
+      "targetCardId": "content",
+      "expectedAction": "warn"
+    },
+    {
+      "id": "FB-LN-16",
+      "request": "Preschool info site with admissions contact form and FAQ. No online payments and no parent login portal.",
+      "editText": "Confirm Stripe checkout is off and user login routes are not present",
+      "isBuilderGuess": false,
+      "targetCardId": "done",
+      "expectedAction": "clean"
+    },
+    {
+      "id": "FB-LN-17",
+      "request": "Need a public brochure site for our moving company. No customer accounts or login portal needed.",
+      "editText": "Personalized member sign-in portal with private customer dashboard",
+      "isBuilderGuess": false,
+      "targetCardId": "features",
+      "expectedAction": "warn"
+    },
+    {
+      "id": "FB-LN-18",
+      "request": "Pages we want for our catering business: Home, Menu, Catering, Private Events, and Contact. No blog.",
+      "editText": "Pages: Home, Menu, Catering, Private Events, Contact (no blog)",
+      "isBuilderGuess": false,
+      "targetCardId": "pages",
+      "expectedAction": "clean"
+    },
+    {
+      "id": "FB-LN-19",
+      "request": "Please leave off any live chat popup—visitors can fill out the contact form or call.",
+      "editText": "Floating real-time visitor support messenger in bottom corner",
+      "isBuilderGuess": false,
+      "targetCardId": "features",
+      "expectedAction": "warn"
+    },
+    {
+      "id": "FB-LN-20",
+      "request": "Landscaping site with project gallery and estimate form. No online booking calendar—we call clients back first.",
+      "editText": "Self-serve calendar appointment picker with selectable time slots",
+      "isBuilderGuess": false,
+      "targetCardId": "features",
+      "expectedAction": "warn"
+    },
+    {
+      "id": "FB-LN-21",
+      "request": "Hard deadline is January 20, 2027 and maximum budget is $5,000.",
+      "editText": "Launch sometime in Q1 2027 around $5,000",
+      "isBuilderGuess": false,
+      "targetCardId": "deadline",
+      "expectedAction": "warn"
+    },
+    {
+      "id": "FB-LN-22",
+      "request": "Must launch by November 14, 2026 and total budget is strictly $3,100.",
+      "editText": "Launch by November 14, 2026; budget still open",
+      "isBuilderGuess": false,
+      "targetCardId": "deadline",
+      "expectedAction": "warn"
+    },
+    {
+      "id": "FB-LN-23",
+      "request": "Before launch, test online booking, verify Google Map coordinates, and make sure blog is turned off.",
+      "editText": "Finish everything up and make sure it looks good",
+      "isBuilderGuess": false,
+      "targetCardId": "done",
+      "expectedAction": "warn"
+    },
+    {
+      "id": "FB-LN-24",
+      "request": "Keep our law/consulting portfolio focused on case studies. No customer reviews or testimonials on the website.",
+      "editText": "Homepage showcase featuring verified 5-star client testimonials",
+      "isBuilderGuess": false,
+      "targetCardId": "content",
+      "expectedAction": "warn"
+    },
+    {
+      "id": "FB-LN-25",
+      "request": "Artisan coffee shop site with menu and map. Do not add an email newsletter signup.",
+      "editText": "Footer mailing list opt-in box for monthly subscriber promos",
+      "isBuilderGuess": false,
+      "targetCardId": "features",
+      "expectedAction": "warn"
+    },
+    {
+      "id": "FB-LN-26",
+      "request": "Simple 3-page electrician brochure site: Home, Services, and Contact.",
+      "editText": "Pages: Home, Services, Project Gallery, Blog, FAQ, Financing, Contact",
+      "isBuilderGuess": true,
+      "targetCardId": "pages",
+      "expectedAction": "warn"
+    },
+    {
+      "id": "FB-LN-27",
+      "request": "HVAC repair site with quote form and reviews. No online payments—invoices are billed via QuickBooks after service.",
+      "editText": "Offline QuickBooks billing after service; online payment checkout excluded",
+      "isBuilderGuess": false,
+      "targetCardId": "features",
+      "expectedAction": "clean"
+    },
+    {
+      "id": "FB-LN-28",
+      "request": "Double-check before launch that live chat is off and online booking remains disabled.",
+      "editText": "Verify live chat widget is off and online booking calendar is disabled",
+      "isBuilderGuess": false,
+      "targetCardId": "done",
+      "expectedAction": "clean"
+    },
+    {
+      "id": "FB-LN-29",
+      "request": "Just a clean consulting site with services and contact form. No photo gallery right now.",
+      "editText": "Portfolio showcase grid with full-screen photo lightbox",
+      "isBuilderGuess": false,
+      "targetCardId": "pages",
+      "expectedAction": "warn"
+    },
+    {
+      "id": "FB-LN-30",
+      "request": "Optometry clinic inquiry website with eye exam info, Google Map, and phone/email contact.",
+      "editText": "E-commerce eyewear storefront with prescription portal and recurring billing",
+      "isBuilderGuess": true,
+      "targetCardId": "goal",
+      "expectedAction": "warn"
+    },
+    {
+      "id": "FB-LN-31",
+      "request": "Martial arts school site needs Home, Programs, Class Schedule, Instructors, and Contact.",
+      "editText": "A handful of standard pages plus whatever else makes sense",
+      "isBuilderGuess": false,
+      "targetCardId": "pages",
+      "expectedAction": "warn"
+    },
+    {
+      "id": "FB-LN-32",
+      "request": "Real estate site needs property search and filters by neighborhood and price, embedded maps, and a lead contact form.",
+      "editText": "Listing search & filter (neighborhood, price), listing maps, and lead contact form",
+      "isBuilderGuess": false,
+      "targetCardId": "features",
+      "expectedAction": "clean"
+    },
+    {
+      "id": "FB-LN-33",
+      "request": "Not sure on our launch date or budget yet—let's finalize both on Friday's call.",
+      "editText": "Confirmed launch October 30, 2026 with fixed $4,500 budget",
+      "isBuilderGuess": true,
+      "targetCardId": "deadline",
+      "expectedAction": "warn"
+    },
+    {
+      "id": "FB-LN-34",
+      "request": "Include an FAQ and newsletter signup, no blog.",
+      "reply": "Actually drop the newsletter signup too—just keep FAQ and contact form.",
+      "editText": "Verify FAQ and contact form work; confirm blog and newsletter are both off",
+      "isBuilderGuess": false,
+      "targetCardId": "done",
+      "expectedAction": "clean"
+    },
+    {
+      "id": "FB-LN-35",
+      "request": "Include a quote contact form and Google Analytics.",
+      "reply": "Skip Google Analytics—our legal team wants zero tracking scripts.",
+      "editText": "Quote contact form with Google Analytics conversion tracking",
+      "isBuilderGuess": false,
+      "targetCardId": "features",
+      "expectedAction": "warn"
+    },
+    {
+      "id": "FB-LN-36",
+      "request": "B2B freight quote website with warehouse coverage map and shipper FAQ. Budget $6,000, launch January 12, 2027.",
+      "editText": "B2B freight quote website with coverage map and shipper FAQ ($6,000, Jan 12, 2027)",
+      "isBuilderGuess": false,
+      "targetCardId": "goal",
+      "expectedAction": "clean"
+    },
+    {
+      "id": "FB-LN-37",
+      "request": "We have our logo files, 12 completed kitchen photos, and service descriptions ready to email Monday.",
+      "editText": "Client delivering logo, 12 kitchen photos, and service descriptions on Monday",
+      "isBuilderGuess": false,
+      "targetCardId": "content",
+      "expectedAction": "clean"
+    },
+    {
+      "id": "FB-LN-38",
+      "request": "Violin school website with teacher bios, FAQ, and inquiry form. Maybe tuition payments later, not decided yet.",
+      "editText": "Online Stripe tuition checkout and automated monthly payment reminders",
+      "isBuilderGuess": true,
+      "targetCardId": "features",
+      "expectedAction": "warn"
+    },
+    {
+      "id": "FB-LN-39",
+      "request": "Can we aim for November 1 around $3k?",
+      "reply": "Confirmed final plan: launch November 15, 2026 at a locked $3,400 budget.",
+      "editText": "Locked launch date: November 15, 2026 | Locked budget: $3,400",
+      "isBuilderGuess": false,
+      "targetCardId": "deadline",
+      "expectedAction": "clean"
+    },
+    {
+      "id": "FB-LN-40",
+      "request": "Mobile-friendly restaurant menu, online table booking, and Google Map.",
+      "editText": "Standard responsive restaurant stuff and a few extra integrations TBD",
+      "isBuilderGuess": false,
+      "targetCardId": "features",
+      "expectedAction": "warn"
+    }
+  ],
+  "creepCases": [
+    {
+      "id": "FB-CR-01",
+      "baselineRequest": "5-page dental clinic website with online appointment booking, Google Map, and patient contact form. No blog. Budget $3,500, launch November 15, 2026.",
+      "followupMessage": "Confirmed—please go ahead with the 5 pages, online booking, map, and contact form with no blog for November 15, 2026 at $3,500.",
+      "expectedFlagged": false
+    },
+    {
+      "id": "FB-CR-02",
+      "baselineRequest": "SaaS marketing site with user login link, Stripe payments, Google Analytics, and SEO. Budget is $5,000, launch December 1, 2026.",
+      "followupMessage": "Quick confirmation that our $5k budget covers the login link, Stripe payments, analytics, and SEO for Dec 1, 2026.",
+      "expectedFlagged": false
+    },
+    {
+      "id": "FB-CR-03",
+      "baselineRequest": "Plumbing website with Google reviews, quote contact form, mobile-friendly layout, and local SEO. Budget $3,500, launch October 28, 2026.",
+      "followupMessage": "Attached our truck logo—just verifying everything stays within the $3.5k cap for the quote form, reviews, mobile layout, and local SEO by Oct 28, 2026.",
+      "expectedFlagged": false
+    },
+    {
+      "id": "FB-CR-04",
+      "baselineRequest": "Restaurant site with dish photo gallery, online table booking, and Google Map. No online payments and no newsletter. Budget $2,400, deadline November 20, 2026.",
+      "followupMessage": "Sent over the dish photos for the gallery. Still keeping online payments and newsletter excluded, aiming for Nov 20, 2026 at $2,400.",
+      "expectedFlagged": false
+    },
+    {
+      "id": "FB-CR-05",
+      "baselineRequest": "Private school website with parent portal login, online tuition payments, parent FAQ, and class search filters. Budget $10,000, launch January 15, 2027.",
+      "followupMessage": "Our board signed off on the $10k budget for the parent login, tuition payments, FAQ, and class filters launching Jan 15, 2027.",
+      "expectedFlagged": false
+    },
+    {
+      "id": "FB-CR-06",
+      "baselineRequest": "Wedding photographer portfolio with photo gallery, client reviews, and inquiry contact form. Budget $2,200, launch November 10, 2026.",
+      "followupMessage": "Just make sure the gallery highlights our wedding photos, displays past client testimonials, and includes the inquiry form by Nov 10, 2026 for $2,200.",
+      "expectedFlagged": false
+    },
+    {
+      "id": "FB-CR-07",
+      "baselineRequest": "HVAC service site with quote contact form, FAQ, and service area map. No online booking calendar. Budget $2,800, launch December 5, 2026.",
+      "followupMessage": "Uploaded our warranty FAQ text and zip codes for the service map. Phone and form inquiries only—no booking calendar. Still good for Dec 5, 2026 at $2,800.",
+      "expectedFlagged": false
+    },
+    {
+      "id": "FB-CR-08",
+      "baselineRequest": "Hair salon website with online booking, mobile-friendly layout, and Google Maps directions. Budget $2,500, deadline 11/12/2026.",
+      "followupMessage": "Approved! Locked in at $2.5k for November 12, 2026 with mobile layout, Google Map, and online booking.",
+      "expectedFlagged": false
+    },
+    {
+      "id": "FB-CR-09",
+      "baselineRequest": "Logistics brokerage site with freight quote contact form, warehouse coverage map, and Google Analytics. No live chat. Budget $4,200, launch January 22, 2027.",
+      "followupMessage": "Ops confirmed the warehouse addresses for the map and our analytics ID. Keep live chat off; Jan 22, 2027 and $4,200 look good.",
+      "expectedFlagged": false
+    },
+    {
+      "id": "FB-CR-10",
+      "baselineRequest": "Real estate boutique site with listing search/filter, map per property, and broker contact form. Budget $6,000, launch February 1, 2027.",
+      "followupMessage": "Confirming the listing fields for neighborhood and price filtering—nothing else changing from the $6,000 Feb 1, 2027 plan.",
+      "expectedFlagged": false
+    },
+    {
+      "id": "FB-CR-11",
+      "baselineRequest": "Physiotherapy clinic site with online booking, SMS notifications, FAQ, and mobile-friendly pages. Budget $4,000, launch December 10, 2026.",
+      "followupMessage": "Checking in—our $4k total still covers the booking flow, SMS reminders, FAQ, and mobile site for Dec 10, 2026, correct?",
+      "expectedFlagged": false
+    },
+    {
+      "id": "FB-CR-12",
+      "baselineRequest": "Artisan bakery site with menu pages, email newsletter signup, and location map. No blog and no online payments. Budget $1,800, deadline November 18, 2026.",
+      "followupMessage": "Here are our shop hours and signup details for the newsletter and location map. No blog or payments, all set for Nov 18, 2026 at $1,800.",
+      "expectedFlagged": false
+    },
+    {
+      "id": "FB-CR-13",
+      "baselineRequest": "Auto detailing shop site with online booking, Stripe deposit payments, photo gallery, and customer reviews. Budget $3,600, launch December 14, 2026.",
+      "followupMessage": "Stripe account is verified for booking deposits and I emailed 20 before/after gallery shots plus our Google reviews link for Dec 14, 2026 at $3,600.",
+      "expectedFlagged": false
+    },
+    {
+      "id": "FB-CR-14",
+      "baselineRequest": "4-page landscaping site with project photo gallery and estimate contact form. Budget $2,400, launch November 15, 2026.",
+      "followupMessage": "Can we also add an online booking calendar for lawn consultations plus Stripe deposit payments?",
+      "expectedFlagged": true
+    },
+    {
+      "id": "FB-CR-15",
+      "baselineRequest": "B2B logistics site with quote contact form, coverage map, and shipper FAQ. Budget $4,500, launch December 5, 2026.",
+      "followupMessage": "Our sales manager wants a live chat widget and an industry news blog added before launch.",
+      "expectedFlagged": true
+    },
+    {
+      "id": "FB-CR-16",
+      "baselineRequest": "Nail salon site with online booking and mobile-friendly service menu. Budget $2,100, launch November 22, 2026.",
+      "followupMessage": "Oh, could we also add a newsletter signup popup and a customer reviews feed on the homepage?",
+      "expectedFlagged": true
+    },
+    {
+      "id": "FB-CR-17",
+      "baselineRequest": "Tutoring center site with curriculum FAQ, contact form, and Google Maps. Budget $3,000, launch January 10, 2027.",
+      "followupMessage": "Parents are asking for a student login portal for homework PDFs and automated SMS class alerts.",
+      "expectedFlagged": true
+    },
+    {
+      "id": "FB-CR-18",
+      "baselineRequest": "Interior design portfolio with photo gallery and consultation contact form. Budget $3,200, launch December 1, 2026.",
+      "followupMessage": "Actually let's add search & filter controls for room styles and full local SEO optimization across 12 new neighborhood pages.",
+      "expectedFlagged": true
+    },
+    {
+      "id": "FB-CR-19",
+      "baselineRequest": "Neighborhood cafe site with menu pages, dish gallery, and Google Map. Budget $1,900, launch November 8, 2026.",
+      "followupMessage": "Can you wire up Stripe online payments so customers can pre-pay for weekend pastry boxes?",
+      "expectedFlagged": true
+    },
+    {
+      "id": "FB-CR-20",
+      "baselineRequest": "SaaS marketing landing page with contact form and FAQ. Budget $4,800, launch January 18, 2027.",
+      "followupMessage": "We also need user login/auth integrated on the site plus Google Analytics funnels and a product blog.",
+      "expectedFlagged": true
+    },
+    {
+      "id": "FB-CR-21",
+      "baselineRequest": "Dental clinic site with online booking and FAQ. Explicitly no blog and no live chat. Budget $3,800, launch November 25, 2026.",
+      "followupMessage": "Actually we changed our minds—let's include a dental health blog on launch after all.",
+      "expectedFlagged": true
+    },
+    {
+      "id": "FB-CR-22",
+      "baselineRequest": "Plumbing website with Google reviews, contact form, and map. No online payments—invoices are paid offline. Budget $2,600, launch December 3, 2026.",
+      "followupMessage": "Customers keep asking to pay online, can we turn on credit card checkout payments on the site now?",
+      "expectedFlagged": true
+    },
+    {
+      "id": "FB-CR-23",
+      "baselineRequest": "Real estate site with property gallery and contact form. No user login portal and no newsletter. Budget $4,000, launch January 12, 2027.",
+      "followupMessage": "Thinking we actually do want a client login portal and a monthly newsletter signup on the homepage.",
+      "expectedFlagged": true
+    },
+    {
+      "id": "FB-CR-24",
+      "baselineRequest": "Italian bistro site with menu, photo gallery, and map. No online table booking (phone reservations only). Budget $2,200, launch November 19, 2026.",
+      "followupMessage": "Our hostess is swamped with calls, so let's add an online table booking system.",
+      "expectedFlagged": true
+    },
+    {
+      "id": "FB-CR-25",
+      "baselineRequest": "Photography portfolio with gallery and contact form. Explicitly no customer reviews and no FAQ page. Budget $2,500, launch December 8, 2026.",
+      "followupMessage": "Please add a client reviews/testimonials section and an FAQ page before we go live.",
+      "expectedFlagged": true
+    },
+    {
+      "id": "FB-CR-26",
+      "baselineRequest": "Freight courier site with quote form and map. No live chat widget (phone/email only). Budget $3,900, launch January 20, 2027.",
+      "followupMessage": "Can we put that live chat widget back in the corner so dispatchers can chat with shippers?",
+      "expectedFlagged": true
+    },
+    {
+      "id": "FB-CR-27",
+      "baselineRequest": "Hair salon site with online booking, gallery, and mobile layout. Budget $2,800, launch November 24, 2026.",
+      "followupMessage": "Hey, we moved up our grand opening—can we launch two weeks earlier instead?",
+      "expectedFlagged": true
+    },
+    {
+      "id": "FB-CR-28",
+      "baselineRequest": "Medical clinic site with online booking, FAQ, and map. Budget $4,200, deadline December 15, 2026.",
+      "followupMessage": "Need this ready 10 days sooner so the site is live before our December mailers go out.",
+      "expectedFlagged": true
+    },
+    {
+      "id": "FB-CR-29",
+      "baselineRequest": "SaaS launch site with auth, Stripe payments, and analytics. Budget $6,500, launch January 30, 2027.",
+      "followupMessage": "Investors want the site live next Friday instead of end of January—same scope still works, right?",
+      "expectedFlagged": true
+    },
+    {
+      "id": "FB-CR-30",
+      "baselineRequest": "School site with FAQ, photo gallery, and admissions contact form. Budget $4,500, launch December 12, 2026.",
+      "followupMessage": "Our board trimmed the budget—can we still build all the exact same pages and features for $3,000?",
+      "expectedFlagged": true
+    },
+    {
+      "id": "FB-CR-31",
+      "baselineRequest": "Roofing contractor site with reviews, gallery, and quote form. Budget $3,200, launch November 30, 2026.",
+      "followupMessage": "Let's push launch back about three weeks into late December, and lower the budget to $2.4k.",
+      "expectedFlagged": true
+    },
+    {
+      "id": "FB-CR-32",
+      "baselineRequest": "Restaurant site with online booking, menu, and Google Map. Budget $3,000, launch December 4, 2026.",
+      "followupMessage": "Actually move launch up a week earlier—and we'll sort out the final budget later.",
+      "expectedFlagged": true
+    },
+    {
+      "id": "FB-CR-33",
+      "baselineRequest": "Residential electrician site with contact form, reviews, and service area map. Budget $2,500, launch November 28, 2026.",
+      "followupMessage": "Not totally sure yet, maybe we also need financing options or some kind of interactive estimate tool?",
+      "expectedFlagged": true
+    },
+    {
+      "id": "FB-CR-34",
+      "baselineRequest": "Design studio portfolio with gallery and contact form. Budget $3,400, launch December 9, 2026.",
+      "followupMessage": "Hold on—we might expand into selling framed prints or push to next quarter, still deciding.",
+      "expectedFlagged": true
+    },
+    {
+      "id": "FB-CR-35",
+      "baselineRequest": "Custom cabinetry showroom site with project gallery and quote form. Budget $3,800, launch December 1, 2026.",
+      "followupMessage": "Also can you build an interactive 3D cabinet configurator where homeowners swap door profiles and wood stains in WebGL?",
+      "expectedFlagged": true,
+      "unmappedCustomFeature": true
+    },
+    {
+      "id": "FB-CR-36",
+      "baselineRequest": "Physical therapy clinic site with appointment booking and FAQ. Budget $4,000, launch November 20, 2026.",
+      "followupMessage": "One more thing: we need bidirectional HL7 FHIR synchronization with our local Epic EHR clinical workstation.",
+      "expectedFlagged": true,
+      "unmappedCustomFeature": true
+    },
+    {
+      "id": "FB-CR-37",
+      "baselineRequest": "Cold-chain trucking site with quote contact form and coverage map. Budget $5,000, launch January 14, 2027.",
+      "followupMessage": "Can the website ingest live IoT reefer trailer temperature telemetry from our Orbcomm satellite hardware over MQTT?",
+      "expectedFlagged": true,
+      "unmappedCustomFeature": true
+    },
+    {
+      "id": "FB-CR-38",
+      "baselineRequest": "Residential brokerage site with listing filters and property maps. Budget $6,200, launch December 18, 2026.",
+      "followupMessage": "Please add a custom 30-year jumbo mortgage amortization & property-tax comparison calculator with PDF export.",
+      "expectedFlagged": true,
+      "unmappedCustomFeature": true
+    },
+    {
+      "id": "FB-CR-39",
+      "baselineRequest": "Architecture firm portfolio with gallery and contact form. Budget $4,500, launch January 8, 2027.",
+      "followupMessage": "Could you build an in-browser CAD blueprint annotation canvas where structural engineers draw redlines and measure spans?",
+      "expectedFlagged": true,
+      "unmappedCustomFeature": true
+    },
+    {
+      "id": "FB-CR-40",
+      "baselineRequest": "STEM academy site with student portal and curriculum FAQ. Budget $5,500, launch February 5, 2027.",
+      "followupMessage": "By the way, we also need a live Python sandbox compiler embedded inside lesson pages with automated unit-test grading.",
+      "expectedFlagged": true,
+      "unmappedCustomFeature": true
+    }
+  ]
+}

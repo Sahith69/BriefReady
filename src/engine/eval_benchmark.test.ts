@@ -4,6 +4,7 @@ import {
   analyzeBriefRequest,
   createScopeBaseline,
   formatBriefForCopy,
+  partitionChecklistItems,
   resolveProjectMode,
   setCardBuilderGuess,
   summarizeBaselineCounts,
@@ -829,20 +830,52 @@ describe('60-Request Multi-Style Evaluation Benchmark & Invariant Suite', () => 
         expect(withGuess.cards[cid].readiness, `${tc.id}:${cid} guess`).not.toBe('Settled');
       }
 
-      // Checklist groups (Deliverables vs Not in scope vs Constraints) partition every checklist row cleanly
-      const notInScope = a.checklist.filter(
-        (c) => c.scopeTag === 'Excluded' || c.scopeTag === 'Deferred',
-      );
-      const constraints = a.checklist.filter(
-        (c) =>
-          c.scopeTag !== 'Excluded' &&
-          c.scopeTag !== 'Deferred' &&
-          (c.cardId === 'deadline' || /^budget(?:\s+constraint)?:/i.test(c.text)),
-      );
-      const deliverables = a.checklist.filter(
-        (c) => !notInScope.includes(c) && !constraints.includes(c),
-      );
+      // Checklist typed partition invariant: no exclusion or constraint may leak into Deliverables
+      const { deliverables, notInScope, constraints } = partitionChecklistItems(a.checklist);
+      expect(deliverables.every((c) => c.kind === 'deliverable')).toBe(true);
+      expect(
+        deliverables.every((c) => c.scopeTag !== 'Excluded' && c.scopeTag !== 'Deferred'),
+      ).toBe(true);
+      expect(notInScope.every((c) => c.kind === 'exclusion')).toBe(true);
+      expect(constraints.every((c) => c.kind === 'constraint')).toBe(true);
       expect(deliverables.length + notInScope.length + constraints.length).toBe(a.checklist.length);
+    }
+
+    // Seeded fuzzed combinations of features, exclusions, budgets, and dates
+    const fuzzDomains = ['Bakery website', 'Dental clinic website', 'SaaS landing page', 'Portfolio site'];
+    const fuzzFeatures = ['photo gallery', 'contact form', 'online ordering using UPI', 'user login', 'live chat'];
+    const fuzzExclusions = ['no blog', 'no booking', 'skip FAQ', 'without newsletter'];
+    const fuzzBudgets = ['', 'Budget ₹40,000.', 'Under $2,500.', 'Budget €1,800.'];
+    const fuzzDates = ['', 'Launch by 15 Jan 2027.', 'Target 20 Feb 2027.', 'Live by Friday.'];
+
+    for (let seed = 0; seed < 40; seed += 1) {
+      const text = [
+        `${fuzzDomains[seed % fuzzDomains.length]} with ${fuzzFeatures[seed % fuzzFeatures.length]} and ${fuzzFeatures[(seed + 2) % fuzzFeatures.length]}.`,
+        fuzzExclusions[seed % fuzzExclusions.length],
+        fuzzBudgets[(seed * 3) % fuzzBudgets.length],
+        fuzzDates[(seed * 5) % fuzzDates.length],
+      ]
+        .filter(Boolean)
+        .join(' ');
+      const a = analyzeBriefRequest(text, { referenceDate: REF_DATE });
+      const b = createScopeBaseline(a);
+      const { deliverables, notInScope, constraints } = partitionChecklistItems(a.checklist);
+
+      expect(deliverables.every((c) => c.kind === 'deliverable')).toBe(true);
+      expect(notInScope.every((c) => c.kind === 'exclusion')).toBe(true);
+      expect(constraints.every((c) => c.kind === 'constraint')).toBe(true);
+      expect(deliverables.length + notInScope.length + constraints.length).toBe(a.checklist.length);
+
+      const bCounts = summarizeBaselineCounts(b);
+      expect(bCounts.deliverablesCount).toBe(
+        a.items.filter(
+          (i) =>
+            i.status === 'Confirmed' &&
+            i.scopeTag === 'Included' &&
+            i.key !== 'budget' &&
+            i.cardId !== 'deadline',
+        ).length,
+      );
     }
   });
 });

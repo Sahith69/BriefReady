@@ -123,4 +123,42 @@ describe('Deep edge-case & workflow perfection suite (TDD)', () => {
     );
     expect(resolvedPages.items.some((i) => i.id === 'missing-pages')).toBe(false);
   });
+
+  it('handles Priority 2 guarded verb-object uploads, o-bullets/compounds, spoken budgets, and explicit reverse self-repair', () => {
+    // 1. Verb-object upload with negative guards
+    const uploadPos = analyzeBriefRequest('Website where learners upload assignment PDFs and attach receipt images.');
+    expect(uploadPos.items.some((i) => i.key === 'file_upload' && i.scopeTag === 'Included')).toBe(true);
+
+    const uploadNegSpeed = analyzeBriefRequest('Make sure upload speed is fast.');
+    expect(uploadNegSpeed.items.some((i) => i.key === 'file_upload')).toBe(false);
+
+    const uploadNegEmail = analyzeBriefRequest('Please attach the invoice to the email.');
+    expect(uploadNegEmail.items.some((i) => i.key === 'file_upload')).toBe(false);
+
+    // 2. "o " inline Word/Upwork bullets & spacing/bilingual compounds
+    const oList = analyzeBriefRequest('o Customized WordPress o Multi Lingual o Dynamic Forms o Web Chat');
+    expect(oList.items.some((i) => i.key === 'multilingual' && i.scopeTag === 'Included')).toBe(true);
+    expect(oList.items.some((i) => i.key === 'contact_form' && i.scopeTag === 'Included')).toBe(true);
+    expect(oList.items.some((i) => i.key === 'live_chat' && i.scopeTag === 'Included')).toBe(true);
+    expect(oList.coverage.filter((s) => s.isBullet).length).toBeGreaterThanOrEqual(4);
+
+    // 3. Spoken number-word budgets & ambiguity checks
+    const spokenExact = analyzeBriefRequest('Portfolio website with gallery. Budget is two thousand dollars.');
+    expect(spokenExact.items.find((i) => i.key === 'budget')?.status).toBe('Confirmed');
+    expect(spokenExact.items.find((i) => i.key === 'budget')?.quote).toMatch(/two thousand dollars/i);
+
+    const spokenAmbig = analyzeBriefRequest('Website. Budget is around two thousand dollars.');
+    expect(spokenAmbig.items.find((i) => i.key === 'budget')?.status).toBe('Unclear');
+
+    // 4. Reverse self-repair with explicit marker vs un-marked contradiction
+    const repaired = analyzeBriefRequest(
+      'Need a website. Actually skip the contact form? No wait keep the contact form.',
+    );
+    const cf = repaired.items.find((i) => i.key === 'contact_form');
+    expect(cf?.status).toBe('Confirmed');
+    expect(cf?.scopeTag).toBe('Included');
+
+    const unmarkedContra = analyzeBriefRequest('Need a website. Include blog. Skip the blog.');
+    expect(unmarkedContra.items.find((i) => i.key === 'blog')?.status).toBe('Unclear');
+  });
 });

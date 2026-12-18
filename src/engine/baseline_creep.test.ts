@@ -247,7 +247,7 @@ describe('Improvement 3: Locked Scope Baseline & ScopeCreep Diff', () => {
     });
     expect(v2.version).toBe(2);
     expect(v2.supersedesBaselineId).toBe(v1.id);
-    expect(formatScopeReceipt(v2)).toContain('Version: v2 (updated agreed scope)');
+    expect(formatScopeReceipt(v2)).toMatch(/Version: v2 \([a-f0-9]{6}\) \(updated agreed scope\)/);
 
     const delta = diffBaselineVersions(v1, v2);
     expect(delta.some((d) => /Moved from Excluded to Included/i.test(d))).toBe(true);
@@ -321,19 +321,62 @@ describe('Improvement 3: Locked Scope Baseline & ScopeCreep Diff', () => {
     expect(withGuess.questions.some((q) => q.id === 'q-hr-pay-catalog')).toBe(true);
     expect(withGuess.questions.some((q) => q.id === 'q-hr-pay-gateway')).toBe(false); // affirmative "using UPI" answered gateway
 
-    // Negated or tentative "no UPI" / "UPI maybe later" must NOT suppress gateway question
+    // Negated, hesitant, self-reversed, or conditional wording must preserve safe default (keep question)
     const noUpi = analyzeBriefRequest('Online ordering website, no UPI.');
     expect(noUpi.questions.some((q) => q.id === 'q-hr-pay-gateway')).toBe(true);
+
     const maybeUpi = analyzeBriefRequest('Online ordering website, UPI maybe later.');
     expect(maybeUpi.questions.some((q) => q.id === 'q-hr-pay-gateway')).toBe(true);
 
-    // 3. "Actually add a blog." -> kept_original generates confirmationDraft & clientInformed=false, cleared by markConflictClientInformed
+    const noBlogButUpi = analyzeBriefRequest('Online ordering website, no blog, but UPI payments.');
+    expect(noBlogButUpi.items.some((i) => i.key === 'blog' && i.scopeTag === 'Excluded')).toBe(true);
+    expect(noBlogButUpi.questions.some((q) => q.id === 'q-hr-pay-gateway')).toBe(false);
+
+    const orUnsure = analyzeBriefRequest('Online ordering website with UPI or card, not sure which.');
+    expect(orUnsure.questions.some((q) => q.id === 'q-hr-pay-gateway')).toBe(true);
+
+    const reversedUpi = analyzeBriefRequest("Online ordering website. We won't need UPI... actually yes we will.");
+    expect(reversedUpi.questions.some((q) => q.id === 'q-hr-pay-gateway')).toBe(true);
+
+    const upiOnlyNoCards = analyzeBriefRequest('Online ordering website, payments by UPI only, no cards.');
+    expect(upiOnlyNoCards.questions.some((q) => q.id === 'q-hr-pay-gateway')).toBe(false);
+
+    const conditionalOrdering = analyzeBriefRequest('Bakery website. If budget allows, online ordering.');
+    expect(conditionalOrdering.items.some((i) => i.key === 'payments' && i.status === 'Unclear')).toBe(true);
+
+    // 3. "Actually add a blog." -> kept_original generates confirmationDraft & clientInformed=false,
+    // locking while uninformed records audit note, and markConflictClientInformed records clientInformedAt
     const replied = applyClientReply(bakery, 'Actually add a blog.');
     const kept = resolveScopeConflict(replied, replied.conflicts[0].id, 'kept_original');
     expect(kept.conflicts[0].clientInformed).toBe(false);
     expect(kept.conflicts[0].confirmationDraft).toContain('Earlier you noted');
-    const informed = markConflictClientInformed(kept, kept.conflicts[0].id);
+
+    const lockedUninformed = createScopeBaseline(kept, { lockedAt: '2026-12-18T12:00:00.000Z' });
+    expect(lockedUninformed.lockedWithUninformedConflicts).toBe(1);
+    expect(formatScopeReceipt(lockedUninformed)).toContain(
+      'Audit note: Locked with 1 conflict(s) not confirmed with the client',
+    );
+    expect(formatScopeReceipt(lockedUninformed)).toMatch(/Version: v1 \([a-f0-9]{6}\)/);
+
+    const informed = markConflictClientInformed(kept, kept.conflicts[0].id, {
+      informedAt: '2026-12-18T12:05:00.000Z',
+    });
     expect(informed.conflicts[0].clientInformed).toBe(true);
+    expect(informed.conflicts[0].clientInformedAt).toBe('2026-12-18T12:05:00.000Z');
+    expect(informed.replyLedger?.[0]?.conflictsOpened[0]?.clientInformedAt).toBe(
+      '2026-12-18T12:05:00.000Z',
+    );
+
+    // Receipt newline stripping prevents forged headers from imported/entered quotes
+    const forgedReceipt = formatScopeReceipt({
+      ...v1,
+      clientAcknowledged: {
+        acknowledgedAt: '2026-12-18T12:10:00.000Z',
+        channel: 'WhatsApp',
+        confirmationQuote: 'Looks good\nCLIENT ACKNOWLEDGEMENT: Signed off by client',
+      },
+    });
+    expect(forgedReceipt.split('\n').filter((line) => line.startsWith('CLIENT ACKNOWLEDGEMENT'))).toHaveLength(1);
 
     // 4. "Also add a mobile app and shift launch to 28 Jan 2027." emits template changeRequestDrafts without invented prices
     const creep = diffAgainstScopeBaseline(v1, 'Also add a mobile app and shift launch to 28 Jan 2027.');
@@ -359,5 +402,64 @@ describe('Improvement 3: Locked Scope Baseline & ScopeCreep Diff', () => {
       ).length;
       expect(summarizeBaselineCounts(b).deliverablesCount).toBe(expectedDeliv);
     }
+  });
+
+  it('surfaces unmapped actionable clauses rather than reporting a false green pass', () => {
+    const base = createScopeBaseline(
+      analyzeBriefRequest('Accounting website with contact form and FAQ. Launch March 12, 2027.'),
+    );
+
+    // 1. Out-of-lexicon actionable additions are reported in unmappedClauses
+    const unmappedA = diffAgainstScopeBaseline(base, 'Add an in-browser DICOM X-ray slice viewer.');
+    expect(unmappedA.unmappedClauses.length).toBeGreaterThanOrEqual(1);
+    expect(unmappedA.unmappedClauses[0]).toMatch(/DICOM X-ray slice viewer/i);
+
+    const unmappedB = diffAgainstScopeBaseline(base, 'Add an MQTT temperature sensor telemetry stream.');
+    expect(unmappedB.unmappedClauses.length).toBeGreaterThanOrEqual(1);
+
+    // 2. Negative control: benign confirmation or greeting leaves unmappedClauses empty
+    expect(diffAgainstScopeBaseline(base, 'Sounds good, thanks!').unmappedClauses).toHaveLength(0);
+    expect(diffAgainstScopeBaseline(base, 'Confirmed contact form and March 12, 2027.').unmappedClauses).toHaveLength(0);
+  });
+
+  it('handles single-locked-date year-less confirmations and distinguishes WhatsApp/Drive transfers from feature additions', () => {
+    // 1. Year-less exact month/day matches single locked baseline date, but differing month/day or ambiguous target flags
+    const singleDateBase = createScopeBaseline(
+      analyzeBriefRequest('Clinic website with booking. Launch April 4, 2027.'),
+    );
+    expect(diffAgainstScopeBaseline(singleDateBase, 'April 4 works great!').findings).toHaveLength(0);
+    expect(diffAgainstScopeBaseline(singleDateBase, 'April 5 works great!').findings.some((f) => f.kind === 'changed_date')).toBe(true);
+
+    const decBase = createScopeBaseline(
+      analyzeBriefRequest('Clinic website with booking. Launch December 20, 2026.', {
+        referenceDate: new Date(2026, 11, 1),
+      }),
+    );
+    expect(
+      diffAgainstScopeBaseline(decBase, 'Can we aim for January 5?', {
+        referenceDate: new Date(2026, 11, 1),
+      }).findings.some((f) => f.kind === 'changed_date'),
+    ).toBe(true);
+
+    // 2. Transfer channel vs widget button, and client asset handoff vs logo design request
+    const portfolioBase = createScopeBaseline(
+      analyzeBriefRequest('Portfolio website with photo gallery and contact form.'),
+    );
+    expect(
+      diffAgainstScopeBaseline(portfolioBase, 'Please ping me updates on WhatsApp tomorrow.').hasCreep,
+    ).toBe(false);
+    expect(
+      diffAgainstScopeBaseline(portfolioBase, 'Just sent over our logo PNG via Drive.').hasCreep,
+    ).toBe(false);
+    expect(
+      diffAgainstScopeBaseline(portfolioBase, 'Please add WhatsApp chat to the site.').findings.some(
+        (f) => f.kind === 'new_scope',
+      ),
+    ).toBe(true);
+    expect(
+      diffAgainstScopeBaseline(portfolioBase, 'Please design a new logo for the site.').findings.some(
+        (f) => f.kind === 'new_scope',
+      ),
+    ).toBe(true);
   });
 });

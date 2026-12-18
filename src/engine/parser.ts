@@ -6,6 +6,7 @@ import {
 } from './blockers.ts';
 import { extractClaimsFromSegment } from './extract.ts';
 import type { ExtractedClaim } from './extract.ts';
+import { inspectHinglishClause } from './hinglish.ts';
 import { createSourceIndex, resolveQuoteSpan } from './quotes.ts';
 import type { SourceIndex } from './quotes.ts';
 import {
@@ -86,6 +87,8 @@ export function analyzeBriefRequest(
     const rawSegSpan = sourceIndex.mapNormRangeToRaw(seg.start, seg.end);
     const rawSegText = rawText.slice(rawSegSpan.start, rawSegSpan.end);
 
+    const segFlags = inspectHinglishClause(rawSegText);
+
     if (seg.isChatNoise) {
       coverage.push({
         id: `seg-${segIdx}`,
@@ -93,6 +96,7 @@ export function analyzeBriefRequest(
         start: rawSegSpan.start,
         end: rawSegSpan.end,
         isBullet: seg.isBullet,
+        flags: { hinglish: false, hinglishScore: 0, hinglishMarkers: [] },
         status: 'No requirement found',
         linkedItemIds: [],
         note: 'Chat metadata',
@@ -122,6 +126,7 @@ export function analyzeBriefRequest(
         end: rawSegSpan.end,
         isBullet: seg.isBullet,
         ...(seg.isSplitClause ? { isSplitClause: true } : {}),
+        flags: segFlags,
         status: 'No requirement found',
         linkedItemIds: [],
         note: isSectionHeading(seg.text) ? 'Section heading' : 'Greeting or closing',
@@ -167,6 +172,7 @@ export function analyzeBriefRequest(
       isBullet: seg.isBullet,
       ...(seg.isSplitClause ? { isSplitClause: true } : {}),
       ...(seg.uncertainSplit ? { uncertainSplit: true } : {}),
+      flags: segFlags,
       status: 'Unmapped: Review',
       linkedItemIds: [],
       ...(missingOwnerNote ? { note: missingOwnerNote } : {}),
@@ -194,6 +200,9 @@ export function analyzeBriefRequest(
   let hasPriorNonExcludedGoal = false;
   let hasPriorConfirmedWebsite = false;
 
+  const EXPLICIT_REPAIR_SEGMENT_RE =
+    /^\s*(?:actually\s*,?\s*)?(?:no\s*,?\s*wait|wait\s*,?\s*no|i\s+mean|actually\s*,?\s*sorry|sorry\s*,?\s*(?:keep|include|add))\b/i;
+
   for (const entry of extractedSegments) {
     const finalClaims =
       hasConfirmedExplicitDate && !entry.seg.uncertainSplit
@@ -202,6 +211,7 @@ export function analyzeBriefRequest(
           )
         : entry.claims;
 
+    const segHasExplicitRepair = EXPLICIT_REPAIR_SEGMENT_RE.test(entry.seg.text);
     const hasOtherClaimsInSegment = finalClaims.some((c) => c.cardId !== 'goal');
     const startsWithAnaphoricSite = /^\s*(?:the|this|our)\s+(?:web\s*site|site)\b/i.test(
       entry.seg.text,
@@ -227,6 +237,15 @@ export function analyzeBriefRequest(
         addedGoalInSeg = true;
         if (claim.key === 'site_website' && claim.status === 'Confirmed') {
           addedWebsiteInSeg = true;
+        }
+      }
+
+      if (segHasExplicitRepair && claim.key) {
+        // Explicit repair ("No wait keep X") supersedes earlier conflicting/retracted claims on the same key
+        for (let ci = candidates.length - 1; ci >= 0; ci -= 1) {
+          if (candidates[ci].key === claim.key) {
+            candidates.splice(ci, 1);
+          }
         }
       }
 

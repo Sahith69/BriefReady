@@ -255,10 +255,103 @@ export function shouldSkipLexiconMatch(
     ) {
       return true;
     }
+    if (
+      key === 'auth' &&
+      (matchedLower === 'accounts' || matchedLower === 'account') &&
+      FINANCIAL_OR_NON_AUTH_ACCOUNT_PREV.has(win.prevWord)
+    ) {
+      return true;
+    }
+    if (
+      key === 'maps' &&
+      (matchedLower === 'map' || matchedLower === 'maps') &&
+      (MAP_NON_LOCATION_PREV.has(win.prevWord) ||
+        MAP_VERB_OR_NON_UI_PREV.has(win.prevWord) ||
+        MAP_VERB_OR_NON_UI_NEXT.has(win.nextWord))
+    ) {
+      return true;
+    }
   }
 
   return false;
 }
+
+const FINANCIAL_OR_NON_AUTH_ACCOUNT_PREV = new Set([
+  'bank',
+  'savings',
+  'checking',
+  'investment',
+  'brokerage',
+  'merchant',
+  'email',
+  'social',
+  'media',
+  'ad',
+  'ads',
+  'advertising',
+  'chart',
+]);
+
+const MAP_NON_LOCATION_PREV = new Set([
+  'heat',
+  'site',
+  'road',
+  'mind',
+  'data',
+  'field',
+  'key',
+  'hash',
+  'memory',
+  'object',
+  'value',
+  'type',
+  'concept',
+  'journey',
+  'process',
+  'empathy',
+  'story',
+  'color',
+  'colour',
+  'capability',
+  'system',
+  'career',
+  'skill',
+  'curriculum',
+]);
+
+const MAP_VERB_OR_NON_UI_PREV = new Set([
+  'to',
+  'will',
+  'can',
+  'should',
+  'could',
+  'must',
+  'please',
+  'we',
+  'they',
+  'you',
+  'help',
+  'automatically',
+  'dynamically',
+]);
+
+const MAP_VERB_OR_NON_UI_NEXT = new Set([
+  'out',
+  'onto',
+  'each',
+  'every',
+  'user',
+  'users',
+  'data',
+  'field',
+  'fields',
+  'column',
+  'columns',
+  'role',
+  'roles',
+  'permission',
+  'permissions',
+]);
 
 const SOCIAL_MEDIA_TOOL_NEXT = new Set([
   'management',
@@ -581,6 +674,46 @@ export function scanMorphologicalFeatures(
       });
       break;
     }
+  }
+
+  // Guarded verb-object file upload patterns ("upload assignment PDFs", "upload their car with photos")
+  const VERB_OBJECT_UPLOAD_RE =
+    /\b(?:upload|attach|submit)\s+(?:(?:a|an|the|their|our|my|his|her|your|some|all|new|existing|user|student|customer|assignment|car|vehicle)\s+){0,2}(?:files?|pdfs?|resumes?|cvs?|documents?|docs?|assignments?|prescriptions?|receipts?|photos?|images?|pictures?)\b|\bupload\s+(?:their|our|your|a|an|the)\s+(?:car|vehicle|work|files?)\s+with\s+photos?\b/gi;
+  const CLIENT_CONTENT_UPLOAD_GUARD_RE =
+    /\b(?:we|i|our\s+team|the\s+client|client)(?:'ll|'re|\s+will|\s+can)?\s+upload\b/i;
+  const NON_FEATURE_ATTACH_GUARD_RE =
+    /\bto\s+(?:the\s+|an?\s+|your\s+|my\s+)?e?-?mail\b|\bupload\s+(?:speed|time|limit|size|bandwidth)\b/i;
+
+  for (const um of segText.matchAll(VERB_OBJECT_UPLOAD_RE)) {
+    const start = um.index ?? 0;
+    const end = start + um[0].length;
+    if (hasOverlappingSpan(claimedSpans, start, end)) {
+      continue;
+    }
+    const leftCtx = segText.slice(Math.max(0, start - 24), end);
+    const rightCtx = segText.slice(start, Math.min(segText.length, end + 28));
+    if (
+      CLIENT_CONTENT_UPLOAD_GUARD_RE.test(leftCtx) ||
+      NON_FEATURE_ATTACH_GUARD_RE.test(rightCtx)
+    ) {
+      continue;
+    }
+    const sig = 'file_upload|Confirmed|Included';
+    if (seenSignatures.has(sig)) {
+      continue;
+    }
+    seenSignatures.add(sig);
+    results.push({
+      cardId: 'features',
+      key: 'file_upload',
+      text: 'File / document upload',
+      status: 'Confirmed',
+      scopeTag: 'Included',
+      quote: um[0],
+      resolvesKeys: ['features', 'file_upload'],
+      start,
+      end,
+    });
   }
 
   return results;

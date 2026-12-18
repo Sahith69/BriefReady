@@ -52,6 +52,12 @@ export interface ScopeCard {
   builderGuess?: string;
 }
 
+export interface ClauseFlags {
+  hinglish: boolean;
+  hinglishScore: number;
+  hinglishMarkers: string[];
+}
+
 export interface SentenceCoverage {
   id: string;
   text: string;
@@ -60,14 +66,27 @@ export interface SentenceCoverage {
   isBullet: boolean;
   isSplitClause?: boolean;
   uncertainSplit?: boolean;
+  flags?: ClauseFlags;
   status: SentenceStatus;
   linkedItemIds: string[];
   note?: string;
 }
 
+export interface AnalyzedClause {
+  id: string;
+  text: string;
+  start: number;
+  end: number;
+  flags: ClauseFlags;
+  items: BriefItem[];
+}
+
+export type ChecklistItemKind = 'deliverable' | 'exclusion' | 'constraint';
+
 export interface ChecklistItem {
   id: string;
   cardId: CardId;
+  kind?: ChecklistItemKind;
   text: string;
   checked: boolean;
   status: 'Confirmed' | 'To be confirmed';
@@ -119,6 +138,7 @@ export interface ScopeConflict {
   resolutionHistory?: ConflictResolutionRecord[];
   confirmationDraft?: string;
   clientInformed?: boolean;
+  clientInformedAt?: string;
   originalItemSnapshot?: BriefItem;
 }
 
@@ -164,6 +184,8 @@ export interface ReplyLedgerConflict {
   summary: string;
   resolvedAction?: ConflictResolutionAction;
   resolutionHistory?: ConflictResolutionRecord[];
+  clientInformed?: boolean;
+  clientInformedAt?: string;
 }
 
 export interface KeptLintWarningRecord {
@@ -194,6 +216,7 @@ export interface BriefAnalysis {
   cards: Record<CardId, ScopeCard>;
   items: BriefItem[];
   coverage: SentenceCoverage[];
+  clauses?: AnalyzedClause[];
   checklist: ChecklistItem[];
   questions: ClientQuestion[];
   conflicts: ScopeConflict[];
@@ -218,7 +241,10 @@ export interface ScopeBaselineItem {
 export interface ScopeBaseline {
   id: string;
   version?: number;
+  contentHash?: string;
+  importedFromVersion?: number;
   supersedesBaselineId?: string;
+  lockedWithUninformedConflicts?: number;
   lockedAt: string;
   included: ScopeBaselineItem[];
   excluded: ScopeBaselineItem[];
@@ -280,6 +306,7 @@ export interface ScopeCreepDiffResult {
   messageText: string;
   baselineVersion?: number;
   findings: ScopeCreepFinding[];
+  unmappedClauses: string[];
   hasCreep: boolean;
   hasUnclearShift: boolean;
   combinedReply: string;

@@ -4,6 +4,7 @@ import {
   CARD_ORDER,
   analyzeBriefRequest,
   createScopeBaseline,
+  partitionChecklistItems,
   resolveProjectMode,
   setCardBuilderGuess,
   summarizeBaselineCounts,
@@ -268,6 +269,15 @@ describe('SpecBench 20-Proposal External Dataset Evaluation', () => {
         const withGuess = setCardBuilderGuess(a, cid, 'Tentative builder note');
         expect(withGuess.cards[cid].readiness).not.toBe('Settled');
       }
+
+      const { deliverables, notInScope, constraints } = partitionChecklistItems(a.checklist);
+      expect(deliverables.every((c) => c.kind === 'deliverable')).toBe(true);
+      expect(
+        deliverables.every((c) => c.scopeTag !== 'Excluded' && c.scopeTag !== 'Deferred'),
+      ).toBe(true);
+      expect(notInScope.every((c) => c.kind === 'exclusion')).toBe(true);
+      expect(constraints.every((c) => c.kind === 'constraint')).toBe(true);
+      expect(deliverables.length + notInScope.length + constraints.length).toBe(a.checklist.length);
     }
   });
 });

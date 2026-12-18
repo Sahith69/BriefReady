@@ -57,13 +57,21 @@ function isAmbiguousNegationClause(clauseText: string): boolean {
   if (!NEGATED_PREFIX_RE.test(clauseText) || /[,;]/.test(clauseText)) {
     return false;
   }
+  const prefixMatch = NEGATED_PREFIX_RE.exec(clauseText);
+  if (prefixMatch && /^(?:exclude|skip|omit|avoid)\b/i.test(prefixMatch[0].trim())) {
+    return false;
+  }
   const body = clauseText.replace(NEGATED_PREFIX_RE, '').trim();
   const conjMatch = /^(.+?)\s+(or|and)\s+(.+)$/i.exec(body);
   if (!conjMatch) {
     return false;
   }
   const left = conjMatch[1].trim();
+  const conj = conjMatch[2].toLowerCase();
   const right = conjMatch[3].trim();
+  if (conj === 'and' && /^(?:a|an|the)\b/i.test(right)) {
+    return false;
+  }
   // Explicit repeated negation ("skip blog and skip e-commerce") or explicit positive verb ("without blog and add gallery") is unambiguous
   if (
     /^(?:no|not|skip|without|exclude|avoid|never|don't|do\s+not)\b/i.test(right) ||
@@ -174,11 +182,16 @@ export function splitMessyChatSegments(segments: TextSegment[]): SplitSegment[] 
         if (/\b(?:launch(?:ing)?|go\s+live|live)\s*$/i.test(tailBefore) && /^(?:by|on|before)\b/i.test(headAfter)) {
           continue;
         }
-        // Do not split "<feature> in phase 2" / "<feature> as a v2" away from its deferral cue
+        // Do not split "<feature> in phase 2" / "<feature> as a v2" or Hinglish "<feature> phase 2 mein"
         if (
           /^(?:phase\s*2|v2)\b/i.test(headAfter) &&
-          /\b(?:in|for|as|as\s+a|can\s+be\s+a|be\s+a|during)\s*$/i.test(tailBefore)
+          (/\b(?:in|for|as|as\s+a|can\s+be\s+a|be\s+a|during)\s*$/i.test(tailBefore) ||
+            /^(?:phase\s*2|v2)\s+(?:mein|me|ke\s+liye)\b/i.test(headAfter))
         ) {
+          continue;
+        }
+        // Do not split Hinglish SOV trailing verbs like "live chat skip karo"
+        if (/^skip\s+(?:kar(?:o|na|ni|ne|enge|unga|ungi|oon)|mat|nahi)\b/i.test(headAfter)) {
           continue;
         }
         // Do not split generic opener "hey need a project by <date>" when there is only 1 clause cue

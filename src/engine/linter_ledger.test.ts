@@ -621,10 +621,56 @@ describe('Improvement 1: Live Edit Linter & Multi-Reply Ledger', () => {
     console.info(`[VARIANT 8] Create an account page for the bakery owner -> [${v8.map((w) => w.kind).join(',') || 'none'}]`);
     expect(v8.some((w) => w.kind === 'readds_excluded')).toBe(true);
 
-    // 9. "Verify blog comments are off" -> verify phrase touching excluded blog, must warn readds_excluded
+    // 9. "Verify blog comments are off" -> negative restatement ("are off") classified by shared polarity as supporting the exclusion
     const v9 = lintScopeEdit('Verify blog comments are off', base, { targetCardId: 'features' });
     console.info(`[VARIANT 9] Verify blog comments are off -> [${v9.map((w) => w.kind).join(',') || 'none'}]`);
-    expect(v9.some((w) => w.kind === 'readds_excluded')).toBe(true);
+    expect(v9.some((w) => w.kind === 'readds_excluded')).toBe(false);
+
+    // 10. Mixed inclusion + exclusion & negative restatements cleanly evaluate per-clause polarity
+    const v10 = lintScopeEdit('Online ordering enabled; blog excluded per client', base, { targetCardId: 'features' });
+    expect(v10.some((w) => w.kind === 'readds_excluded')).toBe(false);
+    const v11 = lintScopeEdit('Confirm user login routes are not included', base, { targetCardId: 'features' });
+    expect(v11.some((w) => w.kind === 'readds_excluded')).toBe(false);
+
+    // 11. Latest-turn wins with reversal: turn 2 exclusion makes edit warn; turn 3 re-inclusion makes edit clean
+    let chain = analyzeBriefRequest('Need a SaaS landing page with contact form and live chat.');
+    chain = applyClientReply(chain, 'Actually drop the live chat widget.');
+    expect(
+      lintScopeEdit('Contact form and live chat widget', chain, { targetCardId: 'features' }).some(
+        (w) => w.kind === 'readds_excluded',
+      ),
+    ).toBe(true);
+    chain = applyClientReply(chain, 'Sorry, keep live chat back in.');
+    expect(
+      lintScopeEdit('Contact form and live chat widget', chain, { targetCardId: 'features' }).some(
+        (w) => w.kind === 'readds_excluded',
+      ),
+    ).toBe(false);
+
+    // 12. Determiner "no accounts and a blog" excludes accounts while keeping "a blog" Included
+    const detBoundary = analyzeBriefRequest('No accounts and a blog');
+    expect(detBoundary.items.find((i) => i.key === 'auth')?.scopeTag).toBe('Excluded');
+    expect(detBoundary.items.find((i) => i.key === 'blog')?.scopeTag).toBe('Included');
+
+    // 13. Builder Guess skips general style vague warnings ("simple") while keeping TBD/stuff/whatever & negative control
+    expect(
+      lintScopeEdit('Suggest a simple 1-page landing page', chain, {
+        targetCardId: 'features',
+        isBuilderGuess: true,
+      }).some((w) => w.kind === 'adds_vague_wording'),
+    ).toBe(false);
+    expect(
+      lintScopeEdit('Add cool stuff TBD', chain, {
+        targetCardId: 'features',
+        isBuilderGuess: true,
+      }).some((w) => w.kind === 'adds_vague_wording'),
+    ).toBe(true);
+    expect(
+      lintScopeEdit('Build a simple fast homepage', chain, {
+        targetCardId: 'goal',
+        isBuilderGuess: false,
+      }).some((w) => w.kind === 'adds_vague_wording'),
+    ).toBe(true);
   });
 
   it('avoids false alarms on lexicon-adjacent phrasing (hours, grid, email, review)', () => {

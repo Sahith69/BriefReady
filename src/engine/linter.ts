@@ -5,7 +5,7 @@ import {
   GOAL_LEXICON_SCANNER,
   VAGUE_LEXICON_SCANNER,
 } from './lexicon.ts';
-import { classifyPolarity, inspectExplicitDate } from './rules.ts';
+import { classifyPolarity, inspectExplicitDate, splitScopeClauses } from './rules.ts';
 import { normalizeTypoText } from './typo.ts';
 import type {
   BriefAnalysis,
@@ -577,9 +577,13 @@ const BUDGET_REGEX =
   /(₹|rs\.?|inr|\$|usd|€|eur|£|gbp)\s*([\d,]+(?:\.\d+)?)(?:\s*([kKmM])\b)?|([\d,]+(?:\.\d+)?)(?:\s*([kKmM]))?\s*(rupees|dollars|euros|pounds|usd|inr|eur|gbp|rs\.?)\b/i;
 const DURATION_CAP_REGEX =
   /\b(?:within|no\s+later\s+than|not\s+later\s+than|in\s+under|inside|under|max(?:imum)?|by)\s+\d+(?:\s+(?:working|business|calendar))?\s*(?:day|days|week|weeks|month|months)\b/i;
-const EXTRA_LINT_VAGUE_REGEX = /\b(?:engaging|nice|polished|sleek|intuitive|seamless|minimalist|contemporary)\b/gi;
+const EXTRA_LINT_VAGUE_REGEX = /\b(?:engaging|nice|polished|sleek|intuitive|seamless|minimalist|contemporary|tbd|still\s+open|budget\s+(?:is\s+)?flexible|timeline\s+(?:is\s+)?flexible|stuff|whatever(?:\s+else)?)\b/gi;
+const BUILDER_GUESS_PLACEHOLDER_VAGUE_REGEX =
+  /\b(?:tbd|still\s+open|budget\s+(?:is\s+)?flexible|timeline\s+(?:is\s+)?flexible|stuff|whatever(?:\s+else)?)\b/gi;
+const STATUS_PLACEHOLDER_CLAUSE_RE =
+  /^(?:(?:no\s+(?:launch\s+date|target\s+date|date|budget|timeline|features?|scope)\s+(?:confirmed|decided|set|finalized)\s*(?:yet)?)|(?:awaiting|waiting\s+(?:on|for)|pending)\s+(?:the\s+)?client(?:'s)?\s+(?:confirmation|input|feedback|approval|reply|decision|details?)|to\s+be\s+confirmed(?:\s+by\s+(?:the\s+)?client)?|client\s+to\s+confirm)$/i;
 const NEGATED_CHUNK_REGEX =
-  /^(?:[a-z,'-]+\s+){0,6}?(?:no|not|without|never(?:\s+(?:add|include|allow|build|have))?|don't\s+add|do\s+not\s+add|dont\s+add|exclude|skip|hold\s+off\s+on|leave\s+out|won't\s+be\s+taking|don't\s+need|do\s+not\s+need|don't\s+want|do\s+not\s+want|rather\s+not(?:\s+have)?|won't\s+have|not\s+worried\s+about|avoid)\s+(.+)$/i;
+  /^(?:[a-z,'-]+\s+){0,6}?(?:no|not|without|never(?:\s+(?:add|include|allow|build|have))?|don't\s+add|do\s+not\s+add|dont\s+add|exclude|skip|drop|remove|hold\s+off\s+on|leave\s+out|won't\s+be\s+taking|don't\s+need|do\s+not\s+need|don't\s+want|do\s+not\s+want|rather\s+not(?:\s+have)?|won't\s+have|not\s+worried\s+about|avoid)\s+(.+)$/i;
 const EXPLICIT_DATE_IN_TEXT_REGEX =
   /(?:\b\d{4}-\d{1,2}-\d{1,2}\b|\b\d{1,2}\/\d{1,2}(?:\/\d{2,4})?\b|\b\d{1,2}\s+(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)(?:\s+\d{4})?\b|\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+\d{1,2}(?:st|nd|rd|th)?(?:,?\s+\d{4})?\b)/i;
 
@@ -651,6 +655,8 @@ interface DetectedConcept {
   concept: string;
   label: string;
   matchedPhrase: string;
+  index?: number;
+  end?: number;
 }
 
 const CONCEPT_SEMANTIC_PATTERNS: ReadonlyArray<readonly [string, RegExp]> = [
@@ -704,18 +710,16 @@ const CONCEPT_BY_NAME = new Map(
   SUPPORTED_LINT_CONCEPT_GROUPS.map((g) => [g.concept, g]),
 );
 
-export function detectConceptsInText(rawText: string): DetectedConcept[] {
-  const found = new Map<string, DetectedConcept>();
-  const text = normalizeTypoText(rawText);
-  const normalized = normalizeText(text);
-  if (!normalized) {
-    return [];
-  }
-
-  // 1. Scan via curated lexicon scanners (skipping negated/non-software/bank-login matches)
-  for (const m of FEATURE_LEXICON_SCANNER.scan(text)) {
+function registerLexiconConceptHits(
+  scanner: typeof FEATURE_LEXICON_SCANNER | typeof GOAL_LEXICON_SCANNER,
+  kind: 'feature' | 'goal',
+  text: string,
+  normalized: string,
+  found: Map<string, DetectedConcept>,
+): void {
+  for (const m of scanner.scan(text)) {
     const win = extractTokenWindow(text, m.index, m.end);
-    if (shouldSkipLexiconMatch('feature', m.meta.key, win)) {
+    if (shouldSkipLexiconMatch(kind, m.meta.key, win)) {
       continue;
     }
     if (m.meta.key === 'auth' && win.prevWord === 'bank') {
@@ -756,47 +760,24 @@ export function detectConceptsInText(rawText: string): DetectedConcept[] {
         concept: group.concept,
         label: group.label,
         matchedPhrase: m.matched,
+        index: m.index,
+        end: m.end,
       });
     }
+  }
+}
+
+export function detectConceptsInText(rawText: string): DetectedConcept[] {
+  const found = new Map<string, DetectedConcept>();
+  const text = normalizeTypoText(rawText);
+  const normalized = normalizeText(text);
+  if (!normalized) {
+    return [];
   }
 
-  for (const m of GOAL_LEXICON_SCANNER.scan(text)) {
-    const win = extractTokenWindow(text, m.index, m.end);
-    if (shouldSkipLexiconMatch('goal', m.meta.key, win)) {
-      continue;
-    }
-    if (m.meta.key === 'auth' && win.prevWord === 'bank') {
-      continue;
-    }
-    if (m.meta.key === 'api_integrations' && win.prevWord === 'social') {
-      continue;
-    }
-    if (
-      m.meta.key === 'subscription_billing' &&
-      /\b(?:membership|pricing)\b/i.test(m.matched) &&
-      !/\b(?:pay(?:ment|ing|s)?|bill(?:ing)?|charge|checkout|credit|card|stripe|paypal|recurring)\b/i.test(
-        normalized,
-      )
-    ) {
-      continue;
-    }
-    if (
-      m.meta.key === 'logo' &&
-      /\blogo\s+(?:colou?rs?|palette|size|placement|spacing|font)\b/i.test(
-        normalized,
-      )
-    ) {
-      continue;
-    }
-    const group = KEY_TO_CONCEPT.get(m.meta.key.toLowerCase());
-    if (group && !found.has(group.concept)) {
-      found.set(group.concept, {
-        concept: group.concept,
-        label: group.label,
-        matchedPhrase: m.matched,
-      });
-    }
-  }
+  // 1. Scan via curated lexicon scanners (skipping negated/non-software/bank-login matches)
+  registerLexiconConceptHits(FEATURE_LEXICON_SCANNER, 'feature', text, normalized, found);
+  registerLexiconConceptHits(GOAL_LEXICON_SCANNER, 'goal', text, normalized, found);
 
   // 2. Scan concept-group semantic regexes and extra phrases
   for (const [conceptName, pattern] of CONCEPT_SEMANTIC_PATTERNS) {
@@ -808,6 +789,8 @@ export function detectConceptsInText(rawText: string): DetectedConcept[] {
           concept: group.concept,
           label: group.label,
           matchedPhrase: m[0],
+          index: m.index,
+          end: m.index + m[0].length,
         });
       }
     }
@@ -817,16 +800,16 @@ export function detectConceptsInText(rawText: string): DetectedConcept[] {
     if (found.has(group.concept)) {
       continue;
     }
-    if (
-      group.concept === 'auth' &&
-      /\b(?:user|member|customer|owner|account)\s+sign[- ]?up\b|\bsign[- ]?up\s+(?:for\s+(?:an?\s+)?account|login|portal)\b/i.test(
-        normalized,
-      )
-    ) {
+    const signupMatch = /\b(?:user|member|customer|owner|account)\s+sign[- ]?up\b|\bsign[- ]?up\s+(?:for\s+(?:an?\s+)?account|login|portal)\b/i.exec(
+      text,
+    );
+    if (group.concept === 'auth' && signupMatch) {
       found.set(group.concept, {
         concept: group.concept,
         label: group.label,
         matchedPhrase: 'account sign-up',
+        index: signupMatch.index,
+        end: signupMatch.index + signupMatch[0].length,
       });
       continue;
     }
@@ -848,10 +831,13 @@ export function detectConceptsInText(rawText: string): DetectedConcept[] {
         continue;
       }
       if (containsWholePhrase(normalized, phrase)) {
+        const hitIdx = text.toLowerCase().indexOf(phrase.toLowerCase());
         found.set(group.concept, {
           concept: group.concept,
           label: group.label,
           matchedPhrase: phrase,
+          index: hitIdx >= 0 ? hitIdx : 0,
+          end: (hitIdx >= 0 ? hitIdx : 0) + phrase.length,
         });
         break;
       }
@@ -1087,7 +1073,7 @@ const LOCAL_NEGATION_CLAUSE_RE =
 const NON_EXCLUSION_NEGATED_IDIOM_RE = /^(?:no\s+(?:problem|worries|rush)|not\s+sure)\b/i;
 
 const OFFLINE_MANUAL_CHANNEL_RE =
-  /\b(?:phone[- ]only|only\s+(?:by|via|on|over)\s+phone|(?:booking|scheduling|appointments?|chat|support|orders?)\s+(?:handled|managed|done|taken|answered|supported|only)?\s*(?:only\s+)?(?:by|via|over)\s+(?:phone|telephone|email|e-mail|in\s+person)|(?:handled|done|managed|scheduled|booked|taken|answered|supported|contacted)\s+(?:only\s+)?(?:by|via|over)\s+(?:phone|telephone|email|e-mail|in\s+person|walk[- ]?in)|(?:by|via|over)\s+(?:phone|email)\s+only|email[- ]only|only\s+(?:by|via)\s+email|offline[- ]only|manual(?:ly)?\s+only|front\s+desk\s+(?:schedules|books|handles)\s+by\s+phone|no\s+online\s+(?:booking|scheduling|appointments?|chat|support))\b/i;
+  /\b(?:phone[- ]only|only\s+(?:by|via|on|over)\s+phone|(?:booking|scheduling|appointments?|chat|support|orders?)\s+(?:handled|managed|done|taken|answered|supported|only)?\s*(?:only\s+)?(?:by|via|over)\s+(?:phone|telephone|email|e-mail|in\s+person)|(?:handled|done|managed|scheduled|booked|taken|answered|supported|contacted)\s+(?:only\s+)?(?:by|via|over)\s+(?:phone|telephone|email|e-mail|in\s+person|walk[- ]?in)|(?:by|via|over)\s+(?:phone|email)\s+only|email[- ]only|only\s+(?:by|via)\s+email|offline[- ]only|offline\s+(?:[a-z]+\s+){0,2}(?:billing|invoic(?:e|es|ing)|payments?)|manual(?:ly)?\s+only|front\s+desk\s+(?:schedules|books|handles)\s+by\s+phone|no\s+online\s+(?:booking|scheduling|appointments?|chat|support|payments?))\b/i;
 
 const POSITIVE_DIGITAL_FEATURE_RE =
   /\b(?:online\s+(?:booking|scheduling|appointments?|checkout|ordering)|live\s+chat\s+(?:widget|tool|plugin)|chat\s*bot|automated\s+(?:booking|scheduling|chat)|self[- ]service\s+(?:booking|portal|scheduling))\b/i;
@@ -1097,6 +1083,7 @@ const OFFLINE_ALTERNATIVE_CONCEPTS = new Set([
   'chat',
   'contact_form',
   'ecommerce',
+  'payments',
 ]);
 
 /**
@@ -1137,7 +1124,16 @@ function isLocallyNegatedClause(clause: string): boolean {
   if (!norm || NON_EXCLUSION_NEGATED_IDIOM_RE.test(norm)) {
     return false;
   }
-  return LOCAL_NEGATION_CLAUSE_RE.test(norm);
+  if (LOCAL_NEGATION_CLAUSE_RE.test(norm)) {
+    return true;
+  }
+  const concepts = detectConceptsInText(norm);
+  if (concepts.length > 0) {
+    return concepts.every(
+      (c) => classifyPolarity(norm, c.index ?? norm.length).scopeTag === 'Excluded',
+    );
+  }
+  return classifyPolarity(norm, norm.length).scopeTag === 'Excluded';
 }
 
 /**
@@ -1214,8 +1210,7 @@ function extractPositiveEditClauses(
     .replace(/\?+$/, '')
     .trim();
 
-  const rawClauses = cleaned
-    .split(/(?:[;.]+\s+|,?\s+(?:oh\s+)?and\s+(?:also|then)\s+|\s+and\s+(?:also|then)\s+|,\s+then\s+|,\s+oh\s+and\s+|\s+plus\s+)/i)
+  const rawClauses = splitScopeClauses(cleaned)
     .flatMap(splitCommaExclusionBoundaries)
     .map((c) =>
       c
@@ -1422,6 +1417,52 @@ export function getClientNegatedClauses(analysis: BriefAnalysis): Array<{
       if (isSupersededByAdoptedReply(analysis, msg.id, quote, phrase)) {
         continue;
       }
+      // If a strictly later client message explicitly re-includes the same concept/phrase
+      // (without a kept_original lock on that conflict), latest turn wins.
+      const msgIdx = analysis.messages.findIndex((m) => m.id === msg.id);
+      const negFeatureText = stripConditionalSuffix(quote);
+      const negConcepts = detectConceptsInText(negFeatureText);
+      const laterKeptOriginalLocked = analysis.conflicts.some(
+        (c) =>
+          c.resolvedAction === 'kept_original' &&
+          c.originalMessageId === msg.id &&
+          negConcepts.some((nc) => nc.concept === KEY_TO_CONCEPT.get(c.key.toLowerCase())?.concept),
+      );
+      let reIncludedInLaterTurn = false;
+      if (!laterKeptOriginalLocked && msgIdx >= 0) {
+        for (let j = msgIdx + 1; j < analysis.messages.length; j += 1) {
+          const laterText = normalizeTypoText(analysis.messages[j].text);
+          if (isBatchSkipMessage(laterText, analysis.messages[j].id)) {
+            continue;
+          }
+          for (const clause of splitScopeClauses(laterText)) {
+            const cNorm = normalizeTypoText(clause);
+            const hits = detectConceptsInText(cNorm);
+            for (const h of hits) {
+              const pol = classifyPolarity(cNorm, h.index ?? cNorm.length);
+              if (
+                pol.status === 'Confirmed' &&
+                pol.scopeTag === 'Included' &&
+                negConcepts.some(
+                  (nc) =>
+                    nc.concept === h.concept &&
+                    !isDisjointSpecificSubchannel(nc.concept, quote, clause),
+                )
+              ) {
+                reIncludedInLaterTurn = true;
+              } else if (
+                pol.scopeTag === 'Excluded' &&
+                negConcepts.some((nc) => nc.concept === h.concept)
+              ) {
+                reIncludedInLaterTurn = false;
+              }
+            }
+          }
+        }
+      }
+      if (reIncludedInLaterTurn) {
+        continue;
+      }
       results.push({ quote, phrase, messageId: msg.id });
     }
   }
@@ -1498,6 +1539,9 @@ function matchesClientCorpus(
   if (tokens.length === 0 && /^(?:confirm|clarify|verify|check)\b/i.test(normEdit)) {
     return true;
   }
+  if (STATUS_PLACEHOLDER_CLAUSE_RE.test(normEdit.replace(/[.;!?]+$/, '').trim())) {
+    return true;
+  }
   const tokenInCorpus = (t: string): boolean => {
     if (normCorpus.includes(t)) return true;
     const stem = t.replace(/(?:able|ings?|s)$/, '');
@@ -1563,7 +1607,10 @@ export function lintScopeEdit(
     const seenReaddKeys = new Set<string>();
 
     for (const clauseText of clausesToScan) {
-      const editConcepts = detectConceptsInText(clauseText);
+      const clauseNorm = normalizeTypoText(clauseText);
+      const editConcepts = detectConceptsInText(clauseText).filter(
+        (ec) => classifyPolarity(clauseNorm, ec.index ?? clauseNorm.length).scopeTag !== 'Excluded',
+      );
 
       for (const ex of excludedItems) {
         const exClause = getEnclosingClauseForItem(ex, analysis);
@@ -1630,6 +1677,11 @@ export function lintScopeEdit(
         // Direct quote/key fallback when excluded item doesn't map to a concept group
         const exClean = normalizeText(ex.text.replace(/^excluded:\s*/i, ''));
         if (exClean.length >= 4 && containsWholePhrase(normalizeText(clauseText), exClean)) {
+          const normEdit = normalizeText(clauseText);
+          const hitIdx = normEdit.indexOf(exClean);
+          if (classifyPolarity(normEdit, hitIdx >= 0 ? hitIdx : 0).scopeTag === 'Excluded') {
+            continue;
+          }
           const quote = ex.quote ?? ex.text;
           const msgLabel = messageLabelFor(analysis, ex.sourceMessageId);
           warnings.push({
@@ -1678,6 +1730,10 @@ export function lintScopeEdit(
           }
           const negClean = normalizeText(neg.phrase);
           if (negClean.length >= 5 && containsWholePhrase(normEditText, negClean)) {
+            const hitIdx = normEditText.indexOf(negClean);
+            if (classifyPolarity(normEditText, hitIdx >= 0 ? hitIdx : 0).scopeTag === 'Excluded') {
+              continue;
+            }
             const msgLabel = messageLabelFor(analysis, neg.messageId);
             warnings.push({
               id: `lint-readd-clause-raw-${negClean.slice(0, 20)}`,
@@ -1776,29 +1832,32 @@ export function lintScopeEdit(
   }
 
   // 3. Check for vague wording added in non-Excluded edits
+  // Builder Guess quarantine only flags empty/unresolved placeholders (TBD/stuff/whatever) + custom vague words
   if (!effectiveExcluded && options?.targetStatus !== 'Missing') {
     let addedVague = false;
-    for (const vm of VAGUE_LEXICON_SCANNER.scan(trimmed)) {
-      const win = extractTokenWindow(trimmed, vm.index, vm.end);
-      if (
-        shouldSkipLexiconMatch('vague', `vague:${vm.meta.term}`, win) ||
-        win.prevWord === 'no' ||
-        win.prevWord === 'not' ||
-        win.prevWord === 'without' ||
-        win.prevWord2 === 'not'
-      ) {
-        continue;
+    if (!options?.isBuilderGuess) {
+      for (const vm of VAGUE_LEXICON_SCANNER.scan(trimmed)) {
+        const win = extractTokenWindow(trimmed, vm.index, vm.end);
+        if (
+          shouldSkipLexiconMatch('vague', `vague:${vm.meta.term}`, win) ||
+          win.prevWord === 'no' ||
+          win.prevWord === 'not' ||
+          win.prevWord === 'without' ||
+          win.prevWord2 === 'not'
+        ) {
+          continue;
+        }
+        warnings.push({
+          id: `lint-vague-${vm.meta.term}`,
+          kind: 'adds_vague_wording',
+          severity: 'warning',
+          title: 'Adds vague wording',
+          message: `Uses unspecific wording "${vm.matched}" — clarify measurable criteria or keep as Builder guess.`,
+          matchedKey: `vague:${vm.meta.term}`,
+        });
+        addedVague = true;
+        break;
       }
-      warnings.push({
-        id: `lint-vague-${vm.meta.term}`,
-        kind: 'adds_vague_wording',
-        severity: 'warning',
-        title: 'Adds vague wording',
-        message: `Uses unspecific wording "${vm.matched}" — clarify measurable criteria or keep as Builder guess.`,
-        matchedKey: `vague:${vm.meta.term}`,
-      });
-      addedVague = true;
-      break;
     }
     if (!addedVague && polarity.scopeTag !== 'Excluded') {
       const findUnnegatedMatch = (re: RegExp): string | null => {
@@ -1825,7 +1884,9 @@ export function lintScopeEdit(
         return null;
       };
 
-      const extraMatched = findUnnegatedMatch(EXTRA_LINT_VAGUE_REGEX);
+      const extraMatched = findUnnegatedMatch(
+        options?.isBuilderGuess ? BUILDER_GUESS_PLACEHOLDER_VAGUE_REGEX : EXTRA_LINT_VAGUE_REGEX,
+      );
       if (extraMatched) {
         const term = extraMatched.toLowerCase();
         warnings.push({
@@ -1882,11 +1943,12 @@ export function lintScopeEdit(
     )
   ) {
     const hasClientMessages = analysis.messages.some((m) => m.text.trim().length > 0);
-    const unquotedCheckText =
+    const positiveList =
       positiveClauses.length > 0 && positiveClauses.join(', ').length < repairedTrimmed.length
-        ? positiveClauses.join(', ')
-        : trimmed;
-    if (hasClientMessages && !matchesClientCorpus(unquotedCheckText, analysis)) {
+        ? positiveClauses
+        : [trimmed];
+    const allMatched = positiveList.every((cl) => matchesClientCorpus(cl, analysis));
+    if (hasClientMessages && !allMatched) {
       warnings.push({
         id: `lint-unquoted-${normalizeText(trimmed).slice(0, 24)}`,
         kind: 'unquoted_scope',
