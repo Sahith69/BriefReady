@@ -149,6 +149,8 @@ const FROZEN_SET_2 = frozenBlind2Raw as FrozenBlind2Dataset;
 const REAL_CHATS = frozenRealRaw as RealChatsDataset;
 
 describe('Frozen Blind Set #2 (Hinglish, voice-notes, multi-turn, abstain + anonymized real chats, untuned)', () => {
+  const FROZEN_SET_2_REF_DATE = new Date('2026-12-18T00:00:00Z');
+
   it('verifies canonical SHA-256 hashes and exact stratum sizes of Blind Set #2 and Real Chats', async () => {
     const sha2 = await computeCanonicalSha256(FROZEN_SET_2);
     const shaReal = await computeCanonicalSha256(REAL_CHATS);
@@ -172,9 +174,13 @@ describe('Frozen Blind Set #2 (Hinglish, voice-notes, multi-turn, abstain + anon
     const misses: string[] = [];
 
     for (const tc of FROZEN_SET_2.extractionCases) {
-      let analysis = analyzeBriefRequest(tc.input);
+      let analysis = analyzeBriefRequest(tc.input, {
+        referenceDate: FROZEN_SET_2_REF_DATE,
+      });
       for (const reply of tc.replies ?? []) {
-        analysis = applyClientReply(analysis, reply);
+        analysis = applyClientReply(analysis, reply, {
+          referenceDate: FROZEN_SET_2_REF_DATE,
+        });
       }
 
       const { deliverables, notInScope, constraints } = partitionChecklistItems(analysis.checklist);
@@ -273,9 +279,13 @@ describe('Frozen Blind Set #2 (Hinglish, voice-notes, multi-turn, abstain + anon
     const misses: string[] = [];
 
     for (const tc of FROZEN_SET_2.lintCases) {
-      let analysis = analyzeBriefRequest(tc.request);
+      let analysis = analyzeBriefRequest(tc.request, {
+        referenceDate: FROZEN_SET_2_REF_DATE,
+      });
       for (const reply of tc.replies ?? []) {
-        analysis = applyClientReply(analysis, reply);
+        analysis = applyClientReply(analysis, reply, {
+          referenceDate: FROZEN_SET_2_REF_DATE,
+        });
       }
 
       const editingItemId = pickDeadlineEditingItemId(analysis, tc);
@@ -336,15 +346,21 @@ describe('Frozen Blind Set #2 (Hinglish, voice-notes, multi-turn, abstain + anon
     const misses: string[] = [];
 
     for (const tc of FROZEN_SET_2.creepCases) {
-      let analysis = analyzeBriefRequest(tc.baselineRequest);
+      let analysis = analyzeBriefRequest(tc.baselineRequest, {
+        referenceDate: FROZEN_SET_2_REF_DATE,
+      });
       for (const reply of tc.baselineReplies ?? []) {
-        analysis = applyClientReply(analysis, reply);
+        analysis = applyClientReply(analysis, reply, {
+          referenceDate: FROZEN_SET_2_REF_DATE,
+        });
       }
       const baseline = createScopeBaseline(analysis, { lockedAt: '2026-12-18T12:00:00.000Z' });
       const receipt = formatScopeReceipt(baseline);
       expect(receipt).toContain('LOCKED SCOPE RECEIPT');
 
-      const diff = diffAgainstScopeBaseline(baseline, tc.followupMessage);
+      const diff = diffAgainstScopeBaseline(baseline, tc.followupMessage, {
+        referenceDate: FROZEN_SET_2_REF_DATE,
+      });
       const actualFlagged = diff.hasCreep;
       const st = byStratum.get(tc.stratum) ?? { ok: 0, total: 0 };
       st.total += 1;
@@ -405,7 +421,9 @@ describe('Frozen Blind Set #2 (Hinglish, voice-notes, multi-turn, abstain + anon
     const misses: string[] = [];
 
     for (const tc of REAL_CHATS.cases) {
-      const analysis = analyzeBriefRequest(tc.input);
+      const analysis = analyzeBriefRequest(tc.input, {
+        referenceDate: FROZEN_SET_2_REF_DATE,
+      });
       const { deliverables, notInScope, constraints } = partitionChecklistItems(analysis.checklist);
       expect(deliverables.length + notInScope.length + constraints.length).toBe(analysis.checklist.length);
 

@@ -161,4 +161,31 @@ describe('Deep edge-case & workflow perfection suite (TDD)', () => {
     const unmarkedContra = analyzeBriefRequest('Need a website. Include blog. Skip the blog.');
     expect(unmarkedContra.items.find((i) => i.key === 'blog')?.status).toBe('Unclear');
   });
+
+  it('propagates exclusion verbs across coordinated non-verbal lists and slash pairs without leaking Included', () => {
+    const excludePair = analyzeBriefRequest('Website needed. Exclude Stripe billing and public blog.');
+    expect(excludePair.items.find((i) => i.key === 'subscription_billing')?.scopeTag).toBe('Excluded');
+    expect(excludePair.items.find((i) => i.key === 'blog')?.scopeTag).toBe('Excluded');
+
+    const slashPair = analyzeBriefRequest('No client portal/login and no live chat.');
+    expect(slashPair.items.find((i) => i.key === 'site_webapp')?.scopeTag).toBe('Excluded');
+    expect(slashPair.items.find((i) => i.key === 'auth')?.scopeTag).toBe('Excluded');
+    expect(slashPair.items.find((i) => i.key === 'live_chat')?.scopeTag).toBe('Excluded');
+
+    const noCompoundOr = analyzeBriefRequest(
+      'No booking engine or ecommerce checkout—people wire transfer after calling.',
+    );
+    expect(
+      noCompoundOr.items.filter((i) => i.status === 'Confirmed' && i.scopeTag === 'Included'),
+    ).toHaveLength(0);
+
+    // Positive article reset counter-case: "no accounts and a blog" must leave blog Included
+    const positiveReset = analyzeBriefRequest('No accounts and a blog.');
+    expect(positiveReset.items.find((i) => i.key === 'auth')?.scopeTag).toBe('Excluded');
+    expect(positiveReset.items.find((i) => i.key === 'blog')?.scopeTag).toBe('Included');
+
+    const excludeBar = analyzeBriefRequest('Exclude login and a gallery.');
+    expect(excludeBar.items.find((i) => i.key === 'auth')?.scopeTag).toBe('Excluded');
+    expect(excludeBar.items.find((i) => i.key === 'gallery')?.scopeTag).toBe('Excluded');
+  });
 });

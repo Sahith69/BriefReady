@@ -123,6 +123,7 @@ function pickDeadlineEditingItemId(
 
 describe('Frozen 120-case blind out-of-distribution evaluation (untuned)', () => {
   const dataset = FROZEN_DATASET;
+  const FROZEN_SET_1_REF_DATE = new Date('2026-07-01T00:00:00Z');
 
   it('keeps the frozen 120-case dataset intact with 40 extraction + 40 lint + 40 creep cases', async () => {
     const sha256 = await computeCanonicalSha256(dataset);
@@ -144,7 +145,9 @@ describe('Frozen 120-case blind out-of-distribution evaluation (untuned)', () =>
     const misses: string[] = [];
 
     for (const tc of dataset.extractionCases) {
-      const analysis = analyzeBriefRequest(tc.input);
+      const analysis = analyzeBriefRequest(tc.input, {
+        referenceDate: FROZEN_SET_1_REF_DATE,
+      });
 
       // Structural invariants hold even on unseen blind chats
       const { deliverables, notInScope, constraints } = partitionChecklistItems(analysis.checklist);
@@ -243,9 +246,13 @@ describe('Frozen 120-case blind out-of-distribution evaluation (untuned)', () =>
     const misses: string[] = [];
 
     for (const tc of dataset.lintCases) {
-      let analysis = analyzeBriefRequest(tc.request);
+      let analysis = analyzeBriefRequest(tc.request, {
+        referenceDate: FROZEN_SET_1_REF_DATE,
+      });
       if (tc.reply) {
-        analysis = applyClientReply(analysis, tc.reply);
+        analysis = applyClientReply(analysis, tc.reply, {
+          referenceDate: FROZEN_SET_1_REF_DATE,
+        });
       }
 
       const editingItemId = pickDeadlineEditingItemId(analysis, tc);
@@ -300,13 +307,17 @@ describe('Frozen 120-case blind out-of-distribution evaluation (untuned)', () =>
     const misses: string[] = [];
 
     for (const tc of dataset.creepCases) {
-      const analysis = analyzeBriefRequest(tc.baselineRequest);
+      const analysis = analyzeBriefRequest(tc.baselineRequest, {
+        referenceDate: FROZEN_SET_1_REF_DATE,
+      });
       const baseline = createScopeBaseline(analysis, { lockedAt: '2026-12-18T12:00:00.000Z' });
       const receipt = formatScopeReceipt(baseline);
       expect(receipt).toMatch(/not acknowledged by client/i);
       expect(receipt).not.toMatch(/\b\d+\s*(?:hours?|hrs?)\b/i);
 
-      const diff = diffAgainstScopeBaseline(baseline, tc.followupMessage);
+      const diff = diffAgainstScopeBaseline(baseline, tc.followupMessage, {
+        referenceDate: FROZEN_SET_1_REF_DATE,
+      });
       const actualFlagged = diff.hasCreep;
 
       if (tc.expectedFlagged) {
