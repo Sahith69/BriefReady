@@ -176,3 +176,73 @@ export interface BriefAnalysis {
   dismissedChecklistSourceIds?: string[];
   replyLedger?: ReplyLedgerEntry[];
 }
+
+export interface ScopeBaselineItem {
+  id: string;
+  cardId: CardId;
+  key: string;
+  concept?: string;
+  text: string;
+  quote: string;
+  sourceMessageLabel: string;
+  scopeTag?: ScopeTag;
+  status: PointStatus;
+}
+
+export interface ScopeBaseline {
+  id: string;
+  lockedAt: string;
+  included: ScopeBaselineItem[];
+  excluded: ScopeBaselineItem[];
+  deferred: ScopeBaselineItem[];
+  unclear: ScopeBaselineItem[];
+  explicitDate?: {
+    token: string;
+    quote: string;
+    sourceMessageLabel: string;
+  };
+  relativeDeadline?: {
+    quote: string;
+    sourceMessageLabel: string;
+  };
+  numericBudget?: {
+    digits: string;
+    raw: string;
+    quote: string;
+    sourceMessageLabel: string;
+  };
+  rawNegatedClauses: Array<{
+    quote: string;
+    concept?: string;
+    messageLabel: string;
+  }>;
+  sourceMessages: ClientMessage[];
+}
+
+export type ScopeCreepFlagKind =
+  | 'rerequested_exclusion'
+  | 'new_scope'
+  | 'changed_date'
+  | 'changed_budget'
+  | 'unclear_shift';
+
+export interface ScopeCreepFinding {
+  id: string;
+  kind: ScopeCreepFlagKind;
+  severity: 'danger' | 'warning' | 'info';
+  label: string;
+  newItemText: string;
+  earlierQuote?: string;
+  earlierSourceLabel?: string;
+  details: string;
+  status: 'Flagged' | 'Unclear';
+  replyText: string;
+}
+
+export interface ScopeCreepDiffResult {
+  messageText: string;
+  findings: ScopeCreepFinding[];
+  hasCreep: boolean;
+  hasUnclearShift: boolean;
+  combinedReply: string;
+}

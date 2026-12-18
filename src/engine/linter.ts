@@ -565,7 +565,7 @@ export const SUPPORTED_LINT_CONCEPT_GROUPS: readonly SupportedConceptGroup[] = [
   },
 ];
 
-const KEY_TO_CONCEPT = new Map<string, SupportedConceptGroup>();
+export const KEY_TO_CONCEPT = new Map<string, SupportedConceptGroup>();
 for (const group of SUPPORTED_LINT_CONCEPT_GROUPS) {
   for (const key of group.lexiconKeys) {
     KEY_TO_CONCEPT.set(key.toLowerCase(), group);
@@ -582,12 +582,12 @@ const EXPLICIT_DATE_IN_TEXT_REGEX =
 
 const APPROXIMATE_MODIFIER_REGEX = /\b(?:around|approx(?:imately)?|roughly|about|maybe|est(?:imated)?)\b/i;
 
-function extractNormalizedDateToken(text: string): string | null {
+export function extractNormalizedDateToken(text: string): string | null {
   const m = EXPLICIT_DATE_IN_TEXT_REGEX.exec(text);
   return m ? normalizeText(m[0]) : null;
 }
 
-function extractNormalizedBudget(text: string): { raw: string; digits: string } | null {
+export function extractNormalizedBudget(text: string): { raw: string; digits: string } | null {
   const m = BUDGET_REGEX.exec(text);
   if (!m) {
     return null;
@@ -597,7 +597,7 @@ function extractNormalizedBudget(text: string): { raw: string; digits: string } 
   return digits ? { raw, digits } : null;
 }
 
-function normalizeText(text: string): string {
+export function normalizeText(text: string): string {
   return text.toLowerCase().replace(/\s+/g, ' ').trim();
 }
 
@@ -677,7 +677,7 @@ const CONCEPT_BY_NAME = new Map(
   SUPPORTED_LINT_CONCEPT_GROUPS.map((g) => [g.concept, g]),
 );
 
-function detectConceptsInText(rawText: string): DetectedConcept[] {
+export function detectConceptsInText(rawText: string): DetectedConcept[] {
   const found = new Map<string, DetectedConcept>();
   const text = normalizeTypoText(rawText);
   const normalized = normalizeText(text);
@@ -844,7 +844,7 @@ function detectConceptsInText(rawText: string): DetectedConcept[] {
   return Array.from(found.values());
 }
 
-function messageLabelFor(analysis: BriefAnalysis, messageId: string): string {
+export function messageLabelFor(analysis: BriefAnalysis, messageId: string): string {
   return (
     analysis.messages.find((m) => m.id === messageId)?.label ??
     (messageId === 'original' ? 'Original Request' : messageId)
@@ -1178,7 +1178,7 @@ function getAnalysisLintCache(analysis: BriefAnalysis): ClientCorpusCache {
   return entry;
 }
 
-function getClientNegatedClauses(analysis: BriefAnalysis): Array<{
+export function getClientNegatedClauses(analysis: BriefAnalysis): Array<{
   quote: string;
   phrase: string;
   messageId: string;

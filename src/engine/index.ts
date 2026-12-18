@@ -1,4 +1,10 @@
 export {
+  createScopeBaseline,
+  diffAgainstScopeBaseline,
+  formatScopeReceipt,
+  generateScopeCreepReply,
+} from './baseline.ts';
+export {
   CARD_ORDER,
   CARD_TITLES,
   areConflictingRequirements,
@@ -98,8 +104,13 @@ export type {
   ReplyLedgerEntry,
   ReplyLedgerSettledItem,
   ReplyUpdateOutcome,
+  ScopeBaseline,
+  ScopeBaselineItem,
   ScopeCard,
   ScopeConflict,
+  ScopeCreepDiffResult,
+  ScopeCreepFinding,
+  ScopeCreepFlagKind,
   ScopeTag,
   SentenceCoverage,
   SentenceStatus,
