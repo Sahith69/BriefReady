@@ -117,6 +117,8 @@ export interface ScopeConflict {
   replyMessageId: string;
   resolvedAction?: ConflictResolutionAction;
   resolutionHistory?: ConflictResolutionRecord[];
+  confirmationDraft?: string;
+  clientInformed?: boolean;
   originalItemSnapshot?: BriefItem;
 }
 
@@ -245,6 +247,12 @@ export interface ScopeBaseline {
     messageLabel: string;
   }>;
   sourceMessages: ClientMessage[];
+  schemaVersion?: number;
+  clientAcknowledged?: {
+    acknowledgedAt: string;
+    channel: string;
+    confirmationQuote: string;
+  };
 }
 
 export type ScopeCreepFlagKind =
@@ -265,6 +273,7 @@ export interface ScopeCreepFinding {
   details: string;
   status: 'Flagged' | 'Unclear';
   replyText: string;
+  changeRequestDraft?: string;
 }
 
 export interface ScopeCreepDiffResult {

@@ -1,9 +1,11 @@
 export {
+  areBaselinesCanonicallyEqual,
   createScopeBaseline,
   diffAgainstScopeBaseline,
   diffBaselineVersions,
   formatScopeReceipt,
   generateScopeCreepReply,
+  summarizeBaselineCounts,
 } from './baseline.ts';
 export {
   CARD_ORDER,
@@ -77,6 +79,7 @@ export type { SampleRequest } from './samples.ts';
 export {
   addChecklistItem,
   editChecklistItem,
+  markConflictClientInformed,
   recordKeptLintWarning,
   removeChecklistItem,
   resolveAmbiguousMatch,

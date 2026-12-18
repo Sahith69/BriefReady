@@ -2,8 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
   CARD_ORDER,
   analyzeBriefRequest,
+  createScopeBaseline,
   formatBriefForCopy,
   resolveProjectMode,
+  setCardBuilderGuess,
+  summarizeBaselineCounts,
 } from './index.ts';
 import type { ProjectMode } from './types.ts';
 
@@ -793,5 +796,53 @@ describe('60-Request Multi-Style Evaluation Benchmark & Invariant Suite', () => 
     console.log(summaryLines.join('\n'));
 
     expect(failures).toEqual([]);
+  });
+
+  it('maintains header, card readiness, checklist partition, and baseline summary invariants across all 60 cases', () => {
+    for (const tc of BENCHMARK_CASES) {
+      const a = analyzeBriefRequest(tc.input, { referenceDate: REF_DATE });
+      const b = createScopeBaseline(a);
+      const bCounts = summarizeBaselineCounts(b);
+
+      const expectedDeliverables = a.items.filter(
+        (i) =>
+          i.status === 'Confirmed' &&
+          i.scopeTag === 'Included' &&
+          i.provenance !== 'builder' &&
+          i.key !== 'budget' &&
+          i.cardId !== 'deadline',
+      ).length;
+      const expectedExcluded = a.items.filter(
+        (i) => i.scopeTag === 'Excluded' && i.provenance !== 'builder',
+      ).length;
+      expect(bCounts.deliverablesCount, `${tc.id} deliverablesCount`).toBe(expectedDeliverables);
+      expect(bCounts.excludedCount, `${tc.id} excludedCount`).toBe(expectedExcluded);
+
+      // No Settled card may have open items, blockers, or a builder guess
+      for (const cid of CARD_ORDER) {
+        const card = a.cards[cid];
+        if (card.readiness === 'Settled') {
+          expect(card.blockerReasons, `${tc.id} settled blockers`).toHaveLength(0);
+          expect(card.items.some((i) => i.status !== 'Confirmed')).toBe(false);
+        }
+        const withGuess = setCardBuilderGuess(a, cid, 'Tentative builder note');
+        expect(withGuess.cards[cid].readiness, `${tc.id}:${cid} guess`).not.toBe('Settled');
+      }
+
+      // Checklist groups (Deliverables vs Not in scope vs Constraints) partition every checklist row cleanly
+      const notInScope = a.checklist.filter(
+        (c) => c.scopeTag === 'Excluded' || c.scopeTag === 'Deferred',
+      );
+      const constraints = a.checklist.filter(
+        (c) =>
+          c.scopeTag !== 'Excluded' &&
+          c.scopeTag !== 'Deferred' &&
+          (c.cardId === 'deadline' || /^budget(?:\s+constraint)?:/i.test(c.text)),
+      );
+      const deliverables = a.checklist.filter(
+        (c) => !notInScope.includes(c) && !constraints.includes(c),
+      );
+      expect(deliverables.length + notInScope.length + constraints.length).toBe(a.checklist.length);
+    }
   });
 });

@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import specbenchSamples from './fixtures/specbench_20.json';
-import { CARD_ORDER, analyzeBriefRequest, resolveProjectMode } from './index.ts';
+import {
+  CARD_ORDER,
+  analyzeBriefRequest,
+  createScopeBaseline,
+  resolveProjectMode,
+  setCardBuilderGuess,
+  summarizeBaselineCounts,
+} from './index.ts';
 import type { ProjectMode } from './types.ts';
 
 interface ManualLabels {
@@ -232,5 +239,35 @@ describe('SpecBench 20-Proposal External Dataset Evaluation', () => {
     expect(metrics.Deferred.fp).toBe(0);
     expect(metrics.Unclear.fp).toBe(0);
     expect(metrics.Included.tp).toBeGreaterThanOrEqual(55);
+  });
+
+  it('maintains card, checklist, and baseline count invariants across all 20 SpecBench proposals', () => {
+    for (const sample of specbenchSamples) {
+      const a = analyzeBriefRequest(sample.text);
+      const b = createScopeBaseline(a);
+      const counts = summarizeBaselineCounts(b);
+      const expectedDeliverables = a.items.filter(
+        (i) =>
+          i.status === 'Confirmed' &&
+          i.scopeTag === 'Included' &&
+          i.provenance !== 'builder' &&
+          i.key !== 'budget' &&
+          i.cardId !== 'deadline',
+      ).length;
+      const expectedExcluded = a.items.filter(
+        (i) => i.scopeTag === 'Excluded' && i.provenance !== 'builder',
+      ).length;
+      expect(counts.deliverablesCount, `${sample.id} deliverablesCount`).toBe(expectedDeliverables);
+      expect(counts.excludedCount, `${sample.id} excludedCount`).toBe(expectedExcluded);
+
+      for (const cid of CARD_ORDER) {
+        if (a.cards[cid].readiness === 'Settled') {
+          expect(a.cards[cid].blockerReasons).toHaveLength(0);
+          expect(a.cards[cid].items.some((i) => i.status !== 'Confirmed')).toBe(false);
+        }
+        const withGuess = setCardBuilderGuess(a, cid, 'Tentative builder note');
+        expect(withGuess.cards[cid].readiness).not.toBe('Settled');
+      }
+    }
   });
 });

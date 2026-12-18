@@ -290,9 +290,22 @@ export function resolveScopeConflict(
   }
 
   const decidedAt = options?.decidedAt ?? new Date().toISOString();
-  const conflicts = analysis.conflicts.map((c) =>
-    c.id === conflictId ? appendConflictResolution(c, action, decidedAt) : c,
-  );
+  const conflicts = analysis.conflicts.map((c) => {
+    if (c.id !== conflictId) return c;
+    const updated = appendConflictResolution(c, action, decidedAt);
+    if (action === 'kept_original') {
+      return {
+        ...updated,
+        confirmationDraft: `Earlier you noted "${c.originalQuote}". In your later message you said "${c.replyQuote}". Confirming we are keeping the original (${c.originalQuote})?`,
+        clientInformed: false,
+      };
+    }
+    return {
+      ...updated,
+      confirmationDraft: undefined,
+      clientInformed: true,
+    };
+  });
   const replyLedger = syncLedgerConflictResolution(
     analysis.replyLedger,
     conflictId,
@@ -764,4 +777,24 @@ export function resolveUncertainSplit(
     items: nextItems,
     coverage: nextCoverage,
   });
+}
+
+/**
+ * Marks a `kept_original` conflict confirmation message as sent to the client
+ * so the conflict transitions out of "Client not yet informed".
+ */
+export function markConflictClientInformed(
+  analysis: BriefAnalysis,
+  conflictId: string,
+): BriefAnalysis {
+  const hasMatch = analysis.conflicts.some((c) => c.id === conflictId);
+  if (!hasMatch) {
+    return analysis;
+  }
+  return {
+    ...analysis,
+    conflicts: analysis.conflicts.map((c) =>
+      c.id === conflictId ? { ...c, clientInformed: true } : c,
+    ),
+  };
 }

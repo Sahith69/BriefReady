@@ -1,4 +1,4 @@
-import { EXPLICIT_DATE_PATTERN } from './rules.ts';
+import { EXPLICIT_DATE_PATTERN, classifyPolarity, segmentMessage } from './rules.ts';
 import type {
   BriefAnalysis,
   BriefItem,
@@ -402,6 +402,9 @@ export function buildScopeCards(
         if (hasUnclear('deadline') && !hasExactDatePending && !hasConflictingDates) {
           blockerReasons.push('clarify timing words');
         }
+        if (existingCards?.[id]?.builderGuess?.trim()) {
+          blockerReasons.push('unconfirmed builder guess');
+        }
         readiness = blockerReasons.length > 0 ? 'Stated, not ready' : 'Settled';
       } else if (hasUnclear('deadline')) {
         readiness = 'Stated, not ready';
@@ -446,6 +449,9 @@ export function buildScopeCards(
         }
         if (hasUnclear(id)) {
           blockerReasons.push(messages.confirmedUnclear);
+        }
+        if (existingCards?.[id]?.builderGuess?.trim()) {
+          blockerReasons.push('unconfirmed builder guess');
         }
         readiness = blockerReasons.length > 0 ? 'Stated, not ready' : 'Settled';
       } else if (hasUnclear(id)) {
@@ -1096,12 +1102,79 @@ export function buildQuestions(
     pushQuestion({
       id: `q-guess-${cardId}`,
       cardId,
-      prompt: `Confirming my "Builder guess, not confirmed" note for ${CARD_TITLES[cardId]}: I wrote "${guess}" — is that right, or should we change it?`,
+      prompt: `Should we include or plan for "${guess}" (${CARD_TITLES[cardId]})?`,
       priority: cardId === 'done' ? 'Medium' : 'High',
       unlocksCards,
       options: ['(A) Yes, that works', '(B) No — let me adjust it'],
       source: 'builder_guess',
     });
+  }
+
+  const HIGH_RISK_FOLLOWUPS: Readonly<
+    Record<
+      string,
+      Array<{ id: string; prompt: string; answeredBy?: RegExp }>
+    >
+  > = {
+    payments: [
+      { id: 'hr-pay-catalog', prompt: 'Online ordering: how many products/SKUs will be listed at launch?' },
+      { id: 'hr-pay-fulfillment', prompt: 'Online ordering: is fulfillment delivery, pickup, or digital download?' },
+      {
+        id: 'hr-pay-gateway',
+        prompt: 'Online ordering: which payment gateway applies and who covers transaction fees?',
+        answeredBy: /\b(?:upi|stripe|paypal|razorpay|cash\s+on\s+delivery)\b/i,
+      },
+    ],
+    auth: [
+      { id: 'hr-auth-roles', prompt: 'User accounts: what user roles or permissions are required?' },
+      {
+        id: 'hr-auth-method',
+        prompt: 'User accounts: email/password only, or social login (Google/Apple)?',
+        answeredBy: /\b(?:google|apple|facebook|oauth|sso|2fa)\b/i,
+      },
+    ],
+    booking: [
+      { id: 'hr-book-sync', prompt: 'Booking: should appointments sync with Google/Outlook Calendar or stay manual?' },
+      { id: 'hr-book-rules', prompt: 'Booking: what buffer time, capacity, or cancellation rules apply?' },
+    ],
+  };
+
+  const hasAffirmativeMatch = (pattern: RegExp): boolean => {
+    for (const seg of segmentMessage(rawRequest)) {
+      const m = pattern.exec(seg.text);
+      if (!m) {
+        continue;
+      }
+      const pol = classifyPolarity(seg.text, m.index);
+      if (pol.status === 'Confirmed' && pol.scopeTag === 'Included') {
+        return true;
+      }
+    }
+    return false;
+  };
+
+  for (const item of items) {
+    if (item.status !== 'Confirmed' || item.scopeTag !== 'Included' || !item.key) {
+      continue;
+    }
+    const entries = HIGH_RISK_FOLLOWUPS[item.key];
+    if (!entries) {
+      continue;
+    }
+    for (const entry of entries.slice(0, 3)) {
+      if (entry.answeredBy && hasAffirmativeMatch(entry.answeredBy)) {
+        continue;
+      }
+      pushQuestion({
+        id: `q-${entry.id}`,
+        cardId: item.cardId,
+        prompt: entry.prompt,
+        priority: 'Medium',
+        unlocksCards: [item.cardId],
+        source: 'unclear',
+        relatedItemId: item.id,
+      });
+    }
   }
 
   questions.sort((a, b) => {

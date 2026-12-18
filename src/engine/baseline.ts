@@ -259,6 +259,7 @@ export function createScopeBaseline(
   const version = Math.max(1, options?.version ?? 1);
   return {
     id: `baseline-v${version}-${Date.now()}`,
+    schemaVersion: 1,
     version,
     ...(options?.supersedesBaselineId
       ? { supersedesBaselineId: options.supersedesBaselineId }
@@ -274,6 +275,33 @@ export function createScopeBaseline(
     rawNegatedClauses,
     sourceMessages: analysis.messages.map((m) => ({ id: m.id, label: m.label, text: '' })),
   };
+}
+
+/**
+ * Compares two baselines canonically (sorted items + normalized date/budget)
+ * so trivial re-renders do not unlock Lock v2.
+ */
+export function areBaselinesCanonicallyEqual(
+  a: ScopeBaseline,
+  b: ScopeBaseline,
+): boolean {
+  const sig = (items: ScopeBaselineItem[]) =>
+    items
+      .map((i) => `${i.key}|${normalizeText(i.text)}`)
+      .sort()
+      .join(';;');
+  return (
+    sig(a.included) === sig(b.included) &&
+    sig(a.excluded) === sig(b.excluded) &&
+    sig(a.deferred) === sig(b.deferred) &&
+    (a.explicitDate?.token ?? '') === (b.explicitDate?.token ?? '') &&
+    (a.numericBudget
+      ? `${a.numericBudget.currency ?? ''}:${a.numericBudget.amount ?? a.numericBudget.digits}`
+      : '') ===
+      (b.numericBudget
+        ? `${b.numericBudget.currency ?? ''}:${b.numericBudget.amount ?? b.numericBudget.digits}`
+        : '')
+  );
 }
 
 /**
@@ -329,15 +357,56 @@ export function diffBaselineVersions(
 }
 
 /**
+ * Returns deliverable vs. exclusion counts from a locked baseline, excluding
+ * date/budget constraints from the deliverable count so summary matches cards.
+ */
+export function summarizeBaselineCounts(baseline: ScopeBaseline): {
+  deliverablesCount: number;
+  excludedCount: number;
+  deferredCount: number;
+  unclearCount: number;
+} {
+  const deliverablesCount = baseline.included.filter(
+    (item) => item.key !== 'budget' && item.cardId !== 'deadline',
+  ).length;
+  return {
+    deliverablesCount,
+    excludedCount: baseline.excluded.length,
+    deferredCount: baseline.deferred.length,
+    unclearCount: baseline.unclear.length,
+  };
+}
+
+/**
  * Exports a plain-language scope receipt suitable for sharing with a client,
  * strictly repeating recorded client quotes without inventing estimates.
  */
 export function formatScopeReceipt(baseline: ScopeBaseline): string {
   const versionLabel = `v${baseline.version ?? 1}`;
+  const counts = summarizeBaselineCounts(baseline);
+  const summaryParts = [
+    `${counts.deliverablesCount} ${counts.deliverablesCount === 1 ? 'deliverable' : 'deliverables'}`,
+    `${counts.excludedCount} excluded`,
+  ];
+  if (baseline.numericBudget) {
+    summaryParts.push(
+      `budget ${sanitizeExportField(baseline.numericBudget.quote.replace(/^budget\s+/i, ''))}`,
+    );
+  }
+  if (baseline.explicitDate) {
+    summaryParts.push(`target ${sanitizeExportField(baseline.explicitDate.quote)}`);
+  } else if (baseline.relativeDeadline) {
+    summaryParts.push(`timeline (unclear) ${sanitizeExportField(baseline.relativeDeadline.quote)}`);
+  }
+
   const lines: string[] = [
     'LOCKED SCOPE RECEIPT',
     `Version: ${versionLabel}${baseline.supersedesBaselineId ? ' (updated agreed scope)' : ''}`,
+    `Summary: ${summaryParts.join(' · ')}`,
     `Locked: ${sanitizeExportField(baseline.lockedAt)}`,
+    baseline.clientAcknowledged
+      ? `CLIENT ACKNOWLEDGEMENT (as entered by builder — unverified): Acknowledged via ${sanitizeExportField(baseline.clientAcknowledged.channel)} on ${sanitizeExportField(baseline.clientAcknowledged.acknowledgedAt)} ("${sanitizeExportField(baseline.clientAcknowledged.confirmationQuote)}")`
+      : 'CLIENT ACKNOWLEDGEMENT: NOT ACKNOWLEDGED BY CLIENT (builder-only snapshot)',
     '',
     'Included Scope:',
   ];
@@ -800,6 +869,13 @@ export function diffAgainstScopeBaseline(
       f.status === 'Flagged'
         ? `${f.details.replace(/\.$/, '')} — changed since ${versionLabel}.`
         : `${f.details.replace(/\.$/, '')} (baseline ${versionLabel}).`,
+    ...(f.status === 'Flagged'
+      ? {
+          changeRequestDraft: `Change request: "${sanitizeExportField(f.newItemText)}" affects ${
+            baseline.numericBudget ? `budget (${sanitizeExportField(baseline.numericBudget.quote)})` : 'scope'
+          }${baseline.explicitDate ? ` / timeline (${sanitizeExportField(baseline.explicitDate.quote)})` : ''}; proposed adjustment: ___.`,
+        }
+      : {}),
   }));
 
   const hasCreep = versionedFindings.some((f) => f.status === 'Flagged');

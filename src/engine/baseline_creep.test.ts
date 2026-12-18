@@ -2,13 +2,16 @@ import { describe, expect, it } from 'vitest';
 import {
   analyzeBriefRequest,
   applyClientReply,
+  areBaselinesCanonicallyEqual,
   createScopeBaseline,
   diffAgainstScopeBaseline,
   diffBaselineVersions,
   formatScopeReceipt,
   generateScopeCreepReply,
+  markConflictClientInformed,
   resolveScopeConflict,
   setCardBuilderGuess,
+  summarizeBaselineCounts,
   updateBriefItem,
 } from './index.ts';
 
@@ -263,5 +266,98 @@ describe('Improvement 3: Locked Scope Baseline & ScopeCreep Diff', () => {
     const newCreepVsV2 = diffAgainstScopeBaseline(v2, 'Also add a mobile app.');
     expect(newCreepVsV2.hasCreep).toBe(true);
     expect(newCreepVsV2.findings[0]?.details).toMatch(/changed since v2/i);
+  });
+
+  it('enforces state-consistency invariants and screenshot workflow regressions (bakery, guess readiness, kept_original confirmation, change-request drafts)', () => {
+    const bakeryReq =
+      "Bakery website with photo gallery, contact form, and online ordering using UPI. We don't need a blog, and no login or live chat. Budget ₹40,000. Launch by 15 Jan 2027.";
+    const bakery = analyzeBriefRequest(bakeryReq);
+    const v1 = createScopeBaseline(bakery, { lockedAt: '2026-12-18T10:00:00.000Z' });
+
+    // 1. Baseline summary separates deliverables (4) from constraints (budget + date)
+    const counts = summarizeBaselineCounts(v1);
+    expect(counts.deliverablesCount).toBe(4);
+    expect(counts.excludedCount).toBe(3);
+    expect(formatScopeReceipt(v1)).toContain('Summary: 4 deliverables · 3 excluded · budget ₹40,000 · target 15 Jan 2027');
+    expect(formatScopeReceipt(v1)).toContain('CLIENT ACKNOWLEDGEMENT: NOT ACKNOWLEDGED BY CLIENT');
+    expect(
+      formatScopeReceipt({
+        ...v1,
+        clientAcknowledged: {
+          acknowledgedAt: '2026-12-18T12:00:00.000Z',
+          channel: 'WhatsApp',
+          confirmationQuote: 'Agreed!',
+        },
+      }),
+    ).toContain('CLIENT ACKNOWLEDGEMENT (as entered by builder — unverified)');
+
+    // Canonical equality BOTH directions: cosmetic changes equal, semantic changes unlock v2
+    expect(areBaselinesCanonicallyEqual(v1, createScopeBaseline(bakery, { lockedAt: '2026-12-20T00:00:00.000Z' }))).toBe(true);
+    expect(
+      areBaselinesCanonicallyEqual(
+        v1,
+        createScopeBaseline(analyzeBriefRequest(bakeryReq.replace('15 Jan 2027', '25 Jan 2027'))),
+      ),
+    ).toBe(false);
+    expect(
+      areBaselinesCanonicallyEqual(
+        v1,
+        createScopeBaseline(analyzeBriefRequest(bakeryReq.replace('₹40,000', '₹50,000'))),
+      ),
+    ).toBe(false);
+    expect(
+      areBaselinesCanonicallyEqual(
+        v1,
+        createScopeBaseline(analyzeBriefRequest(`${bakeryReq} No FAQ.`)),
+      ),
+    ).toBe(false);
+
+    // 2. Builder guess reopens card from Settled -> Stated, not ready and uses client-facing question wording
+    expect(bakery.cards.features.readiness).toBe('Settled');
+    const withGuess = setCardBuilderGuess(bakery, 'features', 'Loyalty points in phase 2');
+    expect(withGuess.cards.features.readiness).toBe('Stated, not ready');
+    const guessQ = withGuess.questions.find((q) => q.id === 'q-guess-features');
+    expect(guessQ?.prompt).toBe('Should we include or plan for "Loyalty points in phase 2" (Features & Exclusions)?');
+    expect(withGuess.questions.some((q) => q.id === 'q-hr-pay-catalog')).toBe(true);
+    expect(withGuess.questions.some((q) => q.id === 'q-hr-pay-gateway')).toBe(false); // affirmative "using UPI" answered gateway
+
+    // Negated or tentative "no UPI" / "UPI maybe later" must NOT suppress gateway question
+    const noUpi = analyzeBriefRequest('Online ordering website, no UPI.');
+    expect(noUpi.questions.some((q) => q.id === 'q-hr-pay-gateway')).toBe(true);
+    const maybeUpi = analyzeBriefRequest('Online ordering website, UPI maybe later.');
+    expect(maybeUpi.questions.some((q) => q.id === 'q-hr-pay-gateway')).toBe(true);
+
+    // 3. "Actually add a blog." -> kept_original generates confirmationDraft & clientInformed=false, cleared by markConflictClientInformed
+    const replied = applyClientReply(bakery, 'Actually add a blog.');
+    const kept = resolveScopeConflict(replied, replied.conflicts[0].id, 'kept_original');
+    expect(kept.conflicts[0].clientInformed).toBe(false);
+    expect(kept.conflicts[0].confirmationDraft).toContain('Earlier you noted');
+    const informed = markConflictClientInformed(kept, kept.conflicts[0].id);
+    expect(informed.conflicts[0].clientInformed).toBe(true);
+
+    // 4. "Also add a mobile app and shift launch to 28 Jan 2027." emits template changeRequestDrafts without invented prices
+    const creep = diffAgainstScopeBaseline(v1, 'Also add a mobile app and shift launch to 28 Jan 2027.');
+    expect(creep.hasCreep).toBe(true);
+    expect(creep.findings.every((f) => f.status !== 'Flagged' || Boolean(f.changeRequestDraft))).toBe(true);
+    expect(creep.findings[0]?.changeRequestDraft).toContain('proposed adjustment: ___');
+
+    // 5. Cross-input invariant: no Settled card ever has a builderGuess, and baseline deliverables exclude budget/deadline
+    for (const sample of [
+      bakeryReq,
+      'Clinic website with contact form. Launch 20 Feb 2027.',
+      'Portfolio site with gallery. No blog. Budget $2,500.',
+    ]) {
+      const a = setCardBuilderGuess(analyzeBriefRequest(sample), 'goal', 'Maybe add hero video');
+      expect(a.cards.goal.readiness).not.toBe('Settled');
+      const b = createScopeBaseline(a);
+      const expectedDeliv = a.items.filter(
+        (i) =>
+          i.status === 'Confirmed' &&
+          i.scopeTag === 'Included' &&
+          i.key !== 'budget' &&
+          i.cardId !== 'deadline',
+      ).length;
+      expect(summarizeBaselineCounts(b).deliverablesCount).toBe(expectedDeliv);
+    }
   });
 });
