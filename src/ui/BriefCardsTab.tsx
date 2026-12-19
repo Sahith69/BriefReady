@@ -40,6 +40,7 @@ interface BriefCardsTabProps {
   onCopyText: (label: string, text: string) => void;
   onSwitchTab: (tab: KnockTabId) => void;
   defaultExpanded?: boolean;
+  defaultViewMode?: 'document' | 'cards' | 'export';
 }
 
 interface EditingItemState {
@@ -76,8 +77,9 @@ export function BriefCardsTab({
   onCopyText,
   onSwitchTab,
   defaultExpanded = false,
+  defaultViewMode = 'cards',
 }: BriefCardsTabProps) {
-  const [viewMode, setViewMode] = useState<'cards' | 'export'>('cards');
+  const [viewMode, setViewMode] = useState<'document' | 'cards' | 'export'>(defaultViewMode);
   const [expandedCards, setExpandedCards] = useState<Record<string, boolean>>(() => {
     if (!defaultExpanded) {
       return {};
@@ -214,8 +216,141 @@ export function BriefCardsTab({
     setEditing(null);
   };
 
+  if (defaultViewMode === 'document' && viewMode === 'document') {
+    const deliverables = analysis.items.filter(
+      (i) =>
+        i.status === 'Confirmed' &&
+        i.scopeTag === 'Included' &&
+        i.key !== 'budget' &&
+        i.cardId !== 'deadline',
+    );
+    const exclusions = analysis.items.filter(
+      (i) => i.scopeTag === 'Excluded' || i.scopeTag === 'Deferred',
+    );
+    const openDecisions = analysis.items.filter(
+      (i) => i.status === 'Missing' || (i.status === 'Unclear' && !(i.key ?? '').startsWith('vague:')),
+    );
+    const cleanLabel = (text: string) => text.replace(/^[^:]+:\s*/, '');
+
+    return (
+      <div className="kn-stack" style={{ gap: '20px' }}>
+        <div className="br-underline-tabs" role="tablist" aria-label="Brief display mode">
+          <button
+            type="button"
+            role="tab"
+            aria-selected
+            className="br-underline-tab is-active"
+            onClick={() => setViewMode('document')}
+          >
+            Document
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={false}
+            className="br-underline-tab"
+            onClick={() => setViewMode('cards')}
+          >
+            Scope Cards &amp; Linter
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={false}
+            className="br-underline-tab"
+            onClick={() => setViewMode('export')}
+          >
+            Export
+          </button>
+        </div>
+
+        <section className="br-doc-section br-doc-section--first">
+          <h2 className="br-doc-h2">Deliverables</h2>
+          {deliverables.length === 0 ? (
+            <p className="kn-muted">No confirmed deliverables yet.</p>
+          ) : (
+            <ul className="br-doc-list">
+              {deliverables.map((item) => (
+                <li key={item.id} className="br-doc-item">
+                  <span className="br-doc-check" aria-hidden="true">✓</span>
+                  <span>{cleanLabel(item.text)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <section className="br-doc-section">
+          <h2 className="br-doc-h2">Exclusions &amp; Phase 2</h2>
+          {exclusions.length === 0 ? (
+            <p className="kn-muted">No exclusions or deferred items stated yet.</p>
+          ) : (
+            <ul className="br-doc-list">
+              {exclusions.map((item) => (
+                <li key={item.id} className="br-doc-item">
+                  <span className="br-doc-dash" aria-hidden="true">—</span>
+                  <span>
+                    {cleanLabel(item.text)}
+                    {item.scopeTag === 'Deferred' ? ' (deferred to Phase 2)' : ''}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <section className="br-doc-section">
+          <h2 className="br-doc-h2">Open Decisions</h2>
+          {openDecisions.length === 0 ? (
+            <p className="kn-muted">No open decisions remaining.</p>
+          ) : (
+            <ul className="br-doc-list">
+              {openDecisions.map((item) => (
+                <li key={item.id} className="br-doc-item">
+                  <span className="br-doc-q" aria-hidden="true">?</span>
+                  <span>{cleanLabel(item.text)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </div>
+    );
+  }
+
   return (
     <div className="kn-stack">
+      {defaultViewMode === 'document' && (
+        <div className="br-underline-tabs" role="tablist" aria-label="Brief display mode">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={false}
+            className="br-underline-tab"
+            onClick={() => setViewMode('document')}
+          >
+            Document
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={viewMode === 'cards'}
+            className={`br-underline-tab${viewMode === 'cards' ? ' is-active' : ''}`}
+            onClick={() => setViewMode('cards')}
+          >
+            Scope Cards &amp; Linter
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={viewMode === 'export'}
+            className={`br-underline-tab${viewMode === 'export' ? ' is-active' : ''}`}
+            onClick={() => setViewMode('export')}
+          >
+            Export
+          </button>
+        </div>
+      )}
       <div className="linear-card kn-card-pad">
         <div className="kn-row-between">
           <div>
@@ -449,7 +584,7 @@ export function BriefCardsTab({
                                 )}
                               </div>
 
-                              <p style={{ marginTop: '8px', color: '#f7f9fa', fontWeight: 500, fontSize: '0.9rem' }}>
+                              <p style={{ marginTop: '8px', color: 'var(--text)', fontWeight: 500, fontSize: '0.9rem' }}>
                                 {item.text}
                               </p>
 

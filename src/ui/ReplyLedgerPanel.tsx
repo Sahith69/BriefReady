@@ -121,7 +121,7 @@ export function ReplyLedgerPanel({ hasInput, analysis }: ReplyLedgerPanelProps) 
             <div key={entry.id} className="kn-well kn-ledger-entry">
               <div className="kn-row-between">
                 <span className="kn-row-wrap">
-                  <h3 style={{ fontSize: '0.88rem', color: '#ffffff', margin: 0 }}>
+                  <h3 style={{ fontSize: '0.88rem', color: 'var(--text)', margin: 0 }}>
                     {entry.label}
                   </h3>
                   {renderLedgerStatusBadge(entry)}
@@ -157,7 +157,7 @@ export function ReplyLedgerPanel({ hasInput, analysis }: ReplyLedgerPanelProps) 
                             {item.scopeTag}
                           </span>
                         )}
-                        <span style={{ color: '#f7f9fa', fontSize: '0.84rem' }}>
+                        <span style={{ color: 'var(--text)', fontSize: '0.84rem' }}>
                           {item.text}
                         </span>
                       </li>
@@ -188,7 +188,7 @@ export function ReplyLedgerPanel({ hasInput, analysis }: ReplyLedgerPanelProps) 
                           style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}
                         >
                           <div className="kn-row-between">
-                            <span style={{ color: '#f7f9fa', fontSize: '0.84rem' }}>
+                            <span style={{ color: 'var(--text)', fontSize: '0.84rem' }}>
                               {cRef.summary}
                             </span>
                             <span
@@ -230,7 +230,7 @@ export function ReplyLedgerPanel({ hasInput, analysis }: ReplyLedgerPanelProps) 
       {hasInput && (analysis.keptLintWarnings?.length ?? 0) > 0 && (
         <div className="kn-well kn-ledger-entry">
           <div className="kn-row-between">
-            <h3 style={{ fontSize: '0.88rem', color: '#ffffff', margin: 0 }}>
+            <h3 style={{ fontSize: '0.88rem', color: 'var(--text)', margin: 0 }}>
               Warnings Kept Anyway ({analysis.keptLintWarnings!.length})
             </h3>
             <span className="badge-pill badge-pill-warning">
@@ -245,7 +245,7 @@ export function ReplyLedgerPanel({ hasInput, analysis }: ReplyLedgerPanelProps) 
                 <span className="badge-pill badge-pill-warning">
                   Kept despite warning
                 </span>
-                <span style={{ color: '#f7f9fa', fontSize: '0.84rem' }}>
+                <span style={{ color: 'var(--text)', fontSize: '0.84rem' }}>
                   &ldquo;{kw.editText}&rdquo;
                 </span>
                 {kw.summary && (

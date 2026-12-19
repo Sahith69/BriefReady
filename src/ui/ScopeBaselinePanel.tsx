@@ -209,98 +209,21 @@ export function ScopeBaselinePanel({
               <span>Lock Scope Baseline</span>
             </button>
           ) : (
-            <>
-              {onLockNewVersion && canLockNewVersion && (
-                <button
-                  type="button"
-                  className="btn-primary btn-sm"
-                  disabled={!hasInput}
-                  onClick={() => {
-                    setDiffResult(null);
-                    setReplyDrafts({});
-                    onLockNewVersion();
-                  }}
-                >
-                  <ShieldCheckIcon size={14} />
-                  <span>Lock v{nextVersionNumber}</span>
-                </button>
-              )}
+            onLockNewVersion && canLockNewVersion && (
               <button
                 type="button"
-                className="btn-secondary btn-sm"
-                onClick={() =>
-                  onCopyText(`Scope Receipt v${currentBaselineVer}`, receiptText)
-                }
-              >
-                <CopyIcon />
-                <span>Copy Scope Receipt</span>
-              </button>
-              <button
-                type="button"
-                className="btn-secondary btn-sm"
-                onClick={() =>
-                  downloadTextFile(
-                    `briefready-scope-receipt-v${currentBaselineVer}.txt`,
-                    receiptText,
-                  )
-                }
-              >
-                <DownloadIcon />
-                <span>Export Receipt .txt</span>
-              </button>
-              <button
-                type="button"
-                className="btn-secondary btn-sm"
-                onClick={() =>
-                  downloadTextFile(
-                    `briefready-baselines-v${currentBaselineVer}.json`,
-                    JSON.stringify(
-                      { schemaVersion: 1, versions },
-                      null,
-                      2,
-                    ),
-                  )
-                }
-              >
-                <DownloadIcon />
-                <span>Export .json</span>
-              </button>
-              {onImportBaselines && (
-                <label className="btn-secondary btn-sm" style={{ cursor: 'pointer' }}>
-                  <span>Import .json ({importMode})</span>
-                  <input
-                    type="file"
-                    accept="application/json,.json"
-                    style={{ display: 'none' }}
-                    onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      if (!file) return;
-                      const reader = new FileReader();
-                      reader.onload = () => {
-                        const res = onImportBaselines(
-                          String(reader.result ?? ''),
-                          importMode,
-                        );
-                        setImportError(res.ok ? null : (res.error ?? 'Import failed.'));
-                      };
-                      reader.readAsText(file);
-                      e.target.value = '';
-                    }}
-                  />
-                </label>
-              )}
-              <button
-                type="button"
-                className="btn-secondary btn-sm"
+                className="btn-primary btn-sm"
+                disabled={!hasInput}
                 onClick={() => {
                   setDiffResult(null);
                   setReplyDrafts({});
-                  onUnlockBaseline();
+                  onLockNewVersion();
                 }}
               >
-                <span>{versions.length > 1 ? 'Unlock All Versions' : 'Unlock Baseline'}</span>
+                <ShieldCheckIcon size={14} />
+                <span>Lock v{nextVersionNumber}</span>
               </button>
-            </>
+            )
           )}
         </div>
       </div>
@@ -402,80 +325,6 @@ export function ScopeBaselinePanel({
                   </li>
                 ))}
               </ul>
-            </div>
-          )}
-
-          {onAcknowledgeBaseline && (
-            <div className="kn-well" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              <div className="kn-row-between">
-                <span className="kn-row-wrap">
-                  {currentBaseline.clientAcknowledged ? (
-                    <span className="badge-pill badge-pill-verified">
-                      Acknowledged (as entered by builder)
-                    </span>
-                  ) : (
-                    <span className="badge-pill badge-pill-warning">
-                      Not acknowledged by client
-                    </span>
-                  )}
-                  <span className="kn-caption font-mono">
-                    {currentBaseline.clientAcknowledged
-                      ? `${currentBaseline.clientAcknowledged.channel} · ${currentBaseline.clientAcknowledged.acknowledgedAt.slice(0, 10)}: "${currentBaseline.clientAcknowledged.confirmationQuote}"`
-                      : 'Builder-only snapshot — enter client confirmation below when received'}
-                  </span>
-                </span>
-                {onImportBaselines && (
-                  <button
-                    type="button"
-                    className="btn-secondary btn-sm"
-                    onClick={() =>
-                      setImportMode((m) => (m === 'merge' ? 'replace' : 'merge'))
-                    }
-                  >
-                    Import mode: {importMode}
-                  </button>
-                )}
-              </div>
-              <div className="kn-row-wrap">
-                <select
-                  aria-label="Acknowledgement channel"
-                  className="kn-select"
-                  value={ackChannel}
-                  onChange={(e) => setAckChannel(e.target.value)}
-                >
-                  <option value="WhatsApp">WhatsApp</option>
-                  <option value="Email">Email</option>
-                  <option value="Call / Meeting">Call / Meeting</option>
-                </select>
-                <input
-                  type="text"
-                  className="kn-input"
-                  style={{ flex: 1, minWidth: '180px' }}
-                  placeholder="Paste client confirmation quote (e.g. Yes, agreed!)"
-                  value={ackQuote}
-                  onChange={(e) => setAckQuote(e.target.value)}
-                />
-                <button
-                  type="button"
-                  className="btn-secondary btn-sm"
-                  disabled={!ackQuote.trim()}
-                  onClick={() => {
-                    onAcknowledgeBaseline(currentBaselineVer, {
-                      acknowledgedAt: new Date().toISOString(),
-                      channel: ackChannel,
-                      confirmationQuote: ackQuote.trim(),
-                    });
-                    setAckQuote('');
-                  }}
-                >
-                  Save Acknowledgement
-                </button>
-              </div>
-              {importError && (
-                <p role="alert" className="kn-field-error">
-                  {importError}
-                </p>
-              )}
             </div>
           )}
 
@@ -736,6 +585,162 @@ export function ScopeBaselinePanel({
               )}
             </div>
           )}
+
+          <details className="br-details-plain" style={{ marginTop: '4px' }}>
+            <summary>Receipt, backup &amp; client acknowledgement</summary>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginTop: '12px' }}>
+              <div className="kn-row-wrap">
+                <button
+                  type="button"
+                  className="btn-secondary btn-sm"
+                  onClick={() =>
+                    onCopyText(`Scope Receipt v${currentBaselineVer}`, receiptText)
+                  }
+                >
+                  <CopyIcon />
+                  <span>Copy Scope Receipt</span>
+                </button>
+                <button
+                  type="button"
+                  className="btn-secondary btn-sm"
+                  onClick={() =>
+                    downloadTextFile(
+                      `briefready-scope-receipt-v${currentBaselineVer}.txt`,
+                      receiptText,
+                    )
+                  }
+                >
+                  <DownloadIcon />
+                  <span>Export Receipt .txt</span>
+                </button>
+                <button
+                  type="button"
+                  className="btn-secondary btn-sm"
+                  onClick={() =>
+                    downloadTextFile(
+                      `briefready-baselines-v${currentBaselineVer}.json`,
+                      JSON.stringify(
+                        { schemaVersion: 1, versions },
+                        null,
+                        2,
+                      ),
+                    )
+                  }
+                >
+                  <DownloadIcon />
+                  <span>Export .json</span>
+                </button>
+                {onImportBaselines && (
+                  <>
+                    <button
+                      type="button"
+                      className="btn-secondary btn-sm"
+                      onClick={() =>
+                        setImportMode((m) => (m === 'merge' ? 'replace' : 'merge'))
+                      }
+                    >
+                      Import mode: {importMode}
+                    </button>
+                    <label className="btn-secondary btn-sm" style={{ cursor: 'pointer' }}>
+                      <span>Import .json ({importMode})</span>
+                      <input
+                        type="file"
+                        accept="application/json,.json"
+                        style={{ display: 'none' }}
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (!file) return;
+                          const reader = new FileReader();
+                          reader.onload = () => {
+                            const res = onImportBaselines(
+                              String(reader.result ?? ''),
+                              importMode,
+                            );
+                            setImportError(res.ok ? null : (res.error ?? 'Import failed.'));
+                          };
+                          reader.readAsText(file);
+                          e.target.value = '';
+                        }}
+                      />
+                    </label>
+                  </>
+                )}
+                <button
+                  type="button"
+                  className="btn-secondary btn-sm"
+                  onClick={() => {
+                    setDiffResult(null);
+                    setReplyDrafts({});
+                    onUnlockBaseline();
+                  }}
+                >
+                  <span>{versions.length > 1 ? 'Unlock All Versions' : 'Unlock Baseline'}</span>
+                </button>
+              </div>
+
+              {onAcknowledgeBaseline && (
+                <div className="kn-well" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                  <div className="kn-row-wrap">
+                    {currentBaseline.clientAcknowledged ? (
+                      <span className="badge-pill badge-pill-verified">
+                        Acknowledged (as entered by builder)
+                      </span>
+                    ) : (
+                      <span className="badge-pill badge-pill-warning">
+                        Not acknowledged by client
+                      </span>
+                    )}
+                    <span className="kn-caption font-mono">
+                      {currentBaseline.clientAcknowledged
+                        ? `${currentBaseline.clientAcknowledged.channel} · ${currentBaseline.clientAcknowledged.acknowledgedAt.slice(0, 10)}: "${currentBaseline.clientAcknowledged.confirmationQuote}"`
+                        : 'Builder-only snapshot — enter client confirmation below when received'}
+                    </span>
+                  </div>
+                  <div className="kn-row-wrap">
+                    <select
+                      aria-label="Acknowledgement channel"
+                      className="kn-select"
+                      value={ackChannel}
+                      onChange={(e) => setAckChannel(e.target.value)}
+                    >
+                      <option value="WhatsApp">WhatsApp</option>
+                      <option value="Email">Email</option>
+                      <option value="Call / Meeting">Call / Meeting</option>
+                    </select>
+                    <input
+                      type="text"
+                      className="kn-input"
+                      style={{ flex: 1, minWidth: '180px' }}
+                      placeholder="Paste client confirmation quote (e.g. Yes, agreed!)"
+                      value={ackQuote}
+                      onChange={(e) => setAckQuote(e.target.value)}
+                    />
+                    <button
+                      type="button"
+                      className="btn-secondary btn-sm"
+                      disabled={!ackQuote.trim()}
+                      onClick={() => {
+                        onAcknowledgeBaseline(currentBaselineVer, {
+                          acknowledgedAt: new Date().toISOString(),
+                          channel: ackChannel,
+                          confirmationQuote: ackQuote.trim(),
+                        });
+                        setAckQuote('');
+                      }}
+                    >
+                      Save Acknowledgement
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {importError && (
+                <p role="alert" className="kn-field-error">
+                  {importError}
+                </p>
+              )}
+            </div>
+          </details>
         </div>
       )}
     </section>

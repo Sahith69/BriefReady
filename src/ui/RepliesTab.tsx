@@ -21,6 +21,7 @@ interface RepliesTabProps {
   onMarkConflictInformed?: (conflictId: string) => void;
   onCopyText: (label: string, text: string) => void;
   onSwitchTab: (tab: KnockTabId) => void;
+  defaultSubTab?: 'action' | 'ledger';
 }
 
 export function RepliesTab({
@@ -31,11 +32,13 @@ export function RepliesTab({
   onMarkConflictInformed,
   onCopyText,
   onSwitchTab,
+  defaultSubTab = 'action',
 }: RepliesTabProps) {
   const [replyText, setReplyText] = useState('');
   const [targetItemId, setTargetItemId] = useState('');
   const [showAllQuestions, setShowAllQuestions] = useState(false);
   const [copyFormat, setCopyFormat] = useState<'email' | 'whatsapp'>('email');
+  const [subTab, setSubTab] = useState<'action' | 'ledger'>(defaultSubTab);
   const replyInputRef = useRef<HTMLTextAreaElement | null>(null);
 
   const targetableItems = useMemo(() => {
@@ -104,8 +107,37 @@ export function RepliesTab({
     submitReply();
   };
 
+  const ledgerCount = analysis.replyLedger?.length ?? 0;
+  const actionCount =
+    analysis.questions.length + analysis.conflicts.filter((c) => !c.resolvedAction).length;
+
   return (
-    <div className="kn-stack">
+    <div className="kn-stack" style={{ gap: '20px' }}>
+      <div className="br-underline-tabs" role="tablist" aria-label="Replies view mode">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={subTab === 'action'}
+          className={`br-underline-tab${subTab === 'action' ? ' is-active' : ''}`}
+          onClick={() => setSubTab('action')}
+        >
+          Needs Action ({actionCount})
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={subTab === 'ledger'}
+          className={`br-underline-tab${subTab === 'ledger' ? ' is-active' : ''}`}
+          onClick={() => setSubTab('ledger')}
+        >
+          Reply Ledger ({ledgerCount})
+        </button>
+      </div>
+
+      {subTab === 'ledger' ? (
+        <ReplyLedgerPanel hasInput={hasInput} analysis={analysis} />
+      ) : (
+        <>
       <div className="kn-split-grid">
         <div className="linear-card kn-card-pad kn-stack-sm">
           <div className="kn-row-between">
@@ -224,7 +256,7 @@ export function RepliesTab({
                       )}
                     </span>
                   </div>
-                  <p style={{ fontSize: '0.88rem', color: '#f7f9fa' }}>{q.prompt}</p>
+                  <p style={{ fontSize: '0.88rem', color: 'var(--text)' }}>{q.prompt}</p>
                   {Boolean(q.options?.length) && (
                     <div
                       className="kn-row-wrap"
@@ -394,7 +426,7 @@ export function RepliesTab({
           {analysis.conflicts.map((conflict) => (
             <div key={conflict.id} className="kn-well">
               <div className="kn-row-between">
-                <h3 style={{ fontSize: '0.88rem', color: '#ffffff', margin: 0 }}>
+                <h3 style={{ fontSize: '0.88rem', color: 'var(--text)', margin: 0 }}>
                   {conflict.summary}
                 </h3>
                 {conflict.resolvedAction && (
@@ -452,7 +484,7 @@ export function RepliesTab({
                   <span className="kn-caption font-mono">
                     Earlier · {messageLabel(conflict.originalMessageId)}
                   </span>
-                  <p className="kn-quote-cite" style={{ marginTop: '6px', color: '#f7f9fa' }}>
+                  <p className="kn-quote-cite" style={{ marginTop: '6px', color: 'var(--text)' }}>
                     "{conflict.originalQuote}"
                   </p>
                 </div>
@@ -460,7 +492,7 @@ export function RepliesTab({
                   <span className="kn-caption font-mono">
                     Newer · {messageLabel(conflict.replyMessageId)}
                   </span>
-                  <p className="kn-quote-cite" style={{ marginTop: '6px', color: '#f7f9fa' }}>
+                  <p className="kn-quote-cite" style={{ marginTop: '6px', color: 'var(--text)' }}>
                     "{conflict.replyQuote}"
                   </p>
                 </div>
@@ -500,7 +532,8 @@ export function RepliesTab({
           ))}
         </section>
       )}
-      <ReplyLedgerPanel hasInput={hasInput} analysis={analysis} />
+        </>
+      )}
     </div>
   );
 }

@@ -208,7 +208,7 @@ async function main() {
       .filter((u) => !u.startsWith(baseUrl) && !u.startsWith('data:') && !u.startsWith('about:'));
     assert(externalRequests.length === 0, `Unexpected external requests: ${externalRequests.join(', ')}`);
 
-    // 2. Click "Scope-creep demo" sample button
+    // 2. Click "Scope-creep demo" sample button on 1. Intake, then parse into 2. Review
     const loadedSample = await cdp.eval(`(() => {
       const btn = Array.from(document.querySelectorAll('button')).find(b => b.textContent.trim() === 'Scope-creep demo');
       if (!btn) return false;
@@ -216,17 +216,21 @@ async function main() {
       return true;
     })()`);
     assert(loadedSample, 'Expected "Scope-creep demo" sample button on blank state.');
+    await new Promise((r) => setTimeout(r, 150));
+    await cdp.eval(`Array.from(document.querySelectorAll('button')).find(b => b.textContent.includes('Parse & Review'))?.click()`);
     await new Promise((r) => setTimeout(r, 200));
 
-    // Verify quote highlight renders + axe WCAG 2.2 AA on Review tab
-    const highlightText = await cdp.eval(`document.querySelector('.kn-highlight-box')?.textContent || document.body.textContent`);
+    // Verify quote highlight renders on Source tab + axe WCAG 2.2 AA on Review tab
+    const highlightText = await cdp.eval(`document.body.textContent`);
     assert(highlightText.includes('batch timings'), 'Expected highlighted sample content.');
     await assertNoAxeViolations('review');
 
-    // 3. Switch to lazy-loaded Brief & Cards tab + axe
+    // 3. Switch to lazy-loaded Brief & Cards tab + axe (verify Document and Scope Cards & Linter)
     await cdp.eval(`document.getElementById('kn-rail-tab-brief')?.click()`);
-    await waitForSelector(cdp, '.br-cards-grid');
+    await waitForSelector(cdp, '.br-doc-h2');
     await assertNoAxeViolations('brief');
+    await cdp.eval(`Array.from(document.querySelectorAll('button')).find(b => b.textContent.includes('Scope Cards'))?.click()`);
+    await waitForSelector(cdp, '.br-cards-grid');
 
     // 4. Switch to Checklist lazy tab + axe
     await cdp.eval(`document.getElementById('kn-rail-tab-checklist')?.click()`);
@@ -240,7 +244,7 @@ async function main() {
 
     // 5. Lock Baseline & switch to Baseline tab + axe
     await cdp.eval(`(() => {
-      const btn = Array.from(document.querySelectorAll('button')).find(b => b.textContent.includes('Lock Baseline'));
+      const btn = Array.from(document.querySelectorAll('button')).find(b => b.textContent.includes('Lock v1') || b.textContent.includes('Lock Baseline'));
       btn?.click();
     })()`);
     await new Promise((r) => setTimeout(r, 300));

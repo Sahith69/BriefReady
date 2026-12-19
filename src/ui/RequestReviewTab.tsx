@@ -19,6 +19,8 @@ interface RequestReviewTabProps {
   hasInput: boolean;
   analysis: BriefAnalysis;
   customVagueWords?: string[];
+  mode?: 'intake' | 'review' | 'both';
+  onParseAndReview?: () => void;
   onChangeCustomVagueWords?: (words: string[]) => void;
   onRestoreWorkspace?: (
     rawText: string,
@@ -59,6 +61,8 @@ export function RequestReviewTab({
   hasInput,
   analysis,
   customVagueWords = [],
+  mode = 'both',
+  onParseAndReview,
   onChangeCustomVagueWords,
   onRestoreWorkspace,
   onChangeRawText,
@@ -67,6 +71,7 @@ export function RequestReviewTab({
   onSwitchTab,
 }: RequestReviewTabProps) {
   const [customVagueInput, setCustomVagueInput] = useState('');
+  const [reviewSubTab, setReviewSubTab] = useState<'line' | 'source'>('line');
   const [backupError, setBackupError] = useState<string | null>(null);
   const backupFileInputRef = useRef<HTMLInputElement | null>(null);
   const [highlightState, setHighlightState] = useState<{
@@ -205,6 +210,375 @@ export function RequestReviewTab({
     }
     setCustomVagueInput('');
   };
+
+  if (mode === 'intake') {
+    return (
+      <div className="kn-stack" style={{ gap: '20px' }}>
+        <div className="kn-stack-sm">
+          <div className="kn-row-between">
+            <label htmlFor="br-request-input" className="br-doc-eyebrow">
+              Client Message or Chat
+            </label>
+            {rawText && (
+              <button
+                type="button"
+                className="br-doc-action-link"
+                onClick={() => {
+                  onChangeRawText('');
+                  setHighlightState({ messageId: 'original', origText: '' });
+                  setHighlightsToggle(null);
+                  setReviewState({ origText: '', filter: 'all', page: 1 });
+                  requestInputRef.current?.focus();
+                }}
+              >
+                Clear
+              </button>
+            )}
+          </div>
+          <textarea
+            ref={requestInputRef}
+            id="br-request-input"
+            className="kn-textarea"
+            style={{ minHeight: '190px' }}
+            maxLength={100_000}
+            value={rawText}
+            onChange={(e) => onChangeRawText(e.target.value)}
+            placeholder="Paste a WhatsApp chat, email, or client message here..."
+            rows={8}
+          />
+        </div>
+
+        {onChangeCustomVagueWords && (
+          <div className="kn-stack-sm">
+            <label htmlFor="br-custom-vague-input" className="br-doc-eyebrow">
+              Custom Vague Words (Optional)
+            </label>
+            <div className="br-chip-input-wrap">
+              {customVagueWords.map((word) => (
+                <span key={word} className="tag-neutral" style={{ gap: '4px' }}>
+                  <span>{word}</span>
+                  <button
+                    type="button"
+                    aria-label={`Remove custom vague word: ${word}`}
+                    style={{
+                      border: 'none',
+                      background: 'transparent',
+                      padding: '0 2px',
+                      color: 'var(--text-muted)',
+                      fontSize: '0.8rem',
+                      lineHeight: 1,
+                    }}
+                    onClick={() =>
+                      onChangeCustomVagueWords(customVagueWords.filter((w) => w !== word))
+                    }
+                  >
+                    ×
+                  </button>
+                </span>
+              ))}
+              <input
+                id="br-custom-vague-input"
+                type="text"
+                value={customVagueInput}
+                onChange={(e) => setCustomVagueInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ',') {
+                    e.preventDefault();
+                    addCustomWordsFromInput();
+                  }
+                }}
+                onBlur={addCustomWordsFromInput}
+                placeholder="e.g., flashy, punchy, futuristic..."
+              />
+            </div>
+          </div>
+        )}
+
+        <div className="kn-row-wrap" style={{ gap: '10px', alignItems: 'center' }}>
+          <button
+            type="button"
+            className="btn-paper-primary"
+            disabled={!rawText.trim()}
+            onClick={() => {
+              addCustomWordsFromInput();
+              onParseAndReview?.();
+            }}
+          >
+            Parse &amp; Review →
+          </button>
+        </div>
+
+        {!rawText.trim() && (
+          <div className="kn-stack-sm" style={{ paddingTop: '10px', borderTop: '1px solid var(--border-subtle)' }}>
+            <span className="br-doc-eyebrow">Load messy sample</span>
+            <div className="kn-row-wrap">
+              {MESSY_SAMPLES.map((sample) => (
+                <button
+                  key={sample.id}
+                  type="button"
+                  className="btn-paper-secondary btn-sm"
+                  title={sample.hint}
+                  onClick={() => {
+                    onChangeRawText(sample.text);
+                    setHighlightState({ messageId: 'original', origText: sample.text });
+                    setHighlightsToggle(null);
+                    setReviewState({ origText: sample.text, filter: 'all', page: 1 });
+                  }}
+                >
+                  {sample.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {onRestoreWorkspace && (
+          <details className="br-details-plain">
+            <summary>Workspace backup (.json)</summary>
+            <div className="kn-row-wrap" style={{ marginTop: '10px', alignItems: 'center' }}>
+              <button
+                type="button"
+                className="btn-paper-secondary btn-sm"
+                disabled={!rawText.trim()}
+                onClick={() => {
+                  setBackupError(null);
+                  downloadJsonFile(
+                    'briefready-workspace-backup.json',
+                    exportWorkspaceBackupJson({ rawText, analysis }, customVagueWords),
+                  );
+                }}
+              >
+                Export backup (.json)
+              </button>
+              <button
+                type="button"
+                className="btn-paper-secondary btn-sm"
+                onClick={() => {
+                  setBackupError(null);
+                  backupFileInputRef.current?.click();
+                }}
+              >
+                Import backup (.json)
+              </button>
+              <input
+                ref={backupFileInputRef}
+                type="file"
+                accept="application/json,.json"
+                className="sr-only"
+                aria-label="Import workspace backup JSON file"
+                onChange={async (e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = '';
+                  if (!file) return;
+                  if (file.size > 500 * 1024) {
+                    setBackupError('Backup file exceeds the 500 KB safety limit.');
+                    return;
+                  }
+                  const text = await file.text();
+                  const parsed = parseImportedWorkspaceBackupJson(text);
+                  if (!parsed.ok) {
+                    setBackupError(parsed.error);
+                    return;
+                  }
+                  setBackupError(null);
+                  onRestoreWorkspace(
+                    parsed.payload.rawText,
+                    parsed.payload.analysis,
+                    parsed.payload.customVagueWords,
+                  );
+                }}
+              />
+              {backupError && (
+                <span className="kn-caption" role="alert" style={{ color: 'var(--rose-fg)' }}>
+                  {backupError}
+                </span>
+              )}
+            </div>
+          </details>
+        )}
+      </div>
+    );
+  }
+
+  if (mode === 'review') {
+    const hasHinglish =
+      analysis.clauses?.some((c) => c.flags.hinglish) ??
+      analysis.coverage.some((c) => Boolean(c.flags?.hinglish));
+    return (
+      <div className="kn-stack" style={{ gap: '18px' }}>
+        <div className="br-underline-tabs" role="tablist" aria-label="Review display mode">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={reviewSubTab === 'source'}
+            className={`br-underline-tab${reviewSubTab === 'source' ? ' is-active' : ''}`}
+            onClick={() => setReviewSubTab('source')}
+          >
+            Source
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={reviewSubTab === 'line'}
+            className={`br-underline-tab${reviewSubTab === 'line' ? ' is-active' : ''}`}
+            onClick={() => setReviewSubTab('line')}
+          >
+            Line-by-Line
+          </button>
+        </div>
+
+        {hasHinglish && (
+          <div
+            role="status"
+            style={{
+              padding: '10px 12px',
+              borderRadius: '7px',
+              border: '1px solid var(--amber-bd)',
+              background: 'var(--amber-bg)',
+              color: 'var(--amber-fg)',
+              fontSize: '0.82rem',
+            }}
+          >
+            <strong>Hinglish detected:</strong> Mixed-language parsing is experimental — confirm highlighted clauses manually ({HINGLISH_UNVERIFIED_REASON}).
+          </div>
+        )}
+
+        {reviewSubTab === 'source' ? (
+          <div className="kn-stack-sm">
+            <div className="kn-row-between">
+              <span className="br-doc-eyebrow">Quote Highlights</span>
+              <span className="kn-caption">Verbatim client text</span>
+            </div>
+            {hasInput ? (
+              <div className="kn-source-box kn-highlight-box">
+                <HighlightedText
+                  text={activeHighlightText}
+                  items={analysis.items}
+                  messageId={activeHighlightId}
+                />
+              </div>
+            ) : (
+              <p className="kn-muted">Paste a client message on step 1 (Intake) to inspect highlights.</p>
+            )}
+          </div>
+        ) : (
+          <div className="kn-stack-sm">
+            <span className="br-doc-eyebrow">Line-by-Line Review</span>
+            {!hasInput ? (
+              <p className="kn-muted">Paste a client message on step 1 (Intake) to review every sentence.</p>
+            ) : (
+              <ul className="br-doc-list">
+                {analysis.coverage.map((seg) => {
+                  const isOk =
+                    seg.status === 'Confirmed' ||
+                    seg.status === 'Excluded' ||
+                    seg.status === 'Deferred';
+                  const isUnclear =
+                    seg.status === 'Unclear' ||
+                    seg.status === 'Confirmed + Unclear wording' ||
+                    seg.uncertainSplit;
+                  const suffix =
+                    seg.status === 'Deferred'
+                      ? ' — deferred'
+                      : seg.status === 'Excluded'
+                        ? ' — excluded'
+                        : '';
+                  const boundaries = seg.isSplitClause ? [] : findManualSplitBoundaries(seg.text);
+                  return (
+                    <li key={seg.id} className="br-doc-row">
+                      <div style={{ display: 'flex', alignItems: 'baseline', gap: '10px', minWidth: 0 }}>
+                        <span
+                          className={isUnclear ? 'br-doc-q' : isOk ? 'br-doc-check' : 'br-doc-dash'}
+                          aria-hidden="true"
+                        >
+                          {isUnclear ? '?' : isOk ? '✓' : '—'}
+                        </span>
+                        <div style={{ minWidth: 0 }}>
+                          <span style={{ fontSize: '0.93rem', color: 'var(--text-body)' }}>
+                            {seg.text}
+                            {suffix && <span style={{ color: 'var(--text-muted)' }}>{suffix}</span>}
+                          </span>
+                          <div className="kn-row-wrap" style={{ marginTop: '4px', gap: '8px' }}>
+                            {seg.uncertainSplit && onResolveUncertainSplit && (
+                              <button
+                                type="button"
+                                className="btn-paper-secondary btn-sm"
+                                onClick={() => onResolveUncertainSplit(seg.id)}
+                              >
+                                Treat as one clause
+                              </button>
+                            )}
+                            {boundaries.length > 0 && splitPickerSegId === seg.id && (
+                              <div className="kn-row-wrap" style={{ gap: '4px' }}>
+                                {boundaries.slice(0, 5).map((b) => (
+                                  <button
+                                    key={b.splitIndexInSeg}
+                                    type="button"
+                                    className="btn-paper-secondary btn-sm"
+                                    onClick={() => {
+                                      const nextText = splitRawTextAtSegmentBoundary(
+                                        rawText,
+                                        seg.start,
+                                        b.splitIndexInSeg,
+                                      );
+                                      setSplitPickerSegId(null);
+                                      onChangeRawText(nextText);
+                                    }}
+                                  >
+                                    After &ldquo;{b.afterWord}&rdquo;
+                                  </button>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        className="br-doc-action-link"
+                        onClick={() => {
+                          if (boundaries.length > 0 && splitPickerSegId !== seg.id) {
+                            setSplitPickerSegId(seg.id);
+                          } else {
+                            onSwitchTab('brief');
+                          }
+                        }}
+                      >
+                        {boundaries.length > 0 && splitPickerSegId === seg.id ? 'Cards' : 'Edit'}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+        )}
+
+        {ambiguousItems.length > 0 && (
+          <details className="br-details-plain">
+            <summary>Pick duplicate phrase matches ({ambiguousItems.length})</summary>
+            <div className="kn-stack-sm" style={{ marginTop: '10px' }}>
+              {ambiguousItems.map((item) => (
+                <div key={item.id} className="kn-row-wrap">
+                  <span className="kn-caption">&ldquo;{item.quote}&rdquo;:</span>
+                  {item.ambiguousMatches?.map((_, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      className="btn-paper-secondary btn-sm"
+                      onClick={() => onPickAmbiguousMatch(item.id, idx)}
+                    >
+                      Match #{idx + 1}
+                    </button>
+                  ))}
+                </div>
+              ))}
+            </div>
+          </details>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="kn-stack">
@@ -426,7 +800,7 @@ export function RequestReviewTab({
                     ?.text ?? rawText;
                 return (
                   <div key={item.id} className="kn-well kn-stack-sm">
-                    <p className="kn-muted" style={{ color: '#f7f9fa' }}>
+                    <p className="kn-muted" style={{ color: 'var(--text)' }}>
                       {item.text} — <span className="font-mono">"{item.quote}"</span>{' '}
                       appears {item.ambiguousMatches?.length} times. Pick which occurrence applies:
                     </p>
@@ -731,7 +1105,7 @@ export function RequestReviewTab({
           <div className="kn-row-between">
             <div>
               <h2 className="kn-eyebrow">Next Step</h2>
-              <p className="kn-muted" style={{ color: '#f7f9fa', marginTop: '4px' }}>
+              <p className="kn-muted" style={{ color: 'var(--text)', marginTop: '4px' }}>
                 {analysis.questions[0]
                   ? analysis.questions[0].prompt
                   : 'All 6 scope areas have confirmed direction.'}

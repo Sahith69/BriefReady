@@ -528,7 +528,7 @@ export function ChecklistTab({
                           flex: 1,
                           minWidth: 0,
                           fontSize: '0.88rem',
-                          color: row.checked ? 'var(--text-faint)' : '#f7f9fa',
+                          color: row.checked ? 'var(--text-faint)' : 'var(--text)',
                           textDecoration: row.checked ? 'line-through' : 'none',
                         }}
                       >
@@ -573,11 +573,12 @@ export function ChecklistTab({
             )}
           </div>
 
-          <form className="linear-card kn-card-pad kn-stack-sm" onSubmit={handleAdd}>
-            <h2 className="kn-eyebrow">Add Custom Task</h2>
-            <p className="kn-caption">
-              Custom tasks stay labeled as your notes until confirmed by the client.
-            </p>
+          <details className="br-details-plain" style={{ marginTop: '4px' }}>
+            <summary>+ Add custom task</summary>
+            <form className="kn-stack-sm" style={{ marginTop: '12px' }} onSubmit={handleAdd}>
+              <p className="kn-caption">
+                Custom tasks stay labeled as your notes until confirmed by the client.
+              </p>
             <div>
               <label htmlFor="kn-add-card" className="kn-caption" style={{ display: 'block', marginBottom: '4px' }}>
                 Scope Area
@@ -652,12 +653,13 @@ export function ChecklistTab({
                 }}
               />
             </div>
-            <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-              <button type="submit" className="btn-primary btn-sm">
-                Add Task
-              </button>
-            </div>
-          </form>
+              <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                <button type="submit" className="btn-primary btn-sm">
+                  Add Task
+                </button>
+              </div>
+            </form>
+          </details>
         </div>
       )}
     </div>

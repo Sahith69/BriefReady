@@ -12,6 +12,7 @@ import {
   clearSavedWorkspace,
   clearScopeBaseline,
   hasWorkspaceContent,
+  loadCreepDiffDraft,
   loadCustomVagueWords,
   loadSavedWorkspace,
   loadScopeBaselines,
@@ -19,10 +20,12 @@ import {
   parseImportedBaselinesJson,
   reapplyCustomVagueWords,
   resolveInitialWorkspace,
+  saveCreepDiffDraft,
   saveCustomVagueWords,
   saveScopeBaselines,
   saveWorkspace,
 } from './storage.ts';
+import type { CreepDiffDraft } from './storage.ts';
 import type { ToastMessage } from './ToastRegion.tsx';
 import type { KnockTabId } from './types.ts';
 
@@ -230,6 +233,45 @@ export function useWorkspaceState() {
       analysis: analysisNext,
     });
     showNotice('Restored workspace from JSON backup.');
+  };
+
+  const captureSnapshot = () => ({
+    rawText,
+    analysis,
+    customVagueWords,
+    baselineVersions,
+    activeBaselineVersion,
+    activeTab,
+    creepDraft: loadCreepDiffDraft(),
+  });
+
+  const applyDemoSnapshot = (next: {
+    rawText: string;
+    analysis: BriefAnalysis;
+    customVagueWords: string[];
+    baselineVersions: ScopeBaseline[];
+    activeBaselineVersion: number;
+    activeTab: KnockTabId;
+    creepDraft: CreepDiffDraft | null;
+  }) => {
+    setCustomVagueWords(next.customVagueWords);
+    saveCustomVagueWords(next.customVagueWords);
+    setBaselineVersions(next.baselineVersions);
+    setActiveBaselineVersion(next.activeBaselineVersion);
+    if (next.baselineVersions.length > 0) {
+      saveScopeBaselines({
+        activeVersion: next.activeBaselineVersion,
+        versions: next.baselineVersions,
+      });
+    } else {
+      clearScopeBaseline();
+    }
+    saveCreepDiffDraft(next.creepDraft);
+    setWorkspace({
+      rawText: next.rawText,
+      analysis: next.analysis,
+    });
+    setActiveTab(next.activeTab);
   };
 
   const handleNewBrief = () => {
@@ -450,6 +492,8 @@ export function useWorkspaceState() {
     handleChangeRawText,
     handleUpdateCustomVagueWords,
     handleRestoreWorkspace,
+    captureSnapshot,
+    applyDemoSnapshot,
     handleNewBrief,
     handleLockBaseline,
     handleSelectBaselineVersion,

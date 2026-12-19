@@ -17,6 +17,7 @@ import {
 import { AppShell } from './AppShell.tsx';
 import { BriefCardsTab } from './BriefCardsTab.tsx';
 import { ChecklistTab } from './ChecklistTab.tsx';
+import { DemoShowcase } from './DemoShowcase.tsx';
 import { EditLintWarnings } from './EditLintWarnings.tsx';
 import { HighlightedText } from './HighlightedText.tsx';
 import { RepliesTab } from './RepliesTab.tsx';
@@ -62,8 +63,8 @@ describe('BriefReady production UI rendering, persistence, and XSS safety', () =
   it('renders clean blank initial state with zeros and no examples or premature Next Step question', () => {
     const html = renderToStaticMarkup(<AppShell />);
     expect(html).toContain('BriefReady');
-    expect(html).toContain('Client Request');
-    expect(html).toContain('Quote Highlights');
+    expect(html).toContain('New Project Intake');
+    expect(html).toContain('Client Message or Chat');
     expect(html).not.toContain('Try an example request');
     expect(html).not.toContain('Examples');
     expect(html).not.toContain('Next Step');
@@ -521,9 +522,20 @@ describe('BriefReady production UI rendering, persistence, and XSS safety', () =
       />,
     );
     expect(repliesHtml).toContain('Reply Ledger (2)');
-    expect(repliesHtml).toContain('Ignored as vague');
-    expect(repliesHtml).toContain('Settled items');
-    expect(repliesHtml).toContain('Resolved: kept original');
+    const ledgerHtml = renderToStaticMarkup(
+      <RepliesTab
+        hasInput
+        analysis={resolved}
+        defaultSubTab="ledger"
+        onApplyReply={() => {}}
+        onResolveConflict={() => {}}
+        onCopyText={() => {}}
+        onSwitchTab={() => {}}
+      />,
+    );
+    expect(ledgerHtml).toContain('Ignored as vague');
+    expect(ledgerHtml).toContain('Settled items');
+    expect(ledgerHtml).toContain('Resolved: kept original');
 
     const store = createMemoryStorage();
     saveWorkspace({ rawText: base.messages[0].text, analysis: resolved }, store);
@@ -1093,5 +1105,31 @@ describe('BriefReady production UI rendering, persistence, and XSS safety', () =
         '{"schemaVersion":1,"exportedAt":"2026-12-19T00:00:00Z","rawText":"hi","analysis":{},"customVagueWords":[],"__proto__":{"polluted":true}}',
       ).ok,
     ).toBe(false);
+  });
+
+  it('renders top Demo button, scroll-driven DemoShowcase, and theme switch', () => {
+    const shellHtml = renderToStaticMarkup(<AppShell />);
+    expect(shellHtml).toContain('>Demo<');
+    expect(shellHtml).toContain('Switch to dark mode');
+
+    const showcaseHtml = renderToStaticMarkup(
+      <DemoShowcase
+        theme="light"
+        onToggleTheme={() => {}}
+        onClose={() => {}}
+        onLoadIntoApp={() => {}}
+      />,
+    );
+    expect(showcaseHtml).toContain('Messy chats in.');
+    expect(showcaseHtml).toContain('WhatsApp');
+    expect(showcaseHtml).toContain('Email');
+    expect(showcaseHtml).toContain('Auto-play');
+    expect(showcaseHtml).toContain('Impr notes');
+    expect(showcaseHtml).toContain('Timestamps stripped.');
+    expect(showcaseHtml).toContain('Every edit checked against client quotes.');
+    expect(showcaseHtml).toContain('Only confirmed work can be checked off.');
+    expect(showcaseHtml).toContain('Contradictions surface side by side.');
+    expect(showcaseHtml).toContain('Lock v1. Catch every sneaky addition.');
+    expect(showcaseHtml).toContain('Load WhatsApp Chat into App');
   });
 });

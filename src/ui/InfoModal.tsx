@@ -89,7 +89,7 @@ export function InfoModal({
         className="kn-modal kn-stack-sm"
         onKeyDown={handleModalKeyDown}
       >
-        <div className="kn-row-between">
+        <div className="kn-modal-head">
           <h2 id="kn-modal-title" className="kn-title-sm">
             {kind === 'privacy' ? 'Privacy Guarantee' : 'How BriefReady Works'}
           </h2>

@@ -48,7 +48,7 @@ export function ToastRegion({
           <button
             type="button"
             className="kn-link-btn"
-            style={{ color: '#a7f3d0', minWidth: '32px', minHeight: '32px' }}
+            style={{ color: 'var(--emerald-fg)', minWidth: '32px', minHeight: '32px' }}
             aria-label="Dismiss notification"
             onClick={() => {
               onDismiss();
