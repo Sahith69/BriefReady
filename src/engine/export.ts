@@ -1,4 +1,5 @@
 import { CARD_ORDER, CARD_TITLES, partitionChecklistItems } from './blockers.ts';
+import { classifyItemCalibration, summarizeCalibration } from './calibration.ts';
 import type { BriefAnalysis, BriefItem } from './types.ts';
 
 export function sanitizeExportField(value: string): string {
@@ -37,7 +38,12 @@ function formatQuotedProof(analysis: BriefAnalysis, item: BriefItem): string {
  * facts strictly separated from Unclear, To be confirmed, and Builder guesses.
  */
 export function formatBriefForCopy(analysis: BriefAnalysis): string {
-  const lines: string[] = ['PROJECT BRIEF (BriefReady)', ''];
+  const cal = summarizeCalibration(analysis);
+  const lines: string[] = [
+    'PROJECT BRIEF (BriefReady)',
+    `Calibrated trust: ${cal.confident} Confident · ${cal.verify} Likely — verify · ${cal.notAnalyzed} Not analyzed`,
+    '',
+  ];
 
   const confirmedClient = analysis.items.filter(
     (i) => i.status === 'Confirmed' && i.provenance !== 'builder',
@@ -60,8 +66,10 @@ export function formatBriefForCopy(analysis: BriefAnalysis): string {
   } else {
     for (const item of confirmedClient) {
       const tag = item.scopeTag ? `[${item.scopeTag}] ` : '';
+      const tier = classifyItemCalibration(item);
+      const tierSuffix = tier === 'Likely — verify' ? ' [Likely — verify]' : ' [Confident]';
       lines.push(
-        `- ${CARD_TITLES[item.cardId]}: ${tag}${sanitizeExportField(item.text)}${formatQuotedProof(analysis, item)}`,
+        `- ${CARD_TITLES[item.cardId]}: ${tag}${sanitizeExportField(item.text)}${tierSuffix}${formatQuotedProof(analysis, item)}`,
       );
     }
   }
@@ -122,6 +130,15 @@ export function formatBriefForCopy(analysis: BriefAnalysis): string {
       lines.push(
         `- ${sanitizeExportField(conflict.summary)} | ${origLabel}: "${sanitizeExportField(conflict.originalQuote)}" vs. ${replyLabel}: "${sanitizeExportField(conflict.replyQuote)}"`,
       );
+    }
+  }
+
+  const unmappedSegments = analysis.coverage.filter((c) => c.status === 'Unmapped: Review');
+  if (unmappedSegments.length > 0) {
+    lines.push('');
+    lines.push('NOT ANALYZED (MANUAL CHECK REQUIRED)');
+    for (const seg of unmappedSegments) {
+      lines.push(`- [Not analyzed] "${sanitizeExportField(seg.text)}"`);
     }
   }
 

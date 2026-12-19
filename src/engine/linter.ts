@@ -1564,6 +1564,61 @@ function matchesClientCorpus(
   return false;
 }
 
+function hasDroppedQualitativeConstraint(origSource: string, editText: string): boolean {
+  const SCOPE_QUALIFIER_RE =
+    /\b(?:strictly\s+(?:within|in|for|under|to)|exclusively\s+(?:for|in|within)|limited\s+to|restricted\s+to|only\s+(?:within|in|for|accept(?:ing)?|serv(?:e|ing)|ship(?:ping)?\s+to)|local\s+to)\s+([a-z0-9][a-z0-9\s-]{2,45}?)(?=[,;.]|\band\b|\bbut\b|\bor\b|$)/gi;
+  const STOPWORDS = new Set([
+    'the',
+    'our',
+    'your',
+    'all',
+    'for',
+    'within',
+    'under',
+    'zip',
+    'code',
+    'codes',
+    'area',
+    'areas',
+    'client',
+    'clients',
+    'user',
+    'users',
+    'customer',
+    'customers',
+    'patient',
+    'patients',
+    'buyer',
+    'buyers',
+    'only',
+  ]);
+  const singularize = (tok: string): string =>
+    tok.length > 4 && tok.endsWith('s') && !tok.endsWith('ss') ? tok.slice(0, -1) : tok;
+  const editTokens = new Set(
+    normalizeText(editText)
+      .split(/\s+/)
+      .filter((t) => t.length >= 2)
+      .flatMap((t) => [t, singularize(t)]),
+  );
+
+  SCOPE_QUALIFIER_RE.lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = SCOPE_QUALIFIER_RE.exec(origSource)) !== null) {
+    const anchorTokens = normalizeText(match[1])
+      .split(/\s+/)
+      .map(singularize)
+      .filter((t) => t.length >= 3 && !STOPWORDS.has(t));
+    if (anchorTokens.length === 0) {
+      continue;
+    }
+    const preserved = anchorTokens.filter((t) => editTokens.has(t));
+    if (preserved.length === 0 || preserved.length < Math.ceil(anchorTokens.length / 2)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /**
  * Lints a manual edit to a scope card item, checklist item, or Builder Guess
  * against all client messages (original request + every reply).
@@ -1787,11 +1842,28 @@ export function lintScopeEdit(
             (!APPROXIMATE_MODIFIER_REGEX.test(origSource) &&
               APPROXIMATE_MODIFIER_REGEX.test(trimmed))),
       );
+      const origLinkedClause = analysis.coverage
+        .filter((cov) => cov.linkedItemIds.includes(originalItem.id))
+        .map((cov) => cov.text)
+        .join(' ');
       const droppedExclusion = origExcluded && !effectiveExcluded;
+      const droppedQualitative =
+        !droppedDate &&
+        !droppedCap &&
+        !droppedBudget &&
+        !droppedExclusion &&
+        hasDroppedQualitativeConstraint(`${origSource} ${origLinkedClause}`, trimmed);
       const weakenedToMissing =
         originalItem.status === 'Confirmed' && options.targetStatus === 'Missing';
 
-      if (droppedDate || droppedCap || droppedBudget || droppedExclusion || weakenedToMissing) {
+      if (
+        droppedDate ||
+        droppedCap ||
+        droppedBudget ||
+        droppedExclusion ||
+        droppedQualitative ||
+        weakenedToMissing
+      ) {
         const reason = droppedDate
           ? 'explicit launch date'
           : droppedCap
@@ -1800,7 +1872,9 @@ export function lintScopeEdit(
               ? 'stated budget figure'
               : droppedExclusion
                 ? 'client exclusion'
-                : 'confirmed requirement status';
+                : droppedQualitative
+                  ? 'strict scope qualifier'
+                  : 'confirmed requirement status';
         const quote = originalItem.quote ?? originalItem.text;
         const msgLabel = messageLabelFor(analysis, originalItem.sourceMessageId);
         warnings.push({
@@ -1813,6 +1887,37 @@ export function lintScopeEdit(
           clientQuote: quote,
           sourceMessageLabel: msgLabel,
         });
+      }
+    }
+  } else if (
+    options?.targetCardId === 'goal' &&
+    !options.isBuilderGuess &&
+    options.targetScopeTag !== 'Excluded' &&
+    options.targetStatus !== 'Missing'
+  ) {
+    const goalItems = analysis.items.filter(
+      (i) => i.cardId === 'goal' && i.provenance !== 'builder',
+    );
+    for (const goalItem of goalItems) {
+      const linkedClause = analysis.coverage
+        .filter((cov) => cov.linkedItemIds.includes(goalItem.id))
+        .map((cov) => cov.text)
+        .join(' ');
+      const goalSource = `${goalItem.text} ${goalItem.quote ?? ''} ${linkedClause}`;
+      if (hasDroppedQualitativeConstraint(goalSource, trimmed)) {
+        const quote = linkedClause || goalItem.quote || goalItem.text;
+        const msgLabel = messageLabelFor(analysis, goalItem.sourceMessageId);
+        warnings.push({
+          id: `lint-drop-qual-${goalItem.id}`,
+          kind: 'drops_constraint',
+          severity: 'warning',
+          title: 'Drops stated constraint',
+          message: `This edit removes or weakens the strict scope qualifier from ${msgLabel} ("${quote}").`,
+          matchedKey: goalItem.key,
+          clientQuote: quote,
+          sourceMessageLabel: msgLabel,
+        });
+        break;
       }
     }
   } else if (

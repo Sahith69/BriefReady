@@ -193,19 +193,35 @@ function canonicalBaselineSignature(
     'included' | 'excluded' | 'deferred' | 'explicitDate' | 'numericBudget'
   >,
 ): string {
-  const sig = (items: ScopeBaselineItem[]) =>
-    items
-      .map((i) => `${i.key}|${normalizeText(i.text)}`)
-      .sort()
-      .join(';;');
   const budgetSig = baseline.numericBudget
     ? `${baseline.numericBudget.currency ?? ''}:${baseline.numericBudget.amount ?? baseline.numericBudget.digits}`
     : '';
+  const dateSig = baseline.explicitDate
+    ? (inspectExplicitDate(baseline.explicitDate.token).canonicalDate ??
+      baseline.explicitDate.token)
+    : '';
+  const sig = (items: ScopeBaselineItem[]) =>
+    items
+      .map((i) => {
+        if (i.key === 'budget' && budgetSig) {
+          return `${i.key}|${budgetSig}`;
+        }
+        if (i.key === 'deadline_date') {
+          const tok = extractNormalizedDateToken(i.text);
+          const canon = tok ? inspectExplicitDate(tok).canonicalDate : dateSig || null;
+          if (canon) {
+            return `${i.key}|${canon}`;
+          }
+        }
+        return `${i.key}|${normalizeText(i.text)}`;
+      })
+      .sort()
+      .join(';;');
   return [
     sig(baseline.included),
     sig(baseline.excluded),
     sig(baseline.deferred),
-    baseline.explicitDate?.token ?? '',
+    dateSig,
     budgetSig,
   ].join('||');
 }
@@ -491,7 +507,9 @@ export function formatScopeReceipt(baseline: ScopeBaseline): string {
         ]
       : []),
     '',
-    'Included Scope:',
+    `Calibrated trust: ${baseline.included.length + baseline.excluded.length + baseline.deferred.length} Confident · ${baseline.unclear.length} Likely — verify`,
+    '',
+    'Included Scope [Confident]:',
   ];
 
   if (baseline.included.length === 0) {
@@ -539,7 +557,7 @@ export function formatScopeReceipt(baseline: ScopeBaseline): string {
   );
 
   if (baseline.unclear.length > 0) {
-    lines.push('', 'Open / Unclear Items:');
+    lines.push('', 'Open / Unclear Items [Likely — verify]:');
     for (const item of baseline.unclear) {
       lines.push(
         `- ${sanitizeExportField(item.text)} (${sanitizeExportField(item.sourceMessageLabel)}: "${sanitizeExportField(item.quote)}")`,

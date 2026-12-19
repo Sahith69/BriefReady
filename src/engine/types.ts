@@ -302,6 +302,14 @@ export interface ScopeCreepFinding {
   changeRequestDraft?: string;
 }
 
+export type CalibrationTier = 'Confident' | 'Likely — verify' | 'Not analyzed';
+
+export interface CalibrationSummary {
+  confident: number;
+  verify: number;
+  notAnalyzed: number;
+}
+
 export interface ScopeCreepDiffResult {
   messageText: string;
   baselineVersion?: number;

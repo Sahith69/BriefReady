@@ -234,7 +234,7 @@ export function splitMessyChatSegments(segments: TextSegment[]): SplitSegment[] 
         const negPart = termMatch[1];
         const rightRest = termMatch[2].trim();
         const continuesCompoundOrList =
-          /^\/|^(?:engines?|systems?|modules?|tools?|flows?|forms?|widgets?|gateways?|portals?|services?|sections?|features?|options?|banners?)\b/i.test(
+          /^\/|^(?:engines?|systems?|modules?|tools?|flows?|forms?|widgets?|gateways?|portals?|services?|sections?|features?|options?|banners?|sign-?ups?|opt-?ins?|subscriptions?|pages?|calendars?|posts?|comments?|links?|icons?|buttons?|feeds?|lists?|bars?|popups?|modals?|track(?:ers?|ing)?)\b/i.test(
             rightRest,
           ) || /^(?:[a-z]+\s+){1,2}(?:or|\/|nor)\b/i.test(rightRest);
         const posOffset = sl.text.indexOf(termMatch[2], negPart.length);

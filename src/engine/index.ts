@@ -25,6 +25,21 @@ export {
   syncMissingDecisions,
 } from './blockers.ts';
 export {
+  classifyCoverageCalibration,
+  classifyCreepFindingCalibration,
+  classifyItemCalibration,
+  summarizeCalibration,
+} from './calibration.ts';
+export { evaluateUnmappedClausesWithOptInFallback } from './unmappedFallback.ts';
+export type {
+  OptInUnmappedSuggestion,
+  RunUnmappedFallbackOptions,
+  UnmappedCreepAdapter,
+  UnmappedFallbackInput,
+  UnmappedFallbackRawResult,
+  UnmappedFallbackVerdict,
+} from './unmappedFallback.ts';
+export {
   classifyAffixPolarity,
   extractTokenWindow,
   scanMorphologicalFeatures,
@@ -106,6 +121,8 @@ export type {
   AnalyzedClause,
   BriefAnalysis,
   BriefItem,
+  CalibrationSummary,
+  CalibrationTier,
   CardId,
   CardReadiness,
   ChecklistItem,
