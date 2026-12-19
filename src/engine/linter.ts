@@ -1941,8 +1941,8 @@ export function lintScopeEdit(
   if (!effectiveExcluded && options?.targetStatus !== 'Missing') {
     let addedVague = false;
     if (!options?.isBuilderGuess) {
-      for (const vm of VAGUE_LEXICON_SCANNER.scan(trimmed)) {
-        const win = extractTokenWindow(trimmed, vm.index, vm.end);
+      for (const vm of VAGUE_LEXICON_SCANNER.scan(collapsed)) {
+        const win = extractTokenWindow(collapsed, vm.index, vm.end);
         if (
           shouldSkipLexiconMatch('vague', `vague:${vm.meta.term}`, win) ||
           win.prevWord === 'no' ||
@@ -1968,9 +1968,9 @@ export function lintScopeEdit(
       const findUnnegatedMatch = (re: RegExp): string | null => {
         re.lastIndex = 0;
         let match: RegExpExecArray | null;
-        while ((match = re.exec(trimmed)) !== null) {
+        while ((match = re.exec(collapsed)) !== null) {
           const win = extractTokenWindow(
-            trimmed,
+            collapsed,
             match.index,
             match.index + match[0].length,
           );
@@ -2051,7 +2051,7 @@ export function lintScopeEdit(
     const positiveList =
       positiveClauses.length > 0 && positiveClauses.join(', ').length < repairedTrimmed.length
         ? positiveClauses
-        : [trimmed];
+        : [collapsed];
     const allMatched = positiveList.every((cl) => matchesClientCorpus(cl, analysis));
     if (hasClientMessages && !allMatched) {
       warnings.push({

@@ -148,30 +148,65 @@ function compilePhraseScanner<T>(
   }
 
   const sortedPhrases = Array.from(phraseMap.keys()).sort((a, b) => b.length - a.length);
-  const patternBody = sortedPhrases.map(escapeLiteralPhrase).join('|');
-  const matcher = patternBody ? new RegExp(`\\b(?:${patternBody})\\b`, 'gi') : null;
+  const buckets = new Map<string, string[]>();
+  for (const phrase of sortedPhrases) {
+    const first = phrase.match(/^[a-z0-9]+/i)?.[0];
+    if (!first) {
+      continue;
+    }
+    const existing = buckets.get(first);
+    if (existing) {
+      existing.push(phrase);
+    } else {
+      buckets.set(first, [phrase]);
+    }
+  }
+  const bucketMatchers = new Map<string, RegExp>();
+  for (const [first, list] of buckets) {
+    bucketMatchers.set(
+      first,
+      new RegExp(`(?:${list.map(escapeLiteralPhrase).join('|')})\\b`, 'iy'),
+    );
+  }
+  const TOKEN_START_RE = /\b[a-z0-9]+/gi;
 
   return {
     phraseCount: basePhraseCountSet.size,
     scan(segmentText: string): PhraseMatch<T>[] {
-      if (!matcher || !segmentText) {
+      if (bucketMatchers.size === 0 || segmentText.length < 2) {
         return [];
       }
-      matcher.lastIndex = 0;
       const results: PhraseMatch<T>[] = [];
-      for (const m of segmentText.matchAll(matcher)) {
-        const index = m.index ?? 0;
-        const matched = m[0];
+      let scanFloor = 0;
+      TOKEN_START_RE.lastIndex = 0;
+      let tokMatch: RegExpExecArray | null;
+      while ((tokMatch = TOKEN_START_RE.exec(segmentText)) !== null) {
+        const index = tokMatch.index;
+        if (index < scanFloor) {
+          continue;
+        }
+        const bucketRe = bucketMatchers.get(tokMatch[0].toLowerCase());
+        if (!bucketRe) {
+          continue;
+        }
+        bucketRe.lastIndex = index;
+        const hit = bucketRe.exec(segmentText);
+        if (!hit) {
+          continue;
+        }
+        const matched = hit[0];
         const meta = phraseMap.get(normalizeMatchedPhrase(matched));
         if (!meta) {
           continue;
         }
+        const end = index + matched.length;
         results.push({
           meta,
           matched,
           index,
-          end: index + matched.length,
+          end,
         });
+        scanFloor = end;
       }
       return results;
     },
