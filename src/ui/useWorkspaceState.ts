@@ -218,6 +218,20 @@ export function useWorkspaceState() {
     }
   };
 
+  const handleRestoreWorkspace = (
+    rawTextNext: string,
+    analysisNext: BriefAnalysis,
+    customWordsNext: string[],
+  ) => {
+    setCustomVagueWords(customWordsNext);
+    saveCustomVagueWords(customWordsNext);
+    setWorkspace({
+      rawText: rawTextNext,
+      analysis: analysisNext,
+    });
+    showNotice('Restored workspace from JSON backup.');
+  };
+
   const handleNewBrief = () => {
     copySeqRef.current += 1;
     clearSavedWorkspace();
@@ -435,6 +449,7 @@ export function useWorkspaceState() {
     handleSwitchTab,
     handleChangeRawText,
     handleUpdateCustomVagueWords,
+    handleRestoreWorkspace,
     handleNewBrief,
     handleLockBaseline,
     handleSelectBaselineVersion,

@@ -593,7 +593,7 @@ export function ScopeBaselinePanel({
                         </button>
                       </div>
                       <div className="kn-caption">
-                        Quarantined as <strong>Likely — verify</strong> (not mapped by deterministic rules; 0 network calls). Opt-in local/unmapped fallback adapter stays off by default.
+                        Classified as <strong>Not analyzed</strong> by deterministic rules (0 network calls). Opt-in local/unmapped fallback adapter stays off by default.
                       </div>
                       <ul style={{ margin: '0', paddingLeft: '18px', color: 'var(--text-body)' }}>
                         {diffResult.unmappedClauses.map((clause, idx) => (

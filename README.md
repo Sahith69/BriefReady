@@ -33,7 +33,7 @@ BriefReady turns a vague client email or chat message into a structured project 
 
 - **No Server / Zero Runtime AI:** Runs purely client-side with deterministic TypeScript rules in the browser. Zero external network requests were observed across full workspace flows in headless Brave DevTools (`3` local asset requests on load, `0` external requests, and active `fetch` probe blocked by CSP); `connect-src 'none'` CSP is enforced both in [`vercel.json`](./vercel.json) HTTP headers and directly inside [`index.html`](./index.html) `<meta http-equiv="Content-Security-Policy">` (verified by [`src/ui/privacy_csp.test.ts`](src/ui/privacy_csp.test.ts), with `0` vulnerabilities across `npm audit` and `npm audit --omit=dev`).
 - **Device-Only Drafts:** Working drafts (including ScopeCreep Diff drafts) persist only in browser `localStorage` on your device and are erased immediately when you click **Clear** or **New**.
-- **Accessibility Checked in Browser (`axe-core` WCAG 2.2 AA):** Verified **`0` WCAG 2.2 AA violations** across all 5 tabs (`26`/`25`/`27`/`28`/`27` passes via `axe-core@4.10.2` in headless Brave on the built `dist/` bundle), `0` console errors, keyboard modal `Tab`/`Escape` focus restoration, and zero horizontal overflow (`scrollWidth === 375`) at `375px` width across all 5 tabs (`Review`, `Brief`, `Tasks`, `Replies`, `Baseline`). *(Manual screen-reader VoiceOver/NVDA AT walkthrough and physical-device spot-check remain manual.)*
+- **Accessibility Checked in Browser (`axe-core` WCAG 2.2 AA):** Verified **`0` WCAG 2.2 AA violations** across all 5 tabs (`Review`, `Brief`, `Tasks`, `Replies`, `Baseline`) via `axe-core@^4.14.1` in headless Chromium/Brave on the built `dist/` bundle (`npm run test:e2e`), `0` console errors, keyboard modal `Tab`/`Escape` focus restoration, and zero horizontal overflow (`scrollWidth === 375`) at `375px` width. *(Manual screen-reader VoiceOver/NVDA AT walkthrough and physical-device spot-check remain manual.)*
 
 ---
 
@@ -53,7 +53,7 @@ BriefReady turns a vague client email or chat message into a structured project 
 
 ## Project Layout
 
-Total automated test suite: **`21` Vitest test files (`213` tests total)** — `19` engine test files (`189` tests) in `src/engine/` plus `2` UI & CSP test files (`24` tests) in `src/ui/`.
+Total automated test suite: **`21` Vitest test files (`214` tests total)** — `19` engine test files (`190` tests) in `src/engine/` plus `2` UI & CSP test files (`24` tests) in `src/ui/`.
 
 ```text
 scripts/
@@ -63,7 +63,7 @@ src/
 ├── App.tsx                     # Root WorkspaceErrorBoundary + AppShell mount
 ├── App.css                     # Workspace layout, responsive grid, focus/contrast styles
 ├── index.css                   # Theme tokens, typography, reduced-motion defaults
-├── engine/                     # Deterministic rule & verification engine (19 test files, 189 tests)
+├── engine/                     # Deterministic rule & verification engine (19 test files, 190 tests)
 │   ├── index.ts                # Public barrel exports for UI and test suites
 │   ├── types.ts                # BriefAnalysis, CalibrationTier, ClauseFlags, ScopeCard, Ledger, Linter & Baseline types
 │   ├── calibration.ts          # 3-tier trust classifier (Confident / Likely — verify / Not analyzed)
@@ -122,7 +122,7 @@ src/
 ```bash
 npm install         # Install dependencies
 npm run dev         # Start local Vite dev server
-npm test            # Run all 21 Vitest test files (213 tests total)
+npm test            # Run all 21 Vitest test files (214 tests total)
 npm run lint        # Lint all TypeScript/TSX files with Oxlint
 npm run build       # Type-check and build production bundle into dist/
 npm run check:size  # Verify bundle chunk and total JS/CSS budgets
@@ -147,12 +147,12 @@ CI (`.github/workflows/ci.yml`) runs `git diff --exit-code frozen-sets-hashed --
     - *Extraction:* First-run `17/40` (`42.5%`, non-abstain inc `95.1%`, exc `49.1%`, abstain `87.5%`; non-Hinglish safety leaks `3/36` `8.3%`) → Post-fix dev `28/40` (`70.0%`, inc `94.5%`, exc `74.5%`, abstain `100.0%`; non-Hinglish safety leaks `0/36` [`0.0%`, CI `0.0%–9.6%`], Hinglish leaks `0/19`, combined `0/55`).
     - *Live Edit Linter:* First-run `27/40` (`67.5%`, warn `65.0%`, clean `70.0%`) → Post-fix dev `36/40` (`90.0%`, warn `90.0%`, clean `90.0%`).
     - *ScopeCreep Diff:* First-run `32/40` (`80.0%`, mapped `93.8%`, unmapped `33.3%`, clean `83.3%`) → Post-fix dev `36/40` (`90.0%`, mapped `100.0%`, unmapped `33.3%`, clean `100.0%`).
-  - **Real Client Briefs Stratum (`16` genuine public freelance postings):** First-run `4/16` (`25.0%`) full pass, `28/43` (`65.1%`) inc recall → Post-fix dev `10/16` (`62.5%`) full pass, `39/43` (`90.7%`) inc recall.
+  - **Real Client Briefs Stratum (`16` genuine public freelance postings):** First-run `4/16` (`25.0%`) full pass, `28/43` (`65.1%`) inc recall → Post-fix dev `9/16` (`56.3%`) full pass, `39/43` (`90.7%`) inc recall, `0/1` deferred recall, `13/16` (`81.3%`) unclear presence.
   - **Calibrated Tiers, `BLIND 20`, Opt-In Fallback & Seeded Property Checks (regression/dev metrics):**
     - *Calibrated tiers (`calibration.test.ts` on Set #2):* `Confident = 162/162` (`100.0%`, `0` leaks), `Likely — verify = 40/62` (`64.5%`), and English `WrongUnclear = 2/128` (`1.6%` `< 3%` target).
     - *`BLIND 20` Linter (`linter_blind_eval.test.ts`):* `11/11` caught (`B20-06` fixed via qualitative strict-scope drop mechanism), `0/9` wrongly flagged.
     - *Seeded Property & Mutation Suite (`property_mutation.test.ts`, non-held-out regression):* `2,500/2,500` variants survived (`500/500` per mechanism across clause permutation, canonical date/budget equivalence, English negation lists + boundary resets, Hinglish SOV lists/deferrals, and linter restatements, `0` leaks).
-    - *Opt-in Off-By-Default Unmapped Fallback (`unmappedFallback.test.ts`):* `0` calls when off; simulated local fallback lifts combined Set #1/#2 unmapped creep recall from `4/16` to `10/16` while keeping `4/4` clean abstain untouched and quarantining every suggestion strictly as `Likely — verify` (`0` promoted to `Confident`).
+    - *Opt-in Off-By-Default Unmapped Fallback (`unmappedFallback.test.ts`):* `0` calls when off; simulated local fallback lifts combined Set #1/#2 unmapped creep recall from `4/16` to `11/16` while keeping `4/4` clean abstain untouched and quarantining every suggestion strictly as `Likely — verify` (`0` promoted to `Confident`).
   - **Next External Validation:** Collect 50–100 raw briefs from 5–8 independent writers anchored to `2026-12-18` per [`docs/SET3_COLLECTION_PROTOCOL.md`](docs/SET3_COLLECTION_PROTOCOL.md) and run once untouched.
 - Domain follow-up packs (`DOMAIN_FOLLOWUP_PACKS`) and `selling_intent` (e.g., `"to sell drawings"`) now prompt payment, printed/shipped vs. digital download, and product/artwork photography follow-ups; remaining free-form unmapped changes are surfaced honestly as **`Unmapped client change — review manually`** rather than silently dropped.
 

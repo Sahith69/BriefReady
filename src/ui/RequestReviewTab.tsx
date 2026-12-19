@@ -5,9 +5,11 @@ import {
   summarizeCalibration,
 } from '../engine/index.ts';
 import type { BriefAnalysis } from '../engine/index.ts';
+import { downloadJsonFile } from './clipboardExport.ts';
 import { HighlightedText } from './HighlightedText.tsx';
 import { MESSY_SAMPLES } from './messySamples.ts';
 import { StatusBadge } from './StatusBadge.tsx';
+import { exportWorkspaceBackupJson, parseImportedWorkspaceBackupJson } from './storage.ts';
 import { findManualSplitBoundaries, splitRawTextAtSegmentBoundary } from './manualSplit.ts';
 import { getCalibrationVisual, getSentenceVisual } from './statusMeta.ts';
 import type { KnockTabId } from './types.ts';
@@ -18,6 +20,11 @@ interface RequestReviewTabProps {
   analysis: BriefAnalysis;
   customVagueWords?: string[];
   onChangeCustomVagueWords?: (words: string[]) => void;
+  onRestoreWorkspace?: (
+    rawText: string,
+    analysis: BriefAnalysis,
+    customVagueWords: string[],
+  ) => void;
   onChangeRawText: (nextText: string) => void;
   onPickAmbiguousMatch: (itemId: string, matchIndex: number) => void;
   onResolveUncertainSplit?: (segId: string) => void;
@@ -53,12 +60,15 @@ export function RequestReviewTab({
   analysis,
   customVagueWords = [],
   onChangeCustomVagueWords,
+  onRestoreWorkspace,
   onChangeRawText,
   onPickAmbiguousMatch,
   onResolveUncertainSplit,
   onSwitchTab,
 }: RequestReviewTabProps) {
   const [customVagueInput, setCustomVagueInput] = useState('');
+  const [backupError, setBackupError] = useState<string | null>(null);
+  const backupFileInputRef = useRef<HTMLInputElement | null>(null);
   const [highlightState, setHighlightState] = useState<{
     messageId: string;
     origText: string;
@@ -313,6 +323,71 @@ export function RequestReviewTab({
                       </span>
                     ))}
                   </div>
+                )}
+              </div>
+            )}
+
+            {onRestoreWorkspace && (
+              <div className="kn-row-wrap" style={{ marginTop: '4px', alignItems: 'center' }}>
+                <button
+                  type="button"
+                  className="btn-secondary btn-sm"
+                  disabled={!rawText.trim()}
+                  onClick={() => {
+                    setBackupError(null);
+                    downloadJsonFile(
+                      'briefready-workspace-backup.json',
+                      exportWorkspaceBackupJson({ rawText, analysis }, customVagueWords),
+                    );
+                  }}
+                >
+                  Export backup (.json)
+                </button>
+                <button
+                  type="button"
+                  className="btn-secondary btn-sm"
+                  onClick={() => {
+                    setBackupError(null);
+                    backupFileInputRef.current?.click();
+                  }}
+                >
+                  Import backup (.json)
+                </button>
+                <input
+                  ref={backupFileInputRef}
+                  type="file"
+                  accept="application/json,.json"
+                  className="sr-only"
+                  aria-label="Import workspace backup JSON file"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = '';
+                    if (!file) return;
+                    if (file.size > 500 * 1024) {
+                      setBackupError('Backup file exceeds the 500 KB safety limit.');
+                      return;
+                    }
+                    const text = await file.text();
+                    const parsed = parseImportedWorkspaceBackupJson(text);
+                    if (!parsed.ok) {
+                      setBackupError(parsed.error);
+                      return;
+                    }
+                    setBackupError(null);
+                    onRestoreWorkspace(
+                      parsed.payload.rawText,
+                      parsed.payload.analysis,
+                      parsed.payload.customVagueWords,
+                    );
+                    setHighlightState({ messageId: 'original', origText: parsed.payload.rawText });
+                    setHighlightsToggle(null);
+                    setReviewState({ origText: parsed.payload.rawText, filter: 'all', page: 1 });
+                  }}
+                />
+                {backupError && (
+                  <span className="kn-caption" role="alert" style={{ color: 'var(--rose-fg)' }}>
+                    {backupError}
+                  </span>
                 )}
               </div>
             )}

@@ -507,6 +507,7 @@ export function diffAgainstScopeBaseline(
 
   const unmappedClauses: string[] = [];
   const findingTextsNorm = findings.map((f) => normalizeText(f.newItemText));
+  const parsedItemsById = new Map(parsed.items.map((item) => [item.id, item]));
 
   for (const seg of positiveSegments) {
     if (isGreetingOrFiller(seg.text) || isVagueAcknowledgementOnly(seg.text)) {
@@ -542,7 +543,6 @@ export function diffAgainstScopeBaseline(
     }
     const segHasDate = Boolean(extractNormalizedDateToken(seg.text) || extractRelativeTimelineMention(seg.text));
     const segHasBudget = Boolean(extractNormalizedBudget(seg.text));
-    const parsedItemsById = new Map(parsed.items.map((item) => [item.id, item]));
     const segParsed = parsed.coverage.some((cov) => {
       if (cov.linkedItemIds.length === 0 || segNorm.length < 4) {
         return false;

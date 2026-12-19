@@ -369,22 +369,20 @@ export function analyzeBriefRequest(
     : dedupedItems;
   const reconciledItems = reconcileInitialContradictions(filteredDeduped);
 
-  // Drop deadline_date / deadline_cap on pure availability inquiries with no concrete project scope (FB2-EX-38).
-  const AVAILABILITY_ONLY_RE =
-    /\b(?:are\s+you\s+(?:free|available)|checking\s+(?:your\s+)?availability|free\s+in\s+Q[1-4]|before\s+(?:my|our)\s+team\s+figures?\s+out\s+whether)\b/i;
+  // Drop deadline_date / deadline_cap on pure availability or scheduling inquiries with no concrete project scope.
+  const AVAILABILITY_INQUIRY_RE =
+    /\b(?:are|would)\s+you\s+(?:free|available|booked|open)\b|\b(?:checking|asking\s+about)\s+(?:your\s+)?(?:availability|schedule|bandwidth)\b/i;
+  const CONDITIONAL_PROJECT_RE =
+    /\b(?:whether|if|in\s+case)\s+(?:we|our\s+team|my\s+team)\b[^.!?\n]{0,40}\b(?:even\s+)?(?:doing|moving\s+forward|proceeding|starting)\b/i;
   const BUILD_INTENT_RE =
     /\b(?:build|redesign|rebuild|create|launch|develop|make)\s+(?:a|an|our|my|the)\b/i;
   const hasConcreteScopeItem = reconciledItems.some(
     (i) => i.cardId !== 'deadline' && i.status !== 'Missing',
   );
-  const stripAvailabilityLead = rawText.replace(
-    /whether\s+we(?:'re|\s+are)\s+even\s+doing\s+a\s+\w+/gi,
-    '',
-  );
   const shouldDropDeadlines =
     !hasConcreteScopeItem &&
-    AVAILABILITY_ONLY_RE.test(rawText) &&
-    !BUILD_INTENT_RE.test(stripAvailabilityLead);
+    AVAILABILITY_INQUIRY_RE.test(rawText) &&
+    (CONDITIONAL_PROJECT_RE.test(rawText) || !BUILD_INTENT_RE.test(rawText));
   const droppedIds = new Set<string>();
   const finalItems = shouldDropDeadlines
     ? reconciledItems.filter((i) => {

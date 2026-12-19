@@ -77,3 +77,34 @@ export function downloadTextFile(filename: string, content: string): void {
     }, 60_000);
   }
 }
+
+/** Triggers a browser-local JSON download with deferred ObjectURL cleanup. */
+export function downloadJsonFile(filename: string, content: string): void {
+  if (
+    typeof document === 'undefined' ||
+    typeof Blob === 'undefined' ||
+    typeof URL === 'undefined' ||
+    typeof URL.createObjectURL !== 'function'
+  ) {
+    return;
+  }
+  const safeBase = filename.replace(/[^a-zA-Z0-9._-]/g, '_');
+  const safeName = safeBase.endsWith('.json') ? safeBase : `${safeBase}.json`;
+  const blob = new Blob([content], { type: 'application/json;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = safeName;
+
+  try {
+    document.body.appendChild(link);
+    link.click();
+  } finally {
+    if (link.parentNode) {
+      link.parentNode.removeChild(link);
+    }
+    setTimeout(() => {
+      URL.revokeObjectURL(url);
+    }, 60_000);
+  }
+}

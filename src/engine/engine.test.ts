@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  LEXICON_FEATURE_DEFS,
+  LEXICON_GOAL_DEFS,
+  LEXICON_VAGUE_DEFS,
+} from './lexicon.ts';
+import {
   SAMPLE_REQUESTS,
   addChecklistItem,
   analyzeBriefRequest,
@@ -272,5 +277,19 @@ describe('BriefReady engine — builder guesses, exports, and client answer loop
     expect(formatChecklistForCopy(edited)).toContain('Test Chrome and Safari');
     const removed = removeChecklistItem(edited, custom.id);
     expect(removed.checklist.find((c) => c.id === custom.id)).toBeUndefined();
+  });
+
+  it('keeps every lexicon phrase starting with an alphanumeric token so bucket indexing never drops entries', () => {
+    const allGroups = [...LEXICON_GOAL_DEFS, ...LEXICON_FEATURE_DEFS, ...LEXICON_VAGUE_DEFS];
+    const dropped: string[] = [];
+    for (const group of allGroups) {
+      for (const phrase of group.phrases) {
+        const normalized = phrase.toLowerCase().replace(/\s+/g, ' ').trim();
+        if (!normalized || !/^[a-z0-9]+/i.test(normalized)) {
+          dropped.push(phrase);
+        }
+      }
+    }
+    expect(dropped).toEqual([]);
   });
 });

@@ -349,6 +349,7 @@ export function AppShell() {
                   analysis={ws.analysis}
                   customVagueWords={ws.customVagueWords}
                   onChangeCustomVagueWords={ws.handleUpdateCustomVagueWords}
+                  onRestoreWorkspace={ws.handleRestoreWorkspace}
                   onChangeRawText={ws.handleChangeRawText}
                   onPickAmbiguousMatch={(itemId, matchIndex) => {
                     ws.updateAnalysis((prev) => resolveAmbiguousMatch(prev, itemId, matchIndex));
