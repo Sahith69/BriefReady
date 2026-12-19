@@ -6,6 +6,7 @@ import {
 } from '../engine/index.ts';
 import type { BriefAnalysis } from '../engine/index.ts';
 import { HighlightedText } from './HighlightedText.tsx';
+import { MESSY_SAMPLES } from './messySamples.ts';
 import { StatusBadge } from './StatusBadge.tsx';
 import { findManualSplitBoundaries, splitRawTextAtSegmentBoundary } from './manualSplit.ts';
 import { getCalibrationVisual, getSentenceVisual } from './statusMeta.ts';
@@ -234,6 +235,30 @@ export function RequestReviewTab({
             <p className="kn-caption">
               Runs locally in your browser. Client messages stay on this device until you click Clear or New.
             </p>
+
+            {!rawText.trim() && (
+              <div className="kn-well kn-stack-sm" style={{ marginTop: '4px' }}>
+                <span className="kn-caption">Load messy sample</span>
+                <div className="kn-row-wrap">
+                  {MESSY_SAMPLES.map((sample) => (
+                    <button
+                      key={sample.id}
+                      type="button"
+                      className="btn-secondary btn-sm"
+                      title={sample.hint}
+                      onClick={() => {
+                        onChangeRawText(sample.text);
+                        setHighlightState({ messageId: 'original', origText: sample.text });
+                        setHighlightsToggle(null);
+                        setReviewState({ origText: sample.text, filter: 'all', page: 1 });
+                      }}
+                    >
+                      {sample.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {onChangeCustomVagueWords && (
               <div className="kn-well kn-stack-sm" style={{ marginTop: '4px' }}>

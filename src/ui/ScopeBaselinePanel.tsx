@@ -572,8 +572,28 @@ export function ScopeBaselinePanel({
                         gap: '6px',
                       }}
                     >
-                      <div style={{ fontWeight: 600 }}>
-                        [Not analyzed] {diffResult.unmappedClauses.length} request{diffResult.unmappedClauses.length === 1 ? '' : 's'} not checked automatically — review manually against baseline v{diffResult.baselineVersion ?? currentBaselineVer}
+                      <div className="kn-row-between" style={{ alignItems: 'center' }}>
+                        <span style={{ fontWeight: 600 }}>
+                          Unmapped client change — review manually ({diffResult.unmappedClauses.length}{' '}
+                          {diffResult.unmappedClauses.length === 1 ? 'clause' : 'clauses'} vs baseline v
+                          {diffResult.baselineVersion ?? currentBaselineVer})
+                        </span>
+                        <button
+                          type="button"
+                          className="btn-secondary btn-sm"
+                          onClick={() =>
+                            onCopyText(
+                              'Unmapped Change Check',
+                              `Your latest message mentions items outside our automated check against locked baseline v${diffResult.baselineVersion ?? currentBaselineVer}:\n${diffResult.unmappedClauses.map((c) => `- "${c}"`).join('\n')}\nCould you confirm whether this is included in our current scope or a separate change request?`,
+                            )
+                          }
+                        >
+                          <CopyIcon />
+                          <span>Copy Review Prompt</span>
+                        </button>
+                      </div>
+                      <div className="kn-caption">
+                        Classified as <strong>Not analyzed</strong> by deterministic rules (0 network calls). Opt-in local/unmapped fallback adapter stays off by default.
                       </div>
                       <ul style={{ margin: '0', paddingLeft: '18px', color: 'var(--text-body)' }}>
                         {diffResult.unmappedClauses.map((clause, idx) => (
