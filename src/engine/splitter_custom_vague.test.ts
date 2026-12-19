@@ -252,13 +252,19 @@ describe('Improvement 2: Messy-Chat Clause Splitter & Custom Vague Words', () =>
     expect(clarified.items.some((i) => i.key === 'auth' && i.scopeTag === 'Excluded')).toBe(true);
     expect(clarified.items.some((i) => i.key === 'payments' && i.scopeTag === 'Included')).toBe(true);
 
-    // 5. P7 repeated-clause performance guard (2,000+ clauses complete in linear time)
-    const hugeRunon = `${'no login '.repeat(2000)}${'and '.repeat(1000)}contact form`;
-    const t0 = performance.now();
-    const hugeRes = analyzeBriefRequest(hugeRunon);
-    const elapsedMs = performance.now() - t0;
+    // 5. P7 repeated-clause linear-time scaling guard (compare N vs 4N ratio, immune to CPU speed)
+    const buildRunon = (n: number) => `${'no login '.repeat(n)}${'and '.repeat(Math.floor(n / 2))}contact form`;
+    // Warm up JIT
+    analyzeBriefRequest(buildRunon(200));
+    const tSmall = performance.now();
+    analyzeBriefRequest(buildRunon(500));
+    const smallMs = Math.max(performance.now() - tSmall, 1);
+    const tLarge = performance.now();
+    const hugeRes = analyzeBriefRequest(buildRunon(2000));
+    const largeMs = performance.now() - tLarge;
     expect(hugeRes.items.some((i) => i.key === 'auth' && i.scopeTag === 'Excluded')).toBe(true);
-    expect(elapsedMs).toBeLessThan(150);
+    // O(N) grows ~4x when input grows 4x; O(N^2) grows ~16x+
+    expect(largeMs / smallMs).toBeLessThan(9);
   });
 
   it('resolves an uncertain negation split when the user clicks "Treat as one clause"', () => {

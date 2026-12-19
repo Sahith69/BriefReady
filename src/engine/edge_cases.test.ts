@@ -233,4 +233,27 @@ describe('Deep edge-case & workflow perfection suite (TDD)', () => {
       }).some((w) => w.kind === 'drops_constraint'),
     ).toBe(false);
   });
+
+  it('extracts budgets followed by m-starting words ("$3,000 max", "$2,500 monthly") and triggers implicit-commerce follow-up packs', () => {
+    for (const phrase of [
+      "We've got $3,000 max for this store.",
+      'Budget is $2,500 monthly for maintenance.',
+      'Limit ₹40,000 minimum budget.',
+    ]) {
+      const a = analyzeBriefRequest(phrase);
+      const b = a.items.find((i) => i.key === 'budget');
+      expect(b, `Expected budget in "${phrase}"`).toBeDefined();
+      expect(b?.quote).not.toMatch(/\s+m$/i);
+    }
+
+    // Implicit selling ("to sell drawings") should ask about payment, fulfillment & artwork photography cleanly
+    const art = analyzeBriefRequest('Need a website to sell drawings.');
+    const sellQ = art.questions.find((q) => /pay and receive/i.test(q.prompt));
+    expect(sellQ).toBeDefined();
+    expect(sellQ?.prompt).toContain('printed & shipped vs. digital download');
+    expect(sellQ?.prompt).toContain('photos');
+    // Domain pack for confirmed portfolio
+    const port = analyzeBriefRequest('Need a portfolio website.');
+    expect(port.questions.some((q) => q.id === 'q-dp-port-count')).toBe(true);
+  });
 });
