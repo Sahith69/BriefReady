@@ -23,7 +23,19 @@ import {
   extractRelativeTimelineMention,
   isChannelTransferMention,
   isClientAssetLogoHandoff,
+  stripNegatedDates,
 } from './snapshot.ts';
+
+/** Action verbs/nouns indicating an actionable scope addition not covered by the lexicon. */
+const UNMAPPED_ACTION_RE =
+  /\b(?:add|integrate|connect|build|include|support|create|sync|synchroniz(?:e|ation|ing)|ingest|bidirectional|stream|viewer|tool|webhook|export|dashboard|api|portal|module|migration|workflow|automation|scanner|ledger|telemetry|install|embed|implement|setup|set\s+up|feature)\b/i;
+
+/** Benign updates, acknowledgements, or deferrals that should not populate unmappedClauses. */
+const BENIGN_UPDATE_OR_DEFERRAL_RE =
+  /\b(?:everything\s+else\s+stays|nothing\s+(?:else|new)|no\s+scope\s+changes?|got\s+your\s+invoice|processing\s+the\s+deposit|sent\s+over|emailed\s+(?:our|the)|sharing\s+sample|not\s+(?:for\s+now|asking\s+to\s+build)|abhi\s+nahi|just\s+(?:wondering|floating|checking))\b/i;
+
+/** Generic site-level concepts that should not mask novel feature integrations inside the same clause. */
+const GENERIC_SITE_CONCEPTS = new Set(['site_goal', 'website']);
 
 export function generateScopeCreepReply(
   finding: Pick<
@@ -233,12 +245,7 @@ export function diffAgainstScopeBaseline(
   const nonExcludedDeadlineItems = parsed.items.filter(
     (i) => i.cardId === 'deadline' && i.scopeTag !== 'Excluded',
   );
-  const DATE_ATOM =
-    '(?:\\d{4}-\\d{1,2}-\\d{1,2}|\\d{1,2}\\/\\d{1,2}(?:\\/\\d{2,4})?|\\d{1,2}\\s+(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)(?:\\s+\\d{4})?|(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\\s+\\d{1,2}(?:st|nd|rd|th)?(?:,?\\s+\\d{4})?)';
-  const strippedNegatedDates = trimmed
-    .replace(new RegExp(`\\b${DATE_ATOM}\\s+nahi(?:n)?\\b`, 'gi'), ' ')
-    .replace(new RegExp(`\\b(?:not|instead\\s+of)\\s+${DATE_ATOM}\\b`, 'gi'), ' ');
-  const msgDateToken = extractNormalizedDateToken(strippedNegatedDates);
+  const msgDateToken = extractNormalizedDateToken(stripNegatedDates(trimmed));
   const relMention = extractRelativeTimelineMention(trimmed);
   const msgDateInfo = msgDateToken
     ? inspectExplicitDate(msgDateToken, options?.referenceDate)
@@ -500,10 +507,6 @@ export function diffAgainstScopeBaseline(
 
   const unmappedClauses: string[] = [];
   const findingTextsNorm = findings.map((f) => normalizeText(f.newItemText));
-  const UNMAPPED_ACTION_RE =
-    /\b(?:add|integrate|connect|build|include|support|create|sync|stream|viewer|tool|webhook|export|dashboard|api|portal|module|migration|workflow|automation|scanner|ledger|telemetry|install|embed|implement|setup|set\s+up|feature)\b/i;
-  const BENIGN_UPDATE_OR_DEFERRAL_RE =
-    /\b(?:everything\s+else\s+stays|nothing\s+(?:else|new)|no\s+scope\s+changes?|got\s+your\s+invoice|processing\s+the\s+deposit|sent\s+over|emailed\s+(?:our|the)|sharing\s+sample|not\s+(?:for\s+now|asking\s+to\s+build)|abhi\s+nahi|just\s+(?:wondering|floating|checking))\b/i;
 
   for (const seg of positiveSegments) {
     if (isGreetingOrFiller(seg.text) || isVagueAcknowledgementOnly(seg.text)) {
@@ -519,10 +522,12 @@ export function diffAgainstScopeBaseline(
     if (coveredByFinding) {
       continue;
     }
-    const conceptsInSeg = detectConceptsInText(seg.text);
+    const nonGenericConceptsInSeg = detectConceptsInText(seg.text).filter(
+      (c) => !GENERIC_SITE_CONCEPTS.has(c.concept),
+    );
     const allConceptsAccounted =
-      conceptsInSeg.length > 0 &&
-      conceptsInSeg.every(
+      nonGenericConceptsInSeg.length > 0 &&
+      nonGenericConceptsInSeg.every(
         (c) =>
           baselineIncludedConcepts.has(c.concept) ||
           baselineExcludedByConcept.has(c.concept) ||
@@ -537,12 +542,17 @@ export function diffAgainstScopeBaseline(
     }
     const segHasDate = Boolean(extractNormalizedDateToken(seg.text) || extractRelativeTimelineMention(seg.text));
     const segHasBudget = Boolean(extractNormalizedBudget(seg.text));
-    const segParsed = parsed.coverage.some(
-      (cov) =>
-        cov.linkedItemIds.length > 0 &&
-        segNorm.length >= 4 &&
-        normalizeText(cov.text).includes(segNorm),
-    );
+    const parsedItemsById = new Map(parsed.items.map((item) => [item.id, item]));
+    const segParsed = parsed.coverage.some((cov) => {
+      if (cov.linkedItemIds.length === 0 || segNorm.length < 4) {
+        return false;
+      }
+      if (!normalizeText(cov.text).includes(segNorm)) {
+        return false;
+      }
+      // Do not treat a generic "site_website" mention alone as covering a novel action clause.
+      return cov.linkedItemIds.some((id) => parsedItemsById.get(id)?.key !== 'site_website');
+    });
     if (segHasDate || segHasBudget || segParsed) {
       continue;
     }

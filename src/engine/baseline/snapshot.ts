@@ -40,6 +40,24 @@ export const NEGATED_START_RE =
 export const NEGATED_RAW_STRIP_RE =
   /^(?:no|not|without|never(?:\s+(?:add|include|allow|build|have))?|don't\s+add|do\s+not\s+add|dont\s+add|exclude|skip|hold\s+off\s+on|leave\s+out|don't\s+need|do\s+not\s+need|don't\s+want|do\s+not\s+want|avoid)\s+/i;
 
+const DATE_MONTH_WORD =
+  '(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)';
+const NEGATED_DATE_ATOM = [
+  '\\d{4}-\\d{1,2}-\\d{1,2}',
+  '\\d{1,2}\\/\\d{1,2}(?:\\/\\d{2,4})?',
+  `\\d{1,2}\\s+${DATE_MONTH_WORD}(?:\\s+\\d{4})?`,
+  `${DATE_MONTH_WORD}\\s+\\d{1,2}(?:st|nd|rd|th)?(?:,?\\s+\\d{4})?`,
+].join('|');
+const NEGATED_HINGLISH_DATE_RE = new RegExp(`\\b(?:${NEGATED_DATE_ATOM})\\s+nahi(?:n)?\\b`, 'gi');
+const NEGATED_ENGLISH_DATE_RE = new RegExp(`\\b(?:not|instead\\s+of)\\s+(?:${NEGATED_DATE_ATOM})\\b`, 'gi');
+
+/** Removes explicitly negated old dates ("20 March nahi", "not March 20") before picking a replacement target date. */
+export function stripNegatedDates(text: string): string {
+  return text
+    .replace(NEGATED_HINGLISH_DATE_RE, ' ')
+    .replace(NEGATED_ENGLISH_DATE_RE, ' ');
+}
+
 export function extractRelativeTimelineMention(text: string): string | null {
   const cleaned = text.replace(NON_DEADLINE_TIME_NOISE_RE, ' ');
   const multi = MULTIWORD_RELATIVE_TIME_RE.exec(cleaned);

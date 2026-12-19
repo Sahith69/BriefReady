@@ -486,4 +486,21 @@ describe('Improvement 3: Locked Scope Baseline & ScopeCreep Diff', () => {
     );
     expect(englishPivot.findings.some((f) => f.kind === 'changed_date')).toBe(true);
   });
+
+  it('does not let generic website mentions mask novel unmapped integration clauses', () => {
+    const base = createScopeBaseline(
+      analyzeBriefRequest('Brochure website with contact form and FAQ.'),
+    );
+    const iot = diffAgainstScopeBaseline(
+      base,
+      'Can the website ingest live IoT trailer temperature telemetry over MQTT?',
+    );
+    expect(iot.unmappedClauses.length).toBeGreaterThanOrEqual(1);
+
+    const sync = diffAgainstScopeBaseline(
+      base,
+      'We need bidirectional HL7 FHIR synchronization with our local clinical workstation.',
+    );
+    expect(sync.unmappedClauses.length).toBeGreaterThanOrEqual(1);
+  });
 });

@@ -307,9 +307,25 @@ export function analyzeBriefRequest(
     }
 
     const id = `item-${idx + 1}`;
-    const isAmbiguous = (res.ambiguousMatches?.length ?? 0) > 1;
-    const exactQuote = res.span
-      ? rawText.slice(res.span.start, res.span.end)
+    const hasConflictingKeyPolarity = candidates.some(
+      (other) =>
+        other.key === cand.key &&
+        (other.status !== cand.status || other.scopeTag !== cand.scopeTag),
+    );
+    const canAutoResolveRepeatedIncluded =
+      (res.ambiguousMatches?.length ?? 0) > 1 &&
+      cand.cardId !== 'deadline' &&
+      !cand.key?.startsWith('vague:') &&
+      cand.status === 'Confirmed' &&
+      cand.scopeTag === 'Included' &&
+      !hasConflictingKeyPolarity;
+    const isAmbiguous = (res.ambiguousMatches?.length ?? 0) > 1 && !canAutoResolveRepeatedIncluded;
+    const effectiveSpan = canAutoResolveRepeatedIncluded
+      ? (res.span ?? res.ambiguousMatches?.[0])
+      : res.span;
+    const effectiveAmbiguous = canAutoResolveRepeatedIncluded ? undefined : res.ambiguousMatches;
+    const exactQuote = effectiveSpan
+      ? rawText.slice(effectiveSpan.start, effectiveSpan.end)
       : cand.quote;
 
     const item: BriefItem = {
@@ -320,8 +336,8 @@ export function analyzeBriefRequest(
       scopeTag: isAmbiguous ? undefined : cand.scopeTag,
       provenance: 'client',
       quote: exactQuote,
-      span: res.span,
-      ambiguousMatches: res.ambiguousMatches,
+      span: effectiveSpan,
+      ambiguousMatches: effectiveAmbiguous,
       reason: isAmbiguous
         ? `Repeated phrase "${cand.quote}" (${res.ambiguousMatches?.length} matches) — pick which one`
         : cand.reason,

@@ -227,26 +227,68 @@ export function inspectExplicitDate(
   return { isValid: true, isAmbiguousOrder: false, isPast: false };
 }
 
+// --- Relative deadlines ---
+const DEADLINE_BY_DAY_OR_ORDINAL =
+  `(?:no\\s+later\\s+than|not\\s+later\\s+than|by|before|on)\\s+(?:(?:this|next)\\s+)?(?:${WEEKDAY_PATTERN}|(?:the\\s+)?(?:[12]?\\d|3[01])(?:st|nd|rd|th))`;
+const DEADLINE_THIS_NEXT_WEEKDAY = `(?:this|next)\\s+${WEEKDAY_PATTERN}`;
+const DEADLINE_DURATION =
+  '(?:no\\s+later\\s+than|within|in\\s+under|inside|in|under|over\\s+(?:the\\s+)?next|(?:timeline|deadline|turnaround|launch)\\s+(?:of|is|within|in))\\s+(?:(?:like|about|around|approx(?:imately)?|roughly)\\s+)?(?:\\*\\*|__|\\*)?\\d+(?:\\s+(?:working|business|calendar))?\\s+(?:days?|weeks?|months?)(?:\\*\\*|__|\\*)?';
+const DEADLINE_HYPHEN_WINDOW = '\\d+-(?:day|week|month)\\s+(?:timeline|deadline|turnaround|window)';
+const DEADLINE_PERIOD =
+  '(?:end\\s+of\\s+(?:(?:this|next|the)\\s+)?(?:week|month|quarter)|(?:next|this)\\s+(?:week|month|quarter)|(?:early|mid|late)\\s+(?:spring|summer|fall|autumn|winter|next\\s+(?:year|month|quarter))|Q[1-4]\\s+(?:20\\d{2}|next\\s+year)|tomorrow)';
+
 export const RELATIVE_DEADLINE_PATTERN = new RegExp(
-  `\\b(?:(?:no\\s+later\\s+than|not\\s+later\\s+than|by|before|on)\\s+(?:(?:this|next)\\s+)?(?:${WEEKDAY_PATTERN}|(?:the\\s+)?(?:[12]?\\d|3[01])(?:st|nd|rd|th))|(?:this|next)\\s+${WEEKDAY_PATTERN}|(?:no\\s+later\\s+than|within|in\\s+under|inside|in|under|over\\s+(?:the\\s+)?next|(?:timeline|deadline|turnaround|launch)\\s+(?:of|is|within|in))\\s+(?:(?:like|about|around|approx(?:imately)?|roughly)\\s+)?(?:\\*\\*|__|\\*)?\\d+(?:\\s+(?:working|business|calendar))?\\s+(?:days?|weeks?|months?)(?:\\*\\*|__|\\*)?|\\d+-(?:day|week|month)\\s+(?:timeline|deadline|turnaround|window)|end\\s+of\\s+(?:(?:this|next|the)\\s+)?(?:week|month|quarter)|(?:next|this)\\s+(?:week|month|quarter)|(?:early|mid|late)\\s+(?:spring|summer|fall|autumn|winter|next\\s+(?:year|month|quarter))|Q[1-4]\\s+(?:20\\d{2}|next\\s+year)|tomorrow)\\b`,
+  `\\b(?:${[
+    DEADLINE_BY_DAY_OR_ORDINAL,
+    DEADLINE_THIS_NEXT_WEEKDAY,
+    DEADLINE_DURATION,
+    DEADLINE_HYPHEN_WINDOW,
+    DEADLINE_PERIOD,
+  ].join('|')})\\b`,
   'i',
 );
 
 export const WEEKDAY_ONLY_PATTERN = new RegExp(`\\b${WEEKDAY_PATTERN}\\b`, 'i');
 
+// --- Content & asset ownership ---
 const CONTENT_OBJECT_PATTERN =
   '(?:copy(?:writing)?|text|content|wording|descriptions?|photos?|photographs?|images?|pictures?|logos?|assets?|branding(?:\\s+materials?)?|materials?|media|files?|brand\\s+(?:colou?rs?|story|info(?:rmation)?))';
 
-const CLIENT_PROVIDE_VERB =
-  '(?:be\\s+responsible\\s+for\\s+(?:providing|sending|supplying|sharing|writing|uploading|preparing)|responsible\\s+for\\s+(?:providing|sending|supplying|sharing|writing|uploading|preparing)|(?:providing|sending|supplying|sharing|writing|giving|uploading|preparing)|(?:provide|send|supply|share|write|give|upload|prepare|handle))';
+const CLIENT_PROVIDE_VERB = [
+  'be\\s+responsible\\s+for\\s+(?:providing|sending|supplying|sharing|writing|uploading|preparing)',
+  'responsible\\s+for\\s+(?:providing|sending|supplying|sharing|writing|uploading|preparing)',
+  '(?:providing|sending|supplying|sharing|writing|giving|uploading|preparing)',
+  '(?:provide|send|supply|share|write|give|upload|prepare|handle)',
+].join('|');
+
+const CLIENT_ACTIVE_PROVIDE =
+  `(?:we|i)(?:'ll|'m|'re|\\s+(?:will|can|am|are))?\\s+(?:${CLIENT_PROVIDE_VERB})(?:\\s+(?:you|us)\\s+with)?(?=\\s*:|\\s+(?:(?:all|the|our|some|my|existing|required)\\s+)*(?:[a-z,]+\\s+){0,3}${CONTENT_OBJECT_PATTERN}\\b)`;
+const CLIENT_PASSIVE_PROVIDE =
+  `${CONTENT_OBJECT_PATTERN}\\b[^.!?;\\n]{0,60}?\\b(?:will\\s+be|are)\\s+(?:provided|sent|supplied|uploaded|shared)\\s+by\\s+(?:us|me|the\\s+client)`;
+const CLIENT_EXPLICIT_LABEL =
+  'client\\s+(?:provides?|sends?|supplies|writes?|uploads?|is\\s+responsible\\s+for\\s+(?:providing|content|assets))';
+const CLIENT_ALREADY_HAS =
+  `we\\s+(?:already\\s+)?have\\s+(?:the\\s+)?(?:[a-z]+\\s+){0,2}${CONTENT_OBJECT_PATTERN}|all\\s+(?:[a-z]+\\s+){0,2}${CONTENT_OBJECT_PATTERN}\\s+(?:are\\s+)?ready`;
 
 export const CLIENT_CONTENT_OWNER_PATTERN = new RegExp(
-  `\\b(?:(?:we|i)(?:'ll|'m|'re|\\s+(?:will|can|am|are))?\\s+${CLIENT_PROVIDE_VERB}(?=\\s*:|\\s+(?:(?:all|the|our|some|my|existing|required)\\s+)*(?:[a-z]+\\s+){0,3}${CONTENT_OBJECT_PATTERN}\\b)|${CONTENT_OBJECT_PATTERN}\\b[^.!?;\\n]{0,60}?\\b(?:will\\s+be|are)\\s+(?:provided|sent|supplied|uploaded|shared)\\s+by\\s+(?:us|me|the\\s+client)|client\\s+(?:provides?|sends?|supplies|writes?|uploads?|is\\s+responsible\\s+for\\s+(?:providing|content|assets))|we\\s+(?:already\\s+)?have\\s+(?:the\\s+)?(?:[a-z]+\\s+){0,2}${CONTENT_OBJECT_PATTERN}|all\\s+(?:[a-z]+\\s+){0,2}${CONTENT_OBJECT_PATTERN}\\s+(?:are\\s+)?ready)\\b`,
+  `\\b(?:${[
+    CLIENT_ACTIVE_PROVIDE,
+    CLIENT_PASSIVE_PROVIDE,
+    CLIENT_EXPLICIT_LABEL,
+    CLIENT_ALREADY_HAS,
+  ].join('|')})\\b`,
   'i',
 );
 
+const BUILDER_WILL_PROVIDE =
+  `(?:you(?:'ll|\\s+will)?|(?:your|the)\\s+team(?:\\s+will)?)\\s+(?:write|create|provide|source|handle)\\s+(?:(?:all|the|our)\\s+)?${CONTENT_OBJECT_PATTERN}`;
+const BUILDER_REQUESTED_TO_PROVIDE =
+  `(?:need|want|expect)\\s+(?:you|your\\s+team)\\s+to\\s+(?:write|create|source|provide|handle)\\s+(?:(?:all|the|our)\\s+)?${CONTENT_OBJECT_PATTERN}`;
+const BUILDER_COPY_PHRASES =
+  'write\\s+(?:the\\s+)?(?:copy|text|content)\\s+for\\s+us|use\\s+stock\\s+photos|copywriting\\s+included';
+
 export const BUILDER_CONTENT_OWNER_PATTERN = new RegExp(
-  `\\b(?:(?:you(?:'ll|\\s+will)?|(?:your|the)\\s+team(?:\\s+will)?)\\s+(?:write|create|provide|source|handle)\\s+(?:(?:all|the|our)\\s+)?${CONTENT_OBJECT_PATTERN}|(?:need|want|expect)\\s+(?:you|your\\s+team)\\s+to\\s+(?:write|create|source|provide|handle)\\s+(?:(?:all|the|our)\\s+)?${CONTENT_OBJECT_PATTERN}|write\\s+(?:the\\s+)?(?:copy|text|content)\\s+for\\s+us|use\\s+stock\\s+photos|copywriting\\s+included)\\b`,
+  `\\b(?:${[BUILDER_WILL_PROVIDE, BUILDER_REQUESTED_TO_PROVIDE, BUILDER_COPY_PHRASES].join('|')})\\b`,
   'i',
 );
 
@@ -256,11 +298,43 @@ export const UNCLEAR_ASSET_PATTERN =
 export const PASSIVE_MISSING_OWNER_PATTERN =
   /\b(?:photos?|images?|assets?|text|copy|content|logo|branding)\s+(?:will\s+be|need\s+to\s+be|needs\s+to\s+be|are\s+to\s+be|should\s+be)\s+(?:uploaded|added|provided|sent|written|updated|created|shared)\b|\b(?:photos?|images?|assets?|text|copy|content|logo|branding)\s+(?:is|are)\s+not\s+ready\b/i;
 
-export const DONE_CRITERIA_PATTERN =
-  /\b(?:live\s+on\s+(?:(?:our|your|the|client'?s?)\s+)?(?:domain|server|host|hosting|vercel|netlify|github|aws)|go[\s-]?live\s+on|deployed(?:\s+(?:to|on))?|launch(?:ed)?\s+on\s+(?:(?:our|your|the|client'?s?)\s+)?(?:domain|server|host|hosting|vercel|netlify|aws)|staging\s+(?:link|site|url)|play\s+store|app\s+store|hand(?:off|over)|source\s+code|zip\s+file|figma\s+file|revision\s+rounds?|revisions?\s+included|acceptance\s+(?:criteria|testing)|final\s+sign[\s-]?off|definition\s+of\s+done|vercel|netlify|github\s+(?:pages|repo)|our\s+domain)\b/i;
+// --- Definition of done ---
+const HOST_TARGETS = '(?:domain|server|host|hosting|vercel|netlify|github|aws)';
+const DONE_CRITERIA_PARTS = [
+  `live\\s+on\\s+(?:(?:our|your|the|client'?s?)\\s+)?${HOST_TARGETS}`,
+  'go[\\s-]?live\\s+on',
+  'deployed(?:\\s+(?:to|on))?',
+  `launch(?:ed)?\\s+on\\s+(?:(?:our|your|the|client'?s?)\\s+)?${HOST_TARGETS}`,
+  'staging\\s+(?:link|site|url)',
+  'play\\s+store|app\\s+store',
+  'hand(?:off|over)|source\\s+code|zip\\s+file|figma\\s+file',
+  'revision\\s+rounds?|revisions?\\s+included',
+  'acceptance\\s+(?:criteria|testing)|final\\s+sign[\\s-]?off|definition\\s+of\\s+done',
+  'vercel|netlify|github\\s+(?:pages|repo)|our\\s+domain',
+];
+export const DONE_CRITERIA_PATTERN = new RegExp(`\\b(?:${DONE_CRITERIA_PARTS.join('|')})\\b`, 'i');
 
-export const BUDGET_PATTERN =
-  /\bbudget(?:\s+(?:is|around|of|roughly|approx(?:imately)?))?(?:\s+(?:max|under))?\s+(?:\$|₹|€|£|rs\.?\s+|inr\s+|usd\s+)?(?<![\d,])\d+(?:,\d+)*(?:\.\d+)?(?:\s*-\s*\d+(?:,\d+)*(?:\.\d+)?)?(?:\s*[kKmM]\b)?(?:\s*(?:usd|inr|eur|gbp|rs\.?|rupees|dollars)\b)?(?:\s+ke\s+aas[- ]?paas)?|(?:\$|₹|€|£)\s*(?<![\d,])\d+(?:,\d+)*(?:\.\d+)?(?:\s*-\s*\d+(?:,\d+)*(?:\.\d+)?)?(?:\s*[kKmM]\b)?(?:\s+ke\s+aas[- ]?paas)?|(?<![\d,])\b\d+(?:,\d+)*(?:\.\d+)?\s*(?:usd|inr|eur|gbp|rs|rupees|dollars)\b(?:\s+ke\s+aas[- ]?paas)?|\b(?:max(?:imum)?|around|approx(?:imately)?|roughly|under|upto|up\s+to)\s+(?:\$|₹|€|£)?(?<![\d,])\d+(?:,\d+)*(?:\.\d+)?(?:\s*-\s*\d+(?:,\d+)*(?:\.\d+)?)?\s*[kKmM]\b(?:\s+(?:around|approx(?:imately)?|roughly))?(?:\s+ke\s+aas[- ]?paas)?|(?:\$|₹|€|£)?(?<![\d,])\d+(?:,\d+)*(?:\.\d+)?\s*-\s*\d+(?:,\d+)*(?:\.\d+)?\s*[kKmM]\b(?:\s+(?:around|approx(?:imately)?|roughly|max))?/i;
+// --- Budget extraction (composed from readable fragments) ---
+const BUDGET_SYMBOL = '(?:\\$|₹|€|£)';
+const BUDGET_WORD_CURRENCY = '(?:usd|inr|eur|gbp|rs\\.?|rupees|dollars)';
+const BUDGET_NUMBER_OR_RANGE = '(?<![\\d,])\\d+(?:,\\d+)*(?:\\.\\d+)?(?:\\s*-\\s*\\d+(?:,\\d+)*(?:\\.\\d+)?)?';
+const BUDGET_MAGNITUDE = '(?:\\s*[kKmM]\\b)?';
+const BUDGET_APPROX_QUAL = '(?:around|approx(?:imately)?|roughly)';
+const BUDGET_HINGLISH_APPROX = '(?:\\s+ke\\s+aas[- ]?paas)?';
+
+const BUDGET_PARTS = [
+  // "budget (is/around/of/roughly/approx) (max/under) ₹40,000 / 18k ke aas-paas"
+  `\\bbudget(?:\\s+(?:is|of|${BUDGET_APPROX_QUAL}))?(?:\\s+(?:max|under))?\\s+(?:${BUDGET_SYMBOL}|rs\\.?\\s+|inr\\s+|usd\\s+)?${BUDGET_NUMBER_OR_RANGE}${BUDGET_MAGNITUDE}(?:\\s*${BUDGET_WORD_CURRENCY}\\b)?${BUDGET_HINGLISH_APPROX}`,
+  // "₹40,000 / $3,000 max / €10-12k ke aas-paas"
+  `${BUDGET_SYMBOL}\\s*${BUDGET_NUMBER_OR_RANGE}${BUDGET_MAGNITUDE}${BUDGET_HINGLISH_APPROX}`,
+  // "35,000 rupees / 30000 INR"
+  `(?<![\\d,])\\b\\d+(?:,\\d+)*(?:\\.\\d+)?\\s*(?:usd|inr|eur|gbp|rs|rupees|dollars)\\b${BUDGET_HINGLISH_APPROX}`,
+  // "max/around/roughly/under 10-12k (around/roughly) (ke aas-paas)"
+  `\\b(?:max(?:imum)?|${BUDGET_APPROX_QUAL}|under|upto|up\\s+to)\\s+${BUDGET_SYMBOL}?${BUDGET_NUMBER_OR_RANGE}\\s*[kKmM]\\b(?:\\s+${BUDGET_APPROX_QUAL})?${BUDGET_HINGLISH_APPROX}`,
+  // Bare range with magnitude: "10-12k (around/roughly/max)"
+  `${BUDGET_SYMBOL}?${BUDGET_NUMBER_OR_RANGE}\\s*[kKmM]\\b(?:\\s+(?:${BUDGET_APPROX_QUAL}|max))?`,
+];
+export const BUDGET_PATTERN = new RegExp(BUDGET_PARTS.join('|'), 'i');
 
 const SPOKEN_UNITS: Record<string, number> = {
   one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9,

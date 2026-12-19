@@ -277,4 +277,24 @@ describe('Deep edge-case & workflow perfection suite (TDD)', () => {
     const positiveDash = analyzeBriefRequest('Need booking—people reserve online.');
     expect(positiveDash.items.find((i) => i.key === 'booking')?.scopeTag).toBe('Included');
   });
+
+  it('keeps repeated consistent Included features confirmed and recognizes provide-you-with ownership', () => {
+    const repeatedAuth = analyzeBriefRequest(
+      'Create a web app where customers log in and see private data once they log in.',
+    );
+    expect(repeatedAuth.items.find((i) => i.key === 'auth')?.status).toBe('Confirmed');
+    expect(repeatedAuth.items.find((i) => i.key === 'auth')?.scopeTag).toBe('Included');
+
+    const owner = analyzeBriefRequest(
+      'Rebuild my website: I will provide you with domain, logo, and disclaimer.',
+    );
+    expect(owner.items.find((i) => i.key === 'content_owner')?.status).toBe('Confirmed');
+
+    const features = analyzeBriefRequest(
+      'Add an email marketing campaign, a search button, and live feeds of social networks.',
+    );
+    expect(features.items.find((i) => i.key === 'newsletter')?.scopeTag).toBe('Included');
+    expect(features.items.find((i) => i.key === 'search_filter')?.scopeTag).toBe('Included');
+    expect(features.items.find((i) => i.key === 'social_links')?.scopeTag).toBe('Included');
+  });
 });
