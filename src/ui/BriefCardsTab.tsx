@@ -2,6 +2,7 @@ import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CARD_ORDER,
   SUPPORTED_LINT_CONCEPT_GROUPS,
+  classifyItemCalibration,
   formatBriefForCopy,
   getCardNextActionHints,
   lintScopeEdit,
@@ -19,7 +20,7 @@ import { downloadTextFile } from './clipboardExport.ts';
 import { EditLintWarnings } from './EditLintWarnings.tsx';
 import { ChevronIcon, CopyIcon, DownloadIcon, ScopeAreaIcon } from './Icons.tsx';
 import { StatusBadge } from './StatusBadge.tsx';
-import { getCardReadinessVisual, getItemVisual } from './statusMeta.ts';
+import { getCalibrationVisual, getCardReadinessVisual, getItemVisual } from './statusMeta.ts';
 import type { KnockTabId } from './types.ts';
 
 interface BriefCardsTabProps {
@@ -438,6 +439,9 @@ export function BriefCardsTab({
                             <div key={item.id} className="kn-well">
                               <div className="kn-row-wrap">
                                 <StatusBadge visual={getItemVisual(item)} />
+                                <StatusBadge
+                                  visual={getCalibrationVisual(classifyItemCalibration(item))}
+                                />
                                 {keptForItem.length > 0 && (
                                   <span className="badge-pill badge-pill-warning">
                                     Kept despite warning

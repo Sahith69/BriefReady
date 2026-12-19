@@ -27,6 +27,7 @@ const STORAGE_KEY = 'briefready.workspace.v1';
 const CUSTOM_VAGUE_STORAGE_KEY = 'briefready.customVagueWords.v1';
 const BASELINE_STORAGE_KEY = 'briefready.scopeBaseline.v1';
 const BASELINE_VERSIONS_STORAGE_KEY = 'briefready.scopeBaselineVersions.v1';
+const CREEP_DRAFT_STORAGE_KEY = 'briefready.creepDraft.v1';
 const MAX_STORAGE_BYTES = 500_000;
 const MAX_BASELINE_VERSIONS = 20;
 const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
@@ -530,6 +531,7 @@ export function clearSavedWorkspace(
     storage.removeItem(CUSTOM_VAGUE_STORAGE_KEY);
     storage.removeItem(BASELINE_STORAGE_KEY);
     storage.removeItem(BASELINE_VERSIONS_STORAGE_KEY);
+    storage.removeItem(CREEP_DRAFT_STORAGE_KEY);
   } catch {
     // Ignore storage errors gracefully.
   }
@@ -964,6 +966,7 @@ export function clearScopeBaseline(
   try {
     storage.removeItem(BASELINE_STORAGE_KEY);
     storage.removeItem(BASELINE_VERSIONS_STORAGE_KEY);
+    storage.removeItem(CREEP_DRAFT_STORAGE_KEY);
   } catch {
     // Ignore storage errors gracefully.
   }
@@ -1006,6 +1009,75 @@ export function saveCustomVagueWords(
       return;
     }
     storage.setItem(CUSTOM_VAGUE_STORAGE_KEY, JSON.stringify(words.slice(0, 50)));
+  } catch {
+    // Ignore storage quota errors gracefully.
+  }
+}
+
+export interface CreepDiffDraft {
+  baselineId: string;
+  creepInput: string;
+  checked: boolean;
+  replyDrafts: Record<string, string>;
+}
+
+export function loadCreepDiffDraft(
+  storage: Pick<Storage, 'getItem'> | undefined = getBrowserStorage(),
+): CreepDiffDraft | null {
+  if (!storage) {
+    return null;
+  }
+  try {
+    const raw = storage.getItem(CREEP_DRAFT_STORAGE_KEY);
+    if (!raw || raw.length > 100_000) {
+      return null;
+    }
+    const parsed = safeJsonParse(raw);
+    if (!isPlainRecord(parsed)) {
+      return null;
+    }
+    if (
+      typeof parsed.baselineId !== 'string' ||
+      typeof parsed.creepInput !== 'string' ||
+      typeof parsed.checked !== 'boolean' ||
+      !isPlainRecord(parsed.replyDrafts)
+    ) {
+      return null;
+    }
+    const replyDrafts: Record<string, string> = {};
+    for (const [k, v] of Object.entries(parsed.replyDrafts)) {
+      if (typeof v === 'string' && !FORBIDDEN_KEYS.has(k)) {
+        replyDrafts[k] = v.slice(0, 5_000);
+      }
+    }
+    return {
+      baselineId: parsed.baselineId.slice(0, 128),
+      creepInput: parsed.creepInput.slice(0, 20_000),
+      checked: parsed.checked,
+      replyDrafts,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function saveCreepDiffDraft(
+  draft: CreepDiffDraft | null,
+  storage: (Pick<Storage, 'setItem'> & Partial<Pick<Storage, 'removeItem'>>) | undefined =
+    getBrowserStorage(),
+): void {
+  if (!storage) {
+    return;
+  }
+  try {
+    if (!draft || (!draft.creepInput.trim() && Object.keys(draft.replyDrafts).length === 0)) {
+      storage.removeItem?.(CREEP_DRAFT_STORAGE_KEY);
+      return;
+    }
+    const serialized = JSON.stringify(draft);
+    if (serialized.length <= MAX_STORAGE_BYTES) {
+      storage.setItem(CREEP_DRAFT_STORAGE_KEY, serialized);
+    }
   } catch {
     // Ignore storage quota errors gracefully.
   }

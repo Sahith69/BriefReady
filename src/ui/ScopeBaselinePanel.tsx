@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
+  classifyCreepFindingCalibration,
   computeBaselineContentHash,
   diffAgainstScopeBaseline,
   diffBaselineVersions,
@@ -9,6 +10,7 @@ import {
 import type { ScopeBaseline, ScopeCreepDiffResult } from '../engine/index.ts';
 import { downloadTextFile } from './clipboardExport.ts';
 import { CopyIcon, DownloadIcon, ShieldCheckIcon } from './Icons.tsx';
+import { loadCreepDiffDraft, saveCreepDiffDraft } from './storage.ts';
 
 interface ScopeBaselinePanelProps {
   hasInput: boolean;
@@ -72,9 +74,22 @@ export function ScopeBaselinePanel({
   const [prevBaselineId, setPrevBaselineId] = useState<string | null>(
     currentBaseline?.id ?? null,
   );
-  const [creepInput, setCreepInput] = useState('');
-  const [diffResult, setDiffResult] = useState<ScopeCreepDiffResult | null>(null);
-  const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
+  const savedDraft = currentBaseline ? loadCreepDiffDraft() : null;
+  const initialDraft =
+    currentBaseline && savedDraft && savedDraft.baselineId === currentBaseline.id
+      ? savedDraft
+      : null;
+  const [creepInput, setCreepInput] = useState(initialDraft?.creepInput ?? '');
+  const [diffResult, setDiffResult] = useState<ScopeCreepDiffResult | null>(() =>
+    initialDraft?.checked && currentBaseline && initialDraft.creepInput.trim()
+      ? diffAgainstScopeBaseline(currentBaseline, initialDraft.creepInput, {
+          customVagueWords,
+        })
+      : null,
+  );
+  const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>(
+    initialDraft?.replyDrafts ?? {},
+  );
   const [ackChannel, setAckChannel] = useState('WhatsApp');
   const [ackQuote, setAckQuote] = useState('');
   const [importMode, setImportMode] = useState<'replace' | 'merge'>('merge');
@@ -98,6 +113,19 @@ export function ScopeBaselinePanel({
       setReplyDrafts({});
     }
   }
+
+  useEffect(() => {
+    if (!currentBaselineId) {
+      saveCreepDiffDraft(null);
+      return;
+    }
+    saveCreepDiffDraft({
+      baselineId: currentBaselineId,
+      creepInput,
+      checked: diffResult !== null,
+      replyDrafts,
+    });
+  }, [currentBaselineId, creepInput, diffResult, replyDrafts]);
 
   const receiptText = useMemo(
     () => (currentBaseline ? formatScopeReceipt(currentBaseline) : ''),
@@ -545,7 +573,7 @@ export function ScopeBaselinePanel({
                       }}
                     >
                       <div style={{ fontWeight: 600 }}>
-                        {diffResult.unmappedClauses.length} request{diffResult.unmappedClauses.length === 1 ? '' : 's'} not checked automatically — review manually against baseline v{diffResult.baselineVersion ?? currentBaselineVer}
+                        [Not analyzed] {diffResult.unmappedClauses.length} request{diffResult.unmappedClauses.length === 1 ? '' : 's'} not checked automatically — review manually against baseline v{diffResult.baselineVersion ?? currentBaselineVer}
                       </div>
                       <ul style={{ margin: '0', paddingLeft: '18px', color: 'var(--text-body)' }}>
                         {diffResult.unmappedClauses.map((clause, idx) => (
@@ -580,7 +608,7 @@ export function ScopeBaselinePanel({
                             </span>
                             <span>
                               {finding.label}
-                              {finding.status === 'Unclear' ? ' · Unclear' : ''}
+                              {finding.status === 'Unclear' ? ' · Unclear' : ''} ({classifyCreepFindingCalibration(finding)})
                             </span>
                           </span>
                           <div className="kn-row-wrap">

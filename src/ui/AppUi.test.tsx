@@ -24,8 +24,10 @@ import { ReplyLedgerPanel } from './ReplyLedgerPanel.tsx';
 import { RequestReviewTab } from './RequestReviewTab.tsx';
 import { ScopeBaselinePanel } from './ScopeBaselinePanel.tsx';
 import { buildHighlightSlices } from './highlight.ts';
+import { findManualSplitBoundaries, splitRawTextAtSegmentBoundary } from './manualSplit.ts';
 import {
   clearSavedWorkspace,
+  loadCreepDiffDraft,
   loadCustomVagueWords,
   loadSavedWorkspace,
   loadScopeBaseline,
@@ -34,6 +36,7 @@ import {
   parseImportedBaselinesJson,
   reapplyCustomVagueWords,
   resolveInitialWorkspace,
+  saveCreepDiffDraft,
   saveCustomVagueWords,
   saveScopeBaseline,
   saveScopeBaselines,
@@ -1013,5 +1016,57 @@ describe('BriefReady production UI rendering, persistence, and XSS safety', () =
     expect(diffOut.findings).toHaveLength(0);
     expect(diffOut.unmappedClauses).toHaveLength(1);
     expect(diffOut.unmappedClauses[0]).toContain('DICOM X-ray slice viewer');
+  });
+
+  it('renders calibrated trust labels, exposes Split here on long run-on segments, and persists ScopeCreep diff drafts safely', () => {
+    const runOnText = 'Need website with photo gallery and contact form without blog';
+    const runOnAnalysis = analyzeBriefRequest(runOnText);
+    const reviewHtml = renderToStaticMarkup(
+      <RequestReviewTab
+        rawText={runOnText}
+        hasInput={true}
+        analysis={runOnAnalysis}
+        onChangeRawText={() => {}}
+        onPickAmbiguousMatch={() => {}}
+        onSwitchTab={() => {}}
+      />,
+    );
+    expect(reviewHtml).toContain('Split here');
+    expect(reviewHtml).toContain('Confident');
+
+    const seg = runOnAnalysis.coverage[0]!;
+    const boundaries = findManualSplitBoundaries(seg.text);
+    expect(boundaries.some((b) => b.afterWord === 'gallery')).toBe(true);
+    const afterGallery = boundaries.find((b) => b.afterWord === 'gallery')!;
+    const manuallySplit = splitRawTextAtSegmentBoundary(
+      runOnText,
+      seg.start,
+      afterGallery.splitIndexInSeg,
+    );
+    expect(manuallySplit).toBe('Need website with photo gallery\nand contact form without blog');
+    const reanalyzed = analyzeBriefRequest(manuallySplit);
+    expect(reanalyzed.items.some((i) => i.key === 'contact_form' && i.scopeTag === 'Included')).toBe(
+      true,
+    );
+    expect(reanalyzed.items.some((i) => i.key === 'blog' && i.scopeTag === 'Excluded')).toBe(true);
+
+    // Persisted ScopeCreep Diff draft round-trip and clearing on Clear / New
+    const mem = createMemoryStorage();
+    saveCreepDiffDraft(
+      {
+        baselineId: 'base-v1',
+        creepInput: 'Actually add a blog please.',
+        checked: true,
+        replyDrafts: { 'creep-1': 'Custom reply draft' },
+      },
+      mem,
+    );
+    const loadedDraft = loadCreepDiffDraft(mem);
+    expect(loadedDraft?.baselineId).toBe('base-v1');
+    expect(loadedDraft?.checked).toBe(true);
+    expect(loadedDraft?.replyDrafts['creep-1']).toBe('Custom reply draft');
+
+    clearSavedWorkspace(mem);
+    expect(loadCreepDiffDraft(mem)).toBeNull();
   });
 });

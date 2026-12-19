@@ -1,5 +1,6 @@
 import type {
   BriefItem,
+  CalibrationTier,
   CardReadiness,
   ChecklistItem,
   SentenceStatus,
@@ -96,4 +97,17 @@ export function getChecklistVisual(row: ChecklistItem): StatusVisual {
     return { variant: 'supported', symbol: '⏱', label: 'Deferred · Phase 2' };
   }
   return { variant: 'verified', symbol: '✓', label: 'Confirmed' };
+}
+
+export function getCalibrationVisual(tier: CalibrationTier): StatusVisual {
+  switch (tier) {
+    case 'Confident':
+      return { variant: 'verified', symbol: '✓', label: 'Confident' };
+    case 'Likely — verify':
+      return { variant: 'warning', symbol: '?', label: 'Likely — verify' };
+    case 'Not analyzed':
+      return { variant: 'neutral', symbol: '!', label: 'Not analyzed' };
+    default:
+      return { variant: 'neutral', symbol: '!', label: 'Not analyzed' };
+  }
 }

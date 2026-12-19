@@ -1,9 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { HINGLISH_UNVERIFIED_REASON } from '../engine/index.ts';
+import {
+  HINGLISH_UNVERIFIED_REASON,
+  classifyCoverageCalibration,
+  summarizeCalibration,
+} from '../engine/index.ts';
 import type { BriefAnalysis } from '../engine/index.ts';
 import { HighlightedText } from './HighlightedText.tsx';
 import { StatusBadge } from './StatusBadge.tsx';
-import { getSentenceVisual } from './statusMeta.ts';
+import { findManualSplitBoundaries, splitRawTextAtSegmentBoundary } from './manualSplit.ts';
+import { getCalibrationVisual, getSentenceVisual } from './statusMeta.ts';
 import type { KnockTabId } from './types.ts';
 
 interface RequestReviewTabProps {
@@ -66,6 +71,7 @@ export function RequestReviewTab({
     filter: ReviewFilter;
     page: number;
   }>({ origText: '', filter: 'all', page: 1 });
+  const [splitPickerSegId, setSplitPickerSegId] = useState<string | null>(null);
   const pendingPageFocusRef = useRef<'prev' | 'next' | 'heading' | null>(null);
   const reviewHeadingRef = useRef<HTMLHeadingElement | null>(null);
   const requestInputRef = useRef<HTMLTextAreaElement | null>(null);
@@ -172,6 +178,7 @@ export function RequestReviewTab({
   const ambiguousItems = analysis.items.filter(
     (item) => (item.ambiguousMatches?.length ?? 0) > 1,
   );
+  const calibrationSummary = useMemo(() => summarizeCalibration(analysis), [analysis]);
 
   const addCustomWordsFromInput = () => {
     if (!onChangeCustomVagueWords) {
@@ -454,7 +461,9 @@ export function RequestReviewTab({
                     ))}
                   </div>
                 )}
-                <span className="kn-caption">Every sentence accounted for</span>
+                <span className="kn-caption">
+                  {calibrationSummary.confident} Confident · {calibrationSummary.verify} Verify · {calibrationSummary.notAnalyzed} Not analyzed
+                </span>
               </span>
             </div>
             {analysis.coverage.length === 0 ? (
@@ -471,7 +480,18 @@ export function RequestReviewTab({
               </div>
             ) : (
               <div className="kn-stack-sm">
-                {pagedCoverage.map((seg) => (
+                {pagedCoverage.map((seg) => {
+                  const canManualSplit =
+                    seg.note !== 'Chat metadata' &&
+                    seg.start >= 0 &&
+                    seg.end <= rawText.length &&
+                    rawText.slice(seg.start, seg.end) === seg.text;
+                  const splitBoundaries = canManualSplit
+                    ? findManualSplitBoundaries(seg.text)
+                    : [];
+                  const isPickingSplit = splitPickerSegId === seg.id && splitBoundaries.length > 0;
+
+                  return (
                   <div key={seg.id} className="kn-well">
                     <div className="kn-row-between" style={{ marginBottom: '6px' }}>
                       <span className="kn-row-wrap">
@@ -495,11 +515,28 @@ export function RequestReviewTab({
                             )}
                           </>
                         )}
+                        {splitBoundaries.length > 0 && (
+                          <button
+                            type="button"
+                            className="btn-secondary btn-sm"
+                            aria-expanded={isPickingSplit}
+                            onClick={() =>
+                              setSplitPickerSegId((curr) => (curr === seg.id ? null : seg.id))
+                            }
+                          >
+                            {isPickingSplit ? 'Cancel split' : 'Split here'}
+                          </button>
+                        )}
                         {seg.note && (
                           <span className="badge-pill badge-pill-warning">! {seg.note}</span>
                         )}
                       </span>
-                      <StatusBadge visual={getSentenceVisual(seg.status)} />
+                      <span className="kn-row-wrap">
+                        <StatusBadge visual={getSentenceVisual(seg.status)} />
+                        <StatusBadge
+                          visual={getCalibrationVisual(classifyCoverageCalibration(seg))}
+                        />
+                      </span>
                     </div>
                     <p
                       className="font-mono"
@@ -511,8 +548,37 @@ export function RequestReviewTab({
                     >
                       {seg.text}
                     </p>
+                    {isPickingSplit && (
+                      <div
+                        className="kn-row-wrap"
+                        role="group"
+                        aria-label="Choose word boundary to split clause"
+                        style={{ marginTop: '8px' }}
+                      >
+                        <span className="kn-caption">Split after:</span>
+                        {splitBoundaries.map((b) => (
+                          <button
+                            key={`${seg.id}-split-${b.splitIndexInSeg}`}
+                            type="button"
+                            className="btn-secondary btn-sm font-mono"
+                            onClick={() => {
+                              const nextText = splitRawTextAtSegmentBoundary(
+                                rawText,
+                                seg.start,
+                                b.splitIndexInSeg,
+                              );
+                              setSplitPickerSegId(null);
+                              onChangeRawText(nextText);
+                            }}
+                          >
+                            &ldquo;{b.afterWord}&rdquo;
+                          </button>
+                        ))}
+                      </div>
+                    )}
                   </div>
-                ))}
+                  );
+                })}
                 {filteredCoverage.length > COVERAGE_PAGE_SIZE && (
                   <div className="kn-row-between" role="navigation" aria-label="Line-by-Line Review pages">
                     <span className="kn-caption font-mono">
