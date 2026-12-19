@@ -6,9 +6,11 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "check:size": "node scripts/check-bundle-size.mjs",
     "lint": "oxlint",
     "preview": "vite preview",
     "test": "vitest run",
+    "test:e2e": "node scripts/e2e-smoke.mjs",
     "test:watch": "vitest"
   },
   "dependencies": {

@@ -32,6 +32,9 @@ jobs:
       - name: Build
         run: npm run build
 
+      - name: Check bundle size budget
+        run: npm run check:size
+
       - name: Run full test suite
         # Run sequentially so CPU-heavy seeded property tests do not starve wall-clock ReDoS assertions on 2-vCPU CI runners
         run: npm test -- --maxWorkers=1
