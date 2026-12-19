@@ -593,11 +593,16 @@ export function ScopeBaselinePanel({
                         </button>
                       </div>
                       <div className="kn-caption">
-                        Classified as <strong>Not analyzed</strong> by deterministic rules (0 network calls). Opt-in local/unmapped fallback adapter stays off by default.
+                        Quarantined as <strong>Likely — verify</strong> (not mapped by deterministic rules; 0 network calls). Opt-in local/unmapped fallback adapter stays off by default.
                       </div>
                       <ul style={{ margin: '0', paddingLeft: '18px', color: 'var(--text-body)' }}>
                         {diffResult.unmappedClauses.map((clause, idx) => (
-                          <li key={`unmapped-${idx}`}>{clause}</li>
+                          <li key={`unmapped-${idx}`}>
+                            {clause}{' '}
+                            <span className="kn-caption">
+                              (Clarification: &ldquo;Could you confirm whether {clause.replace(/[.!?]+$/, '')} is inside the agreed scope?&rdquo;)
+                            </span>
+                          </li>
                         ))}
                       </ul>
                     </div>

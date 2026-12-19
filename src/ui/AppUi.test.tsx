@@ -27,6 +27,7 @@ import { buildHighlightSlices } from './highlight.ts';
 import { findManualSplitBoundaries, splitRawTextAtSegmentBoundary } from './manualSplit.ts';
 import {
   clearSavedWorkspace,
+  exportWorkspaceBackupJson,
   loadCreepDiffDraft,
   loadCustomVagueWords,
   loadSavedWorkspace,
@@ -34,6 +35,7 @@ import {
   loadScopeBaselines,
   mergeImportedBaselines,
   parseImportedBaselinesJson,
+  parseImportedWorkspaceBackupJson,
   reapplyCustomVagueWords,
   resolveInitialWorkspace,
   saveCreepDiffDraft,
@@ -1068,5 +1070,28 @@ describe('BriefReady production UI rendering, persistence, and XSS safety', () =
 
     clearSavedWorkspace(mem);
     expect(loadCreepDiffDraft(mem)).toBeNull();
+  });
+
+  it('round-trips workspace backup JSON and rejects oversized, wrong-schema, or forbidden keys', () => {
+    const rawText = 'Need a bakery website with gallery. No blog.';
+    const analysis = analyzeBriefRequest(rawText);
+    const json = exportWorkspaceBackupJson({ rawText, analysis }, ['flashy']);
+    const restored = parseImportedWorkspaceBackupJson(json);
+    expect(restored.ok).toBe(true);
+    if (restored.ok) {
+      expect(restored.payload.rawText).toBe(rawText);
+      expect(restored.payload.customVagueWords).toEqual(['flashy']);
+    }
+
+    expect(parseImportedWorkspaceBackupJson('x'.repeat(600_000)).ok).toBe(false);
+    expect(
+      parseImportedWorkspaceBackupJson(JSON.stringify({ ...JSON.parse(json), schemaVersion: 99 }))
+        .ok,
+    ).toBe(false);
+    expect(
+      parseImportedWorkspaceBackupJson(
+        '{"schemaVersion":1,"exportedAt":"2026-12-19T00:00:00Z","rawText":"hi","analysis":{},"customVagueWords":[],"__proto__":{"polluted":true}}',
+      ).ok,
+    ).toBe(false);
   });
 });

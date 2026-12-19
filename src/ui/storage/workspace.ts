@@ -375,3 +375,87 @@ export function reapplyCustomVagueWords(
     items: nextItems,
   });
 }
+
+export interface WorkspaceBackupPayload {
+  schemaVersion: 1;
+  exportedAt: string;
+  rawText: string;
+  analysis: BriefAnalysis;
+  customVagueWords: string[];
+}
+
+export type ParseWorkspaceBackupResult =
+  | { ok: true; payload: WorkspaceBackupPayload }
+  | { ok: false; error: string };
+
+/** Exports the active client workspace as a versioned JSON backup (zero network). */
+export function exportWorkspaceBackupJson(
+  workspace: SavedWorkspace,
+  customVagueWords: string[] = [],
+): string {
+  const payload: WorkspaceBackupPayload = {
+    schemaVersion: 1,
+    exportedAt: new Date().toISOString(),
+    rawText: workspace.rawText,
+    analysis: workspace.analysis,
+    customVagueWords: customVagueWords.slice(0, 50),
+  };
+  return JSON.stringify(payload, null, 2);
+}
+
+/** Validates an untrusted workspace backup JSON string before restoring. */
+export function parseImportedWorkspaceBackupJson(
+  rawJson: string,
+): ParseWorkspaceBackupResult {
+  if (typeof rawJson !== 'string' || rawJson.length === 0) {
+    return { ok: false, error: 'Backup file is empty.' };
+  }
+  if (rawJson.length > MAX_STORAGE_BYTES) {
+    return { ok: false, error: 'Backup file exceeds the 500 KB safety limit.' };
+  }
+  const parsed = safeJsonParse(rawJson);
+  if (!isPlainRecord(parsed)) {
+    return { ok: false, error: 'Invalid JSON object in workspace backup.' };
+  }
+  const allowedKeys = new Set([
+    'schemaVersion',
+    'exportedAt',
+    'rawText',
+    'analysis',
+    'customVagueWords',
+  ]);
+  for (const key of Object.keys(parsed)) {
+    if (FORBIDDEN_KEYS.has(key) || !allowedKeys.has(key)) {
+      return { ok: false, error: `Unexpected field "${key}" in workspace backup.` };
+    }
+  }
+  if (parsed.schemaVersion !== 1) {
+    return { ok: false, error: 'Unsupported workspace backup schemaVersion (expected 1).' };
+  }
+  if (typeof parsed.exportedAt !== 'string' || parsed.exportedAt.length > 64) {
+    return { ok: false, error: 'Invalid exportedAt timestamp.' };
+  }
+  if (typeof parsed.rawText !== 'string' || parsed.rawText.length > 100_000) {
+    return { ok: false, error: 'Invalid rawText in workspace backup.' };
+  }
+  if (!isValidAnalysis(parsed.analysis)) {
+    return { ok: false, error: 'Invalid analysis structure in workspace backup.' };
+  }
+  if (
+    !Array.isArray(parsed.customVagueWords) ||
+    parsed.customVagueWords.length > 50 ||
+    !parsed.customVagueWords.every((w) => typeof w === 'string' && w.length <= 64)
+  ) {
+    return { ok: false, error: 'Invalid customVagueWords in workspace backup.' };
+  }
+  return {
+    ok: true,
+    payload: {
+      schemaVersion: 1,
+      exportedAt: parsed.exportedAt,
+      rawText: parsed.rawText,
+      analysis: parsed.analysis as BriefAnalysis,
+      customVagueWords: parsed.customVagueWords as string[],
+    },
+  };
+}

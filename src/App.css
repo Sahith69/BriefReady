@@ -1265,3 +1265,49 @@
   flex-wrap: wrap;
   gap: 6px;
 }
+
+@media print {
+  body,
+  .kn-shell,
+  .kn-content-wrap,
+  .kn-main,
+  .kn-canvas {
+    background: #ffffff !important;
+    color: #111827 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    display: block !important;
+    max-width: 100% !important;
+  }
+
+  .kn-rail,
+  .kn-mobile-header,
+  .kn-mobile-tabs,
+  .kn-footer-wrap,
+  .kn-toast,
+  .kn-skip-link,
+  .kn-stats-grid,
+  button,
+  textarea,
+  input,
+  select {
+    display: none !important;
+  }
+
+  .linear-card,
+  .kn-well,
+  .kn-pre-export {
+    background: #ffffff !important;
+    color: #111827 !important;
+    border: 1px solid #d1d5db !important;
+    box-shadow: none !important;
+    max-height: none !important;
+    overflow: visible !important;
+    break-inside: avoid;
+  }
+
+  * {
+    color: #111827 !important;
+    text-shadow: none !important;
+  }
+}
