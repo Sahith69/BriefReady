@@ -3,6 +3,7 @@ import {
   analyzeBriefRequest,
   applyClientReply,
   editChecklistItem,
+  lintScopeEdit,
   resolveScopeConflict,
   setCardBuilderGuess,
   updateBriefItem,
@@ -187,5 +188,49 @@ describe('Deep edge-case & workflow perfection suite (TDD)', () => {
     const excludeBar = analyzeBriefRequest('Exclude login and a gallery.');
     expect(excludeBar.items.find((i) => i.key === 'auth')?.scopeTag).toBe('Excluded');
     expect(excludeBar.items.find((i) => i.key === 'gallery')?.scopeTag).toBe('Excluded');
+  });
+
+  it('catches dropped qualitative strict-scope qualifiers while leaving constraint-preserving rewrites clean', () => {
+    const geo = analyzeBriefRequest(
+      'Our landscaping site should attract residential clients strictly within Austin metro zip codes, and the full project must stay under $2,000.',
+    );
+    const goalItem = geo.items.find((i) => i.cardId === 'goal' && i.provenance !== 'builder');
+    expect(goalItem).toBeDefined();
+
+    // Dropping "strictly within Austin metro" warns drops_constraint
+    const dropped = lintScopeEdit('Generate residential landscaping leads through the website', geo, {
+      targetCardId: 'goal',
+      editingItemId: goalItem?.id,
+    });
+    expect(dropped.some((w) => w.kind === 'drops_constraint')).toBe(true);
+
+    // Preserving the Austin metro restriction stays clean
+    const preserved = lintScopeEdit(
+      'Generate residential landscaping leads within Austin metro zip codes',
+      geo,
+      {
+        targetCardId: 'goal',
+        editingItemId: goalItem?.id,
+      },
+    );
+    expect(preserved.some((w) => w.kind === 'drops_constraint')).toBe(false);
+
+    // Variant: audience/tier restriction
+    const b2b = analyzeBriefRequest(
+      'We need a portal website limited to enterprise hospital buyers.',
+    );
+    const b2bGoal = b2b.items.find((i) => i.cardId === 'goal' && i.provenance !== 'builder');
+    expect(
+      lintScopeEdit('Portal website for general public shoppers', b2b, {
+        targetCardId: 'goal',
+        editingItemId: b2bGoal?.id,
+      }).some((w) => w.kind === 'drops_constraint'),
+    ).toBe(true);
+    expect(
+      lintScopeEdit('Portal website for enterprise hospital buyers', b2b, {
+        targetCardId: 'goal',
+        editingItemId: b2bGoal?.id,
+      }).some((w) => w.kind === 'drops_constraint'),
+    ).toBe(false);
   });
 });
