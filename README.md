@@ -46,14 +46,14 @@ BriefReady turns a vague client email or chat message into a structured project 
   - **[`giseldo/neodataset`](https://huggingface.co/datasets/giseldo/neodataset)** (**AFL-3.0** — 1,500 agile GitLab user stories sampled and mined offline)
   - **[PROMISE_exp](https://github.com/AleksandarMitrevski/se-requirements-classification)** (**no explicit SPDX license in repo** — 969 public research requirement sentences mined offline)
   - **[FNFC (`Software-Requirements-Classification`)](https://github.com/mahdikabootari/Software-Requirements-Classification)** (**no explicit SPDX license in repo** — 7,034 requirement sentences mined offline)
-- **Libraries & Tools:** **React (`19.3.1`)**, **React DOM (`19.3.1`)**, **TypeScript (`~7.0.2`)**, **Vite (`8.4.0`)**, **`@vitejs/plugin-react` (`6.3.0`)**, **Vitest (`5.1.2`)**, **Oxlint (`1.94.0`)**.
+- **Libraries & Tools:** **React (`19.3.1`)**, **React DOM (`19.3.1`)**, **TypeScript (`~7.0.2`)**, **Vite (`8.4.2`)**, **`@vitejs/plugin-react` (`6.3.0`)**, **Vitest (`5.1.2`)**, **Oxlint (`1.97.0`)**.
 - **AI Development Disclosure:** AI coding and planning assistants (Antigravity / Gemini, alongside external AI review checks during Round 1–2 planning) helped draft planning documents, generate TypeScript/React code and Vitest test suites, and run static/browser audits under team direction, review, and manual testing.
 
 ---
 
 ## Project Layout
 
-Total automated test suite: **`21` Vitest test files (`215` tests total)** — `19` engine test files (`190` tests) in `src/engine/` plus `2` UI & CSP test files (`25` tests) in `src/ui/`.
+Total automated test suite: **`21` Vitest test files (`222` tests total)** — `19` engine test files (`196` tests) in `src/engine/` plus `2` UI & CSP test files (`26` tests) in `src/ui/`.
 
 ```text
 scripts/
@@ -63,7 +63,7 @@ src/
 ├── App.tsx                     # Root WorkspaceErrorBoundary + AppShell mount
 ├── styles/                     # Split plain CSS modules ({layout, primitives, workspace}.css)
 ├── index.css                   # Light Paper & Dark theme tokens, typography, reduced-motion defaults
-├── engine/                     # Deterministic rule & verification engine (19 test files, 190 tests)
+├── engine/                     # Deterministic rule & verification engine (19 test files, 196 tests)
 │   ├── index.ts                # Public barrel exports for UI and test suites
 │   ├── types.ts                # BriefAnalysis, CalibrationTier, ClauseFlags, ScopeCard, Ledger, Linter & Baseline types
 │   ├── calibration.ts          # 3-tier trust classifier (Confident / Likely — verify / Not analyzed)
@@ -89,7 +89,7 @@ src/
 │   ├── fixtures/frozen_blind_2.json # Frozen 120-case blind suite #2 (Hinglish, voice-notes, multi-turn, abstain)
 │   ├── fixtures/frozen_blind_2_real.json # 16 anonymized real public freelance postings (ayesha08/pake-freelancer-dataset)
 │   └── *.test.ts               # Engine unit, regression, blind, calibration, property-mutation, fallback & baseline suites (19 files)
-└── ui/                         # React UI components & browser adapters (2 test files, 25 tests)
+└── ui/                         # React UI components & browser adapters (2 test files, 26 tests)
     ├── AppShell.tsx            # 6-step Light Paper topbar/mobile shell, theme-color sync & lazy-loaded tabs
     ├── useWorkspaceState.ts    # Extracted workspace, baseline, notice/toast & localStorage sync hook
     ├── projectTitle.ts         # Display helpers for project title & brief meta line
@@ -128,7 +128,7 @@ src/
 ```bash
 npm install         # Install dependencies
 npm run dev         # Start local Vite dev server
-npm test            # Run all 21 Vitest test files (215 tests total)
+npm test            # Run all 21 Vitest test files (222 tests total)
 npm run lint        # Lint all TypeScript/TSX files with Oxlint
 npm run build       # Type-check and build production bundle into dist/
 npm run check:size  # Verify bundle chunk and total JS/CSS budgets
@@ -155,7 +155,7 @@ CI (`.github/workflows/ci.yml`) runs `git diff --exit-code frozen-sets-hashed --
     - *ScopeCreep Diff:* First-run `32/40` (`80.0%`, mapped `93.8%`, unmapped `33.3%`, clean `83.3%`) → Post-fix dev `36/40` (`90.0%`, mapped `100.0%`, unmapped `33.3%`, clean `100.0%`).
   - **Real Client Briefs Stratum (`16` genuine public freelance postings):** First-run `4/16` (`25.0%`) full pass, `28/43` (`65.1%`) inc recall → Post-fix dev `9/16` (`56.3%`) full pass, `39/43` (`90.7%`) inc recall, `0/1` deferred recall, `13/16` (`81.3%`) unclear presence.
   - **Calibrated Tiers, `BLIND 20`, Opt-In Fallback & Seeded Property Checks (regression/dev metrics):**
-    - *Calibrated tiers (`calibration.test.ts` on Set #2):* `Confident = 162/162` (`100.0%`, `0` leaks), `Likely — verify = 40/62` (`64.5%`), and English `WrongUnclear = 2/128` (`1.6%` `< 3%` target).
+    - *Calibrated tiers (`calibration.test.ts` on Set #2):* `Confident = 161/161` (`100.0%`, `0` leaks), `Likely — verify = 41/64` (`64.1%`), and English `WrongUnclear = 2/128` (`1.6%` `< 3%` target).
     - *`BLIND 20` Linter (`linter_blind_eval.test.ts`):* `11/11` caught (`B20-06` fixed via qualitative strict-scope drop mechanism), `0/9` wrongly flagged.
     - *Seeded Property & Mutation Suite (`property_mutation.test.ts`, non-held-out regression):* `2,500/2,500` variants survived (`500/500` per mechanism across clause permutation, canonical date/budget equivalence, English negation lists + boundary resets, Hinglish SOV lists/deferrals, and linter restatements, `0` leaks).
     - *Opt-in Off-By-Default Unmapped Fallback (`unmappedFallback.test.ts`):* `0` calls when off; simulated local fallback lifts combined Set #1/#2 unmapped creep recall from `4/16` to `11/16` while keeping `4/4` clean abstain untouched and quarantining every suggestion strictly as `Likely — verify` (`0` promoted to `Confident`).
