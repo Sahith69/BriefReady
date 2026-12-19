@@ -83,31 +83,39 @@ export function IntakePane({
           <label htmlFor="br-custom-vague-input" className="br-doc-eyebrow">
             Custom Vague Words (Optional)
           </label>
-          <div className="br-chip-input-wrap" role="list" aria-label="Custom vague words">
-            {customVagueWords.map((word) => (
-              <span key={word} role="listitem" className="tag-neutral" style={{ gap: '4px' }}>
-                <span>{word}</span>
-                <button
-                  type="button"
-                  aria-label={`Remove custom vague word: ${word}`}
-                  style={{
-                    border: 'none',
-                    background: 'transparent',
-                    minWidth: '24px',
-                    minHeight: '24px',
-                    padding: '0 4px',
-                    color: 'var(--text-muted)',
-                    fontSize: '0.8rem',
-                    lineHeight: 1,
-                  }}
-                  onClick={() =>
-                    onChangeCustomVagueWords(customVagueWords.filter((w) => w !== word))
-                  }
-                >
-                  ×
-                </button>
+          <div className="br-chip-input-wrap">
+            {customVagueWords.length > 0 && (
+              <span
+                role="list"
+                aria-label="Custom vague words"
+                style={{ display: 'contents' }}
+              >
+                {customVagueWords.map((word) => (
+                  <span key={word} role="listitem" className="tag-neutral" style={{ gap: '4px' }}>
+                    <span>{word}</span>
+                    <button
+                      type="button"
+                      aria-label={`Remove custom vague word: ${word}`}
+                      style={{
+                        border: 'none',
+                        background: 'transparent',
+                        minWidth: '24px',
+                        minHeight: '24px',
+                        padding: '0 4px',
+                        color: 'var(--text-muted)',
+                        fontSize: '0.8rem',
+                        lineHeight: 1,
+                      }}
+                      onClick={() =>
+                        onChangeCustomVagueWords(customVagueWords.filter((w) => w !== word))
+                      }
+                    >
+                      ×
+                    </button>
+                  </span>
+                ))}
               </span>
-            ))}
+            )}
             <input
               id="br-custom-vague-input"
               type="text"

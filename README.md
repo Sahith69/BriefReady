@@ -53,7 +53,7 @@ BriefReady turns a vague client email or chat message into a structured project 
 
 ## Project Layout
 
-Total automated test suite: **`21` Vitest test files (`214` tests total)** — `19` engine test files (`190` tests) in `src/engine/` plus `2` UI & CSP test files (`24` tests) in `src/ui/`.
+Total automated test suite: **`21` Vitest test files (`215` tests total)** — `19` engine test files (`190` tests) in `src/engine/` plus `2` UI & CSP test files (`25` tests) in `src/ui/`.
 
 ```text
 scripts/
@@ -61,8 +61,8 @@ scripts/
 └── e2e-smoke.mjs               # Headless Chromium/Brave CDP smoke + axe-core WCAG 2.2 AA check (npm run test:e2e)
 src/
 ├── App.tsx                     # Root WorkspaceErrorBoundary + AppShell mount
-├── App.css                     # Workspace layout, responsive grid, focus/contrast styles
-├── index.css                   # Theme tokens, typography, reduced-motion defaults
+├── styles/                     # Split plain CSS modules ({layout, primitives, workspace}.css)
+├── index.css                   # Light Paper & Dark theme tokens, typography, reduced-motion defaults
 ├── engine/                     # Deterministic rule & verification engine (19 test files, 190 tests)
 │   ├── index.ts                # Public barrel exports for UI and test suites
 │   ├── types.ts                # BriefAnalysis, CalibrationTier, ClauseFlags, ScopeCard, Ledger, Linter & Baseline types
@@ -89,12 +89,18 @@ src/
 │   ├── fixtures/frozen_blind_2.json # Frozen 120-case blind suite #2 (Hinglish, voice-notes, multi-turn, abstain)
 │   ├── fixtures/frozen_blind_2_real.json # 16 anonymized real public freelance postings (ayesha08/pake-freelancer-dataset)
 │   └── *.test.ts               # Engine unit, regression, blind, calibration, property-mutation, fallback & baseline suites (19 files)
-└── ui/                         # React UI components & browser adapters (2 test files, 24 tests)
-    ├── AppShell.tsx            # Sidebar/mobile 5-tab layout & lazy-loaded secondary tabs (React.lazy + Suspense)
+└── ui/                         # React UI components & browser adapters (2 test files, 25 tests)
+    ├── AppShell.tsx            # 6-step Light Paper topbar/mobile shell, theme-color sync & lazy-loaded tabs
     ├── useWorkspaceState.ts    # Extracted workspace, baseline, notice/toast & localStorage sync hook
+    ├── projectTitle.ts         # Display helpers for project title & brief meta line
+    ├── DemoShowcase.tsx / .css # Lazy scroll-scrubbed 6-scene animated walkthrough (on-demand rAF, Tab trap)
+    ├── demoScenarios.ts        # Email & WhatsApp demo datasets
     ├── InfoModal.tsx           # Accessible How-it-works / Privacy modal with Tab trap & focus restoration
     ├── ToastRegion.tsx         # Live announcer & non-blocking toast notification region
-    ├── RequestReviewTab.tsx    # Request editor, messy sample picker, custom vague words, highlights, Treat-as-one & Split-here
+    ├── RequestReviewTab.tsx    # Thin switcher routing mode="intake" / mode="review"
+    ├── IntakePane.tsx          # Request editor, messy sample picker, custom vague chips & JSON backup
+    ├── ReviewPane.tsx          # Source/Line-by-Line tabs, filters, pagination, status cues, Treat-as-one & Split-here
+    ├── SourceHighlightsView.tsx # Verbatim quote highlight pane, message switcher & long-brief collapse
     ├── messySamples.ts         # One-click messy WhatsApp, Email, Hinglish & Scope-Creep sample presets
     ├── BriefCardsTab.tsx       # Collapsible 6 scope cards, calibrated badges, inline edit linter & builder-guess boxes
     ├── ChecklistTab.tsx        # Deliverables checklist, inline/dismissal lint & custom task form
@@ -122,7 +128,7 @@ src/
 ```bash
 npm install         # Install dependencies
 npm run dev         # Start local Vite dev server
-npm test            # Run all 21 Vitest test files (214 tests total)
+npm test            # Run all 21 Vitest test files (215 tests total)
 npm run lint        # Lint all TypeScript/TSX files with Oxlint
 npm run build       # Type-check and build production bundle into dist/
 npm run check:size  # Verify bundle chunk and total JS/CSS budgets

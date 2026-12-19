@@ -100,7 +100,7 @@ export function AppShell() {
   }, [theme]);
   const [reviewView, setReviewView] = useState<'intake' | 'review'>('intake');
   const demoBtnRef = useRef<HTMLButtonElement | null>(null);
-  const railTabRefs = useRef<Map<KnockTabId, HTMLButtonElement>>(new Map());
+  const stepperRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
   const mobileTabRefs = useRef<Map<KnockTabId, HTMLButtonElement>>(new Map());
   const howBtnRef = useRef<HTMLButtonElement | null>(null);
   const privacyBtnRef = useRef<HTMLButtonElement | null>(null);
@@ -130,6 +130,29 @@ export function AppShell() {
     ws.showNotice(`Loaded ${scenario.label} into workspace.`);
   };
 
+  const handleStepKeyDown = (
+    e: React.KeyboardEvent<HTMLButtonElement>,
+    currentIdx: number,
+  ) => {
+    let targetIdx: number | null = null;
+    if (e.key === 'ArrowRight') {
+      targetIdx = (currentIdx + 1) % stepperItems.length;
+    } else if (e.key === 'ArrowLeft') {
+      targetIdx = (currentIdx - 1 + stepperItems.length) % stepperItems.length;
+    } else if (e.key === 'Home') {
+      targetIdx = 0;
+    } else if (e.key === 'End') {
+      targetIdx = stepperItems.length - 1;
+    }
+    if (targetIdx === null) {
+      return;
+    }
+    e.preventDefault();
+    const target = stepperItems[targetIdx];
+    target.onSelect();
+    stepperRefs.current.get(target.key)?.focus();
+  };
+
   const handleTabKeyDown = (
     e: React.KeyboardEvent<HTMLButtonElement>,
     currentIdx: number,
@@ -153,8 +176,7 @@ export function AppShell() {
     e.preventDefault();
     const targetTab = NAV_TABS[targetIdx].id;
     ws.handleSwitchTab(targetTab);
-    const refMap = orientation === 'horizontal' ? mobileTabRefs.current : railTabRefs.current;
-    refMap.get(targetTab)?.focus();
+    mobileTabRefs.current.get(targetTab)?.focus();
   };
 
   const projectTitle = deriveProjectTitle(ws.rawText, ws.analysis);
@@ -248,7 +270,7 @@ export function AppShell() {
         ws.handleSwitchTab('review');
       },
       tab: 'review',
-      idx: 0,
+      idx: 1,
     },
     {
       key: 'brief',
@@ -257,7 +279,7 @@ export function AppShell() {
       isActive: ws.activeTab === 'brief',
       onSelect: () => ws.handleSwitchTab('brief'),
       tab: 'brief',
-      idx: 1,
+      idx: 2,
     },
     {
       key: 'checklist',
@@ -266,7 +288,7 @@ export function AppShell() {
       isActive: ws.activeTab === 'checklist',
       onSelect: () => ws.handleSwitchTab('checklist'),
       tab: 'checklist',
-      idx: 2,
+      idx: 3,
     },
     {
       key: 'replies',
@@ -275,7 +297,7 @@ export function AppShell() {
       isActive: ws.activeTab === 'replies',
       onSelect: () => ws.handleSwitchTab('replies'),
       tab: 'replies',
-      idx: 3,
+      idx: 4,
     },
     {
       key: 'baseline',
@@ -284,7 +306,7 @@ export function AppShell() {
       isActive: ws.activeTab === 'baseline',
       onSelect: () => ws.handleSwitchTab('baseline'),
       tab: 'baseline',
-      idx: 4,
+      idx: 5,
     },
   ];
 
@@ -323,12 +345,10 @@ export function AppShell() {
               <button
                 id={step.idAttr}
                 ref={(el) => {
-                  if (step.idAttr.startsWith('kn-rail-tab-')) {
-                    if (el) {
-                      railTabRefs.current.set(step.tab, el);
-                    } else {
-                      railTabRefs.current.delete(step.tab);
-                    }
+                  if (el) {
+                    stepperRefs.current.set(step.key, el);
+                  } else {
+                    stepperRefs.current.delete(step.key);
                   }
                 }}
                 type="button"
@@ -338,7 +358,7 @@ export function AppShell() {
                 tabIndex={step.isActive ? 0 : -1}
                 className={`br-step-btn${step.isActive ? ' is-active' : ''}`}
                 onClick={step.onSelect}
-                onKeyDown={(e) => handleTabKeyDown(e, step.idx, 'horizontal')}
+                onKeyDown={(e) => handleStepKeyDown(e, step.idx)}
               >
                 <span>{step.label}</span>
               </button>

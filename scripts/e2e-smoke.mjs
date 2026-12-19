@@ -286,7 +286,42 @@ async function main() {
     const overflow = await cdp.eval(`document.documentElement.scrollWidth > window.innerWidth`);
     assert(!overflow, 'Expected no horizontal overflow at 375px mobile width.');
 
-    // 9. Clear workspace
+    // 9. Dark mode theme-color sync + axe WCAG 2.2 AA check (desktop viewport)
+    await cdp.send('Emulation.setDeviceMetricsOverride', {
+      width: 1280,
+      height: 800,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    await new Promise((r) => setTimeout(r, 150));
+    const themeColorLight = await cdp.eval(`document.querySelector('meta[name="theme-color"]')?.getAttribute('content')`);
+    assert(themeColorLight === '#f7f7f5', `Expected light theme-color #f7f7f5, got ${themeColorLight}`);
+    await cdp.eval(`document.querySelector('.br-theme-switch')?.click()`);
+    await new Promise((r) => setTimeout(r, 200));
+    const themeColorDark = await cdp.eval(`document.querySelector('meta[name="theme-color"]')?.getAttribute('content')`);
+    assert(themeColorDark === '#0c0e13', `Expected dark theme-color #0c0e13, got ${themeColorDark}`);
+    await assertNoAxeViolations('dark-intake');
+    await cdp.eval(`document.querySelector('.br-theme-switch')?.click()`);
+    await new Promise((r) => setTimeout(r, 150));
+
+    // 10. DemoShowcase open, Exit focus, Tab trap, axe, Escape close
+    await cdp.eval(`Array.from(document.querySelectorAll('button')).find(b => b.textContent.trim() === 'Demo')?.click()`);
+    await waitForSelector(cdp, '.ds-root');
+    await new Promise((r) => setTimeout(r, 250));
+    const demoInitialFocus = await cdp.eval(`document.activeElement?.textContent?.trim()`);
+    assert(demoInitialFocus === 'Exit', `Expected DemoShowcase focus on Exit, got ${demoInitialFocus}`);
+    await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
+    await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
+    const tabStayedInside = await cdp.eval(`Boolean(document.querySelector('.ds-root')?.contains(document.activeElement))`);
+    assert(tabStayedInside, 'Expected Tab focus to stay trapped inside DemoShowcase.');
+    await assertNoAxeViolations('demo-showcase');
+    await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+    await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+    await new Promise((r) => setTimeout(r, 200));
+    const demoClosed = await cdp.eval(`!document.querySelector('.ds-root')`);
+    assert(demoClosed, 'Expected Escape to close DemoShowcase.');
+
+    // 11. Clear workspace
     await cdp.eval(`(() => {
       const btn = Array.from(document.querySelectorAll('button')).find(b => b.textContent.trim() === 'Clear');
       btn?.click();
@@ -299,7 +334,7 @@ async function main() {
     const runtimeExceptions = cdp.events.filter((e) => e.method === 'Runtime.exceptionThrown');
     assert(runtimeExceptions.length === 0, `Runtime exceptions: ${JSON.stringify(runtimeExceptions)}`);
 
-    console.log('E2E smoke suite passed: 0 external requests, axe WCAG 2.2 AA (5 tabs), lazy tabs, baseline lock, creep diff, reload persistence, 375px viewport, clear.');
+    console.log('E2E smoke suite passed: 0 external requests, axe WCAG 2.2 AA (5 tabs + dark + DemoShowcase), Tab trap, theme-color, lazy tabs, baseline lock, creep diff, reload persistence, 375px viewport, clear.');
   } finally {
     cdp?.close();
     browser.kill('SIGTERM');
