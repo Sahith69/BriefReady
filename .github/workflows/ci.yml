@@ -38,3 +38,12 @@ jobs:
       - name: Run full test suite
         # Run sequentially so CPU-heavy seeded property tests do not starve wall-clock ReDoS assertions on 2-vCPU CI runners
         run: npm test -- --maxWorkers=1
+
+      - name: Run E2E smoke test
+        run: |
+          CHROME_PATH="$(command -v chromium || command -v chromium-browser || command -v google-chrome || true)"
+          if [ -z "$CHROME_PATH" ]; then
+            echo "Chromium not found on runner" >&2
+            exit 1
+          fi
+          CHROME_PATH="$CHROME_PATH" npm run test:e2e

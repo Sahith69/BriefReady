@@ -16,7 +16,7 @@ export default defineConfig({
             },
             {
               name: 'lexicon-data',
-              test: /[\\/]src[\\/]engine[\\/]lexicon\.ts$/,
+              test: /[\\/]src[\\/]engine[\\/](?:lexicon\.ts$|lexiconData[\\/])/,
               priority: 20,
             },
             {

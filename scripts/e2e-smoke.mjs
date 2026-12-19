@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { existsSync, rmSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
-import { extname, join, resolve } from 'node:path';
+import { extname, join, resolve, sep } from 'node:path';
 
 const DIST_DIR = resolve(process.cwd(), 'dist');
 const MIME = {
@@ -34,8 +34,8 @@ function startStaticServer() {
   return new Promise((resolveServer) => {
     const server = createServer(async (req, res) => {
       const urlPath = (req.url || '/').split('?')[0];
-      const filePath = join(DIST_DIR, urlPath === '/' ? 'index.html' : urlPath);
-      if (!filePath.startsWith(DIST_DIR)) {
+      const filePath = resolve(DIST_DIR, urlPath === '/' ? 'index.html' : `.${urlPath}`);
+      if (filePath !== DIST_DIR && !filePath.startsWith(DIST_DIR + sep)) {
         res.writeHead(403);
         res.end('Forbidden');
         return;
@@ -159,6 +159,29 @@ async function main() {
     { stdio: 'ignore' },
   );
 
+  const axePath = resolve(process.cwd(), 'node_modules', 'axe-core', 'axe.min.js');
+  if (!existsSync(axePath)) {
+    throw new Error('node_modules/axe-core/axe.min.js missing — run npm install first.');
+  }
+  const axeSource = await readFile(axePath, 'utf8');
+
+  async function assertNoAxeViolations(tabLabel) {
+    const hasAxe = await cdp.eval(`Boolean(window.axe)`);
+    if (!hasAxe) {
+      await cdp.eval(axeSource);
+    }
+    const violations = await cdp.eval(`(async () => {
+      const res = await window.axe.run(document, {
+        runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag22aa'] },
+      });
+      return res.violations.map(v => ({ id: v.id, nodes: v.nodes.length }));
+    })()`);
+    assert(
+      violations.length === 0,
+      `axe WCAG 2.2 AA violations on ${tabLabel}: ${JSON.stringify(violations)}`,
+    );
+  }
+
   let cdp;
   try {
     const targets = await waitForJson(`http://127.0.0.1:${debugPort}/json/list`);
@@ -195,19 +218,27 @@ async function main() {
     assert(loadedSample, 'Expected "Scope-creep demo" sample button on blank state.');
     await new Promise((r) => setTimeout(r, 200));
 
-    // Verify quote highlight renders
+    // Verify quote highlight renders + axe WCAG 2.2 AA on Review tab
     const highlightText = await cdp.eval(`document.querySelector('.kn-highlight-box')?.textContent || document.body.textContent`);
     assert(highlightText.includes('batch timings'), 'Expected highlighted sample content.');
+    await assertNoAxeViolations('review');
 
-    // 3. Switch to lazy-loaded Brief & Cards tab
+    // 3. Switch to lazy-loaded Brief & Cards tab + axe
     await cdp.eval(`document.getElementById('kn-rail-tab-brief')?.click()`);
     await waitForSelector(cdp, '.br-cards-grid');
+    await assertNoAxeViolations('brief');
 
-    // 4. Switch to Checklist lazy tab
+    // 4. Switch to Checklist lazy tab + axe
     await cdp.eval(`document.getElementById('kn-rail-tab-checklist')?.click()`);
     await waitForSelector(cdp, 'input[type="checkbox"]');
+    await assertNoAxeViolations('checklist');
 
-    // 5. Lock Baseline & switch to Baseline tab
+    // 4b. Switch to Replies lazy tab + axe
+    await cdp.eval(`document.getElementById('kn-rail-tab-replies')?.click()`);
+    await new Promise((r) => setTimeout(r, 250));
+    await assertNoAxeViolations('replies');
+
+    // 5. Lock Baseline & switch to Baseline tab + axe
     await cdp.eval(`(() => {
       const btn = Array.from(document.querySelectorAll('button')).find(b => b.textContent.includes('Lock Baseline'));
       btn?.click();
@@ -215,6 +246,7 @@ async function main() {
     await new Promise((r) => setTimeout(r, 300));
     const baselineBody = await cdp.eval(`document.body.textContent`);
     assert(baselineBody.includes('Baseline v1'), 'Expected locked Baseline v1.');
+    await assertNoAxeViolations('baseline');
 
     // 6. Run creep diff with novel unmapped feature + date shift
     const diffOk = await cdp.eval(`(() => {
@@ -263,7 +295,7 @@ async function main() {
     const runtimeExceptions = cdp.events.filter((e) => e.method === 'Runtime.exceptionThrown');
     assert(runtimeExceptions.length === 0, `Runtime exceptions: ${JSON.stringify(runtimeExceptions)}`);
 
-    console.log('E2E smoke suite passed: 0 external requests, lazy tabs, baseline lock, creep diff, reload persistence, 375px viewport, clear.');
+    console.log('E2E smoke suite passed: 0 external requests, axe WCAG 2.2 AA (5 tabs), lazy tabs, baseline lock, creep diff, reload persistence, 375px viewport, clear.');
   } finally {
     cdp?.close();
     browser.kill('SIGTERM');

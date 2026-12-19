@@ -53,31 +53,34 @@ BriefReady turns a vague client email or chat message into a structured project 
 
 ## Project Layout
 
-Total automated test suite: **`21` Vitest test files (`206` tests total)** — `19` engine test files (`183` tests) in `src/engine/` plus `2` UI & CSP test files (`23` tests) in `src/ui/`.
+Total automated test suite: **`21` Vitest test files (`211` tests total)** — `19` engine test files (`187` tests) in `src/engine/` plus `2` UI & CSP test files (`24` tests) in `src/ui/`.
 
 ```text
+scripts/
+├── check-bundle-size.mjs       # Build-time chunk & total JS/CSS budget gate (npm run check:size)
+└── e2e-smoke.mjs               # Headless Chromium/Brave CDP smoke + axe-core WCAG 2.2 AA check (npm run test:e2e)
 src/
 ├── App.tsx                     # Root WorkspaceErrorBoundary + AppShell mount
 ├── App.css                     # Workspace layout, responsive grid, focus/contrast styles
 ├── index.css                   # Theme tokens, typography, reduced-motion defaults
-├── engine/                     # Deterministic rule & verification engine (19 test files, 183 tests)
+├── engine/                     # Deterministic rule & verification engine (19 test files, 187 tests)
 │   ├── index.ts                # Public barrel exports for UI and test suites
 │   ├── types.ts                # BriefAnalysis, CalibrationTier, ClauseFlags, ScopeCard, Ledger, Linter & Baseline types
 │   ├── calibration.ts          # 3-tier trust classifier (Confident / Likely — verify / Not analyzed)
-│   ├── lexicon.ts              # Compiled 1,372-phrase goal, feature & vague-wording lexicon
+│   ├── lexicon.ts / lexiconData/ # Phrase scanner + raw {goals, features, vague}.ts phrase tables (1,372 phrases)
 │   ├── typo.ts                 # Conservative typo normalization for messy-chat matching
 │   ├── context.ts              # Prefix/suffix morphology and prev/next-word window disambiguator
 │   ├── hinglish.ts             # Clause-level Hinglish detector (Layer A) + experimental SOV grammar (Layer B)
-│   ├── rules.ts                # Segmentation, polarity/negation guards, feature/page/date/vague rules
+│   ├── rules.ts / rules/       # Barrel + {segment, polarity, defs, datesBudgets, index}.ts
 │   ├── splitter.ts             # Messy-chat timestamp/sender stripping, run-on splitter & uncertain split detection
 │   ├── quotes.ts               # Verbatim offset index & multi-match span resolution
 │   ├── extract.ts              # Shared claim extractor across initial requests & replies
 │   ├── parser.ts               # Request analyzer, duplicate merger & self-contradiction checks
-│   ├── blockers.ts             # 6-card blockers, checklist sync, question ranking & coverage rollup
+│   ├── blockers.ts / blockers/ # Barrel + {cards, checklist, questions, coverage, index}.ts (with domain follow-up packs)
 │   ├── state.ts                # Edits, builder guesses, conflict resolution & checklist actions
 │   ├── reply.ts                # Follow-up reply parser, vague-reply guard, ledger & conflict detection
-│   ├── linter.ts               # Live edit linter (40 concept groups), budget/date/qualitative caps & dismissal warnings
-│   ├── baseline.ts             # Locked scope baseline, plain-language receipt, unmappedClauses & ScopeCreep diff/replies
+│   ├── linter.ts / linter/     # Barrel + {concepts, normalize, negation, index}.ts (40 concept groups)
+│   ├── baseline.ts / baseline/ # Barrel + {snapshot, creepDiff, index}.ts (receipt, unmappedClauses & ScopeCreep diff/replies)
 │   ├── unmappedFallback.ts     # Opt-in off-by-default unmapped-clause fallback adapter with strict LLM05 sanitization
 │   ├── export.ts               # Sanitized plain-text brief (calibrated tiers + Not analyzed), checklist & question formatters
 │   ├── samples.ts              # Sample client request fixtures used in engine test suites
@@ -86,9 +89,13 @@ src/
 │   ├── fixtures/frozen_blind_2.json # Frozen 120-case blind suite #2 (Hinglish, voice-notes, multi-turn, abstain)
 │   ├── fixtures/frozen_blind_2_real.json # 16 anonymized real public freelance postings (ayesha08/pake-freelancer-dataset)
 │   └── *.test.ts               # Engine unit, regression, blind, calibration, property-mutation, fallback & baseline suites (19 files)
-└── ui/                         # React UI components & browser adapters (2 test files, 23 tests)
-    ├── AppShell.tsx            # Sidebar/mobile 5-tab nav, counts, keyboard modal & localStorage sync
-    ├── RequestReviewTab.tsx    # Request editor, custom vague words, highlights, calibrated review, Treat-as-one & Split-here
+└── ui/                         # React UI components & browser adapters (2 test files, 24 tests)
+    ├── AppShell.tsx            # Sidebar/mobile 5-tab layout & lazy-loaded secondary tabs (React.lazy + Suspense)
+    ├── useWorkspaceState.ts    # Extracted workspace, baseline, notice/toast & localStorage sync hook
+    ├── InfoModal.tsx           # Accessible How-it-works / Privacy modal with Tab trap & focus restoration
+    ├── ToastRegion.tsx         # Live announcer & non-blocking toast notification region
+    ├── RequestReviewTab.tsx    # Request editor, messy sample picker, custom vague words, highlights, Treat-as-one & Split-here
+    ├── messySamples.ts         # One-click messy WhatsApp, Email, Hinglish & Scope-Creep sample presets
     ├── BriefCardsTab.tsx       # Collapsible 6 scope cards, calibrated badges, inline edit linter & builder-guess boxes
     ├── ChecklistTab.tsx        # Deliverables checklist, inline/dismissal lint & custom task form
     ├── RepliesTab.tsx          # Ranked questions (Email/WhatsApp), reply box & conflict compare
@@ -100,7 +107,7 @@ src/
     ├── manualSplit.ts          # Safe word-boundary computation & newline insertion for manual Split here
     ├── statusMeta.ts           # Status badge labels & calibrated visual helpers
     ├── StatusBadge.tsx         # Icon + text pill component
-    ├── storage.ts              # Strict localStorage validator (workspace, baseline, creep diff drafts & custom vague words)
+    ├── storage.ts / storage/   # Barrel + {validators, baselines, workspace, index}.ts
     ├── clipboardExport.ts      # Clipboard fallback & .txt Blob download helper
     ├── Icons.tsx               # Decorative inline SVGs (aria-hidden)
     ├── types.ts                # Shared UI tab & highlight slice types
@@ -113,15 +120,17 @@ src/
 ## Local Development & Verification
 
 ```bash
-npm install      # Install dependencies
-npm run dev      # Start local Vite dev server
-npm test         # Run all 21 Vitest test files (206 tests total)
-npm run lint     # Lint all TypeScript/TSX files with Oxlint
-npm run build    # Type-check and build production bundle into dist/
-npm run preview  # Serve built production bundle locally
+npm install         # Install dependencies
+npm run dev         # Start local Vite dev server
+npm test            # Run all 21 Vitest test files (211 tests total)
+npm run lint        # Lint all TypeScript/TSX files with Oxlint
+npm run build       # Type-check and build production bundle into dist/
+npm run check:size  # Verify bundle chunk and total JS/CSS budgets
+npm run test:e2e    # Run headless Chromium/Brave CDP smoke + axe-core WCAG 2.2 AA check
+npm run preview     # Serve built production bundle locally
 ```
 
-CI (`.github/workflows/ci.yml`) runs `git diff --exit-code frozen-sets-hashed -- src/engine/fixtures` alongside `npm run lint`, `npm run build`, and `npm test` to catch accidental edits to hashed blind fixtures.
+CI (`.github/workflows/ci.yml`) runs `git diff --exit-code frozen-sets-hashed -- src/engine/fixtures` alongside `npm run lint`, `npm run build`, `npm run check:size`, `npm test`, and `npm run test:e2e` to catch accidental edits to hashed blind fixtures, bundle bloat, and E2E/a11y regressions.
 
 ---
 
@@ -145,7 +154,7 @@ CI (`.github/workflows/ci.yml`) runs `git diff --exit-code frozen-sets-hashed --
     - *Seeded Property & Mutation Suite (`property_mutation.test.ts`, non-held-out regression):* `2,500/2,500` variants survived (`500/500` per mechanism across clause permutation, canonical date/budget equivalence, English negation lists + boundary resets, Hinglish SOV lists/deferrals, and linter restatements, `0` leaks).
     - *Opt-in Off-By-Default Unmapped Fallback (`unmappedFallback.test.ts`):* `0` calls when off; simulated local fallback lifts combined Set #1/#2 unmapped creep recall from `4/16` to `10/16` while keeping `4/4` clean abstain untouched and quarantining every suggestion strictly as `Likely — verify` (`0` promoted to `Confident`).
   - **Next External Validation:** Collect 50–100 raw briefs from 5–8 independent writers anchored to `2026-12-18` per [`docs/SET3_COLLECTION_PROTOCOL.md`](docs/SET3_COLLECTION_PROTOCOL.md) and run once untouched.
-- Goal statements that imply commerce without explicit store/feature keywords (e.g., `"to sell drawings"` without `"online store"` or `"checkout"`) do not yet trigger follow-up questions on payment methods, printed & shipped vs. digital download delivery, or artwork photography — planned for **Round 3 project-type packs**.
+- Domain follow-up packs (`DOMAIN_FOLLOWUP_PACKS`) and `selling_intent` (e.g., `"to sell drawings"`) now prompt payment, printed/shipped vs. digital download, and product/artwork photography follow-ups; remaining free-form unmapped changes are surfaced honestly as **`Unmapped client change — review manually`** rather than silently dropped.
 
 ---
 
