@@ -31,9 +31,9 @@ BriefReady turns a vague client email or chat message into a structured project 
 
 ## Privacy, Accessibility & Verification
 
-- **No Server / Zero Runtime AI:** Runs purely client-side with deterministic TypeScript rules in the browser. Zero external network requests were observed across full workspace flows in headless Brave DevTools (`4` local asset requests on load, `0` external requests); static hosting security headers and CSP (`connect-src 'none'`) are configured in [`vercel.json`](./vercel.json).
-- **Device-Only Drafts:** Working drafts persist only in browser `localStorage` on your device and are erased immediately when you click **Clear** or **New**.
-- **Accessibility Checked in Browser:** Semantic `<h1>`–`<h3>` landmarks, `Skip to main content`, keyboard `Tab`/`Escape` focus trap and focus restoration, `aria-live` status updates, non-color underline patterns + screen-reader prefixes on highlights, and verified zero horizontal overflow at `375px` width across all 5 tabs (`Review`, `Brief`, `Tasks`, `Replies`, `Baseline`) in headless Brave. *(Note: automated `@axe-core/cli` / `pa11y` and screen-reader AT walkthroughs remain manual checks.)*
+- **No Server / Zero Runtime AI:** Runs purely client-side with deterministic TypeScript rules in the browser. Zero external network requests were observed across full workspace flows in headless Brave DevTools (`3` local asset requests on load, `0` external requests, and active `fetch` probe blocked by CSP); `connect-src 'none'` CSP is enforced both in [`vercel.json`](./vercel.json) HTTP headers and directly inside [`index.html`](./index.html) `<meta http-equiv="Content-Security-Policy">` (verified by [`src/ui/privacy_csp.test.ts`](src/ui/privacy_csp.test.ts), with `0` vulnerabilities across `npm audit` and `npm audit --omit=dev`).
+- **Device-Only Drafts:** Working drafts (including ScopeCreep Diff drafts) persist only in browser `localStorage` on your device and are erased immediately when you click **Clear** or **New**.
+- **Accessibility Checked in Browser (`axe-core` WCAG 2.2 AA):** Verified **`0` WCAG 2.2 AA violations** across all 5 tabs (`26`/`25`/`27`/`28`/`27` passes via `axe-core@4.10.2` in headless Brave on the built `dist/` bundle), `0` console errors, keyboard modal `Tab`/`Escape` focus restoration, and zero horizontal overflow (`scrollWidth === 375`) at `375px` width across all 5 tabs (`Review`, `Brief`, `Tasks`, `Replies`, `Baseline`). *(Manual screen-reader VoiceOver/NVDA AT walkthrough and physical-device spot-check remain manual.)*
 
 ---
 
@@ -53,16 +53,17 @@ BriefReady turns a vague client email or chat message into a structured project 
 
 ## Project Layout
 
-Total automated test suite: **`17` Vitest test files (`192` tests total)** — `16` engine test files (`172` tests) in `src/engine/` plus `1` UI test file (`20` tests) in `src/ui/`.
+Total automated test suite: **`21` Vitest test files (`206` tests total)** — `19` engine test files (`183` tests) in `src/engine/` plus `2` UI & CSP test files (`23` tests) in `src/ui/`.
 
 ```text
 src/
 ├── App.tsx                     # Root WorkspaceErrorBoundary + AppShell mount
 ├── App.css                     # Workspace layout, responsive grid, focus/contrast styles
 ├── index.css                   # Theme tokens, typography, reduced-motion defaults
-├── engine/                     # Deterministic rule & verification engine (16 test files, 172 tests)
+├── engine/                     # Deterministic rule & verification engine (19 test files, 183 tests)
 │   ├── index.ts                # Public barrel exports for UI and test suites
-│   ├── types.ts                # BriefAnalysis, ClauseFlags, ScopeCard, Ledger, Linter & Baseline types
+│   ├── types.ts                # BriefAnalysis, CalibrationTier, ClauseFlags, ScopeCard, Ledger, Linter & Baseline types
+│   ├── calibration.ts          # 3-tier trust classifier (Confident / Likely — verify / Not analyzed)
 │   ├── lexicon.ts              # Compiled 1,372-phrase goal, feature & vague-wording lexicon
 │   ├── typo.ts                 # Conservative typo normalization for messy-chat matching
 │   ├── context.ts              # Prefix/suffix morphology and prev/next-word window disambiguator
@@ -75,33 +76,36 @@ src/
 │   ├── blockers.ts             # 6-card blockers, checklist sync, question ranking & coverage rollup
 │   ├── state.ts                # Edits, builder guesses, conflict resolution & checklist actions
 │   ├── reply.ts                # Follow-up reply parser, vague-reply guard, ledger & conflict detection
-│   ├── linter.ts               # Live edit linter (40 concept groups), budget/date caps & dismissal warnings
+│   ├── linter.ts               # Live edit linter (40 concept groups), budget/date/qualitative caps & dismissal warnings
 │   ├── baseline.ts             # Locked scope baseline, plain-language receipt, unmappedClauses & ScopeCreep diff/replies
-│   ├── export.ts               # Sanitized plain-text brief, checklist & question formatters
+│   ├── unmappedFallback.ts     # Opt-in off-by-default unmapped-clause fallback adapter with strict LLM05 sanitization
+│   ├── export.ts               # Sanitized plain-text brief (calibrated tiers + Not analyzed), checklist & question formatters
 │   ├── samples.ts              # Sample client request fixtures used in engine test suites
 │   ├── fixtures/specbench_20.json # 20 MIT-licensed SpecBench proposals (external eval only)
 │   ├── fixtures/frozen_blind_120.json # Frozen 120-case out-of-distribution blind suite #1 (untuned: 40 extraction, 40 lint, 40 creep)
 │   ├── fixtures/frozen_blind_2.json # Frozen 120-case blind suite #2 (Hinglish, voice-notes, multi-turn, abstain)
 │   ├── fixtures/frozen_blind_2_real.json # 16 anonymized real public freelance postings (ayesha08/pake-freelancer-dataset)
-│   └── *.test.ts               # Engine unit, regression, blind, spec-audit, linter, splitter & baseline suites (16 files)
-└── ui/                         # React UI components & browser adapters (1 test file, 20 tests)
+│   └── *.test.ts               # Engine unit, regression, blind, calibration, property-mutation, fallback & baseline suites (19 files)
+└── ui/                         # React UI components & browser adapters (2 test files, 23 tests)
     ├── AppShell.tsx            # Sidebar/mobile 5-tab nav, counts, keyboard modal & localStorage sync
-    ├── RequestReviewTab.tsx    # Request editor, custom vague words, highlights, duplicate & split overrides
-    ├── BriefCardsTab.tsx       # Collapsible 6 scope cards, inline edit linter, warning audit & builder-guess boxes
+    ├── RequestReviewTab.tsx    # Request editor, custom vague words, highlights, calibrated review, Treat-as-one & Split-here
+    ├── BriefCardsTab.tsx       # Collapsible 6 scope cards, calibrated badges, inline edit linter & builder-guess boxes
     ├── ChecklistTab.tsx        # Deliverables checklist, inline/dismissal lint & custom task form
     ├── RepliesTab.tsx          # Ranked questions (Email/WhatsApp), reply box & conflict compare
     ├── EditLintWarnings.tsx    # Non-blocking edit lint warnings with revert/quarantine/keep controls
     ├── ReplyLedgerPanel.tsx    # Chronological Reply #1/#2/#3 ledger, resolution history & kept-warning audit log
-    ├── ScopeBaselinePanel.tsx  # Versioned baseline lock (v1/v2), Scope Receipt copy/.txt & editable ScopeCreep Diff replies
+    ├── ScopeBaselinePanel.tsx  # Versioned baseline lock (v1/v2), persisted diff drafts, Scope Receipt & ScopeCreep Diff replies
     ├── HighlightedText.tsx     # JSX highlight renderer with underline patterns & sr-only labels
     ├── highlight.ts            # Non-overlapping splitter for nested/sibling quote spans
-    ├── statusMeta.ts           # Status badge labels & fallback visual helpers
+    ├── manualSplit.ts          # Safe word-boundary computation & newline insertion for manual Split here
+    ├── statusMeta.ts           # Status badge labels & calibrated visual helpers
     ├── StatusBadge.tsx         # Icon + text pill component
-    ├── storage.ts              # Strict localStorage validator (workspace, baseline & custom vague words)
+    ├── storage.ts              # Strict localStorage validator (workspace, baseline, creep diff drafts & custom vague words)
     ├── clipboardExport.ts      # Clipboard fallback & .txt Blob download helper
     ├── Icons.tsx               # Decorative inline SVGs (aria-hidden)
     ├── types.ts                # Shared UI tab & highlight slice types
-    └── AppUi.test.tsx          # UI rendering, XSS escaping, highlights, lint & storage tests (1 file)
+    ├── privacy_csp.test.ts     # Automated CSP header/meta & zero-network API enforcement tests
+    └── AppUi.test.tsx          # UI rendering, XSS escaping, Split here, diff draft storage & lint tests
 ```
 
 ---
@@ -111,7 +115,7 @@ src/
 ```bash
 npm install      # Install dependencies
 npm run dev      # Start local Vite dev server
-npm test         # Run all 17 Vitest test files (192 tests total)
+npm test         # Run all 21 Vitest test files (206 tests total)
 npm run lint     # Lint all TypeScript/TSX files with Oxlint
 npm run build    # Type-check and build production bundle into dist/
 npm run preview  # Serve built production bundle locally
@@ -135,7 +139,12 @@ CI (`.github/workflows/ci.yml`) runs `git diff --exit-code frozen-sets-hashed --
     - *Live Edit Linter:* First-run `27/40` (`67.5%`, warn `65.0%`, clean `70.0%`) → Post-fix dev `36/40` (`90.0%`, warn `90.0%`, clean `90.0%`).
     - *ScopeCreep Diff:* First-run `32/40` (`80.0%`, mapped `93.8%`, unmapped `33.3%`, clean `83.3%`) → Post-fix dev `35/40` (`87.5%`, mapped `93.8%`, unmapped `33.3%`, clean `100.0%`).
   - **Real Client Briefs Stratum (`16` genuine public freelance postings):** First-run `4/16` (`25.0%`) full pass, `28/43` (`65.1%`) inc recall → Post-fix dev `5/16` (`31.3%`) full pass, `33/43` (`76.7%`) inc recall.
-  - **Perturbation regression check (non-independent):** `0` safety leaks across `57` correlated mutations derived from `3` WhatsApp messages (`57/57` survived; sanity check only, not an independent sample rate).
+  - **Calibrated Tiers, `BLIND 20`, Opt-In Fallback & Seeded Property Checks (regression/dev metrics):**
+    - *Calibrated tiers (`calibration.test.ts` on Set #2):* `Confident = 159/159` (`100.0%`, `0` leaks), `Likely — verify = 42/64` (`65.6%`), and English `WrongUnclear = 2/128` (`1.6%` `< 3%` target).
+    - *`BLIND 20` Linter (`linter_blind_eval.test.ts`):* `11/11` caught (`B20-06` fixed via qualitative strict-scope drop mechanism), `0/9` wrongly flagged.
+    - *Seeded Property & Mutation Suite (`property_mutation.test.ts`, non-held-out regression):* `2,500/2,500` variants survived (`500/500` per mechanism across clause permutation, canonical date/budget equivalence, English negation lists + boundary resets, Hinglish SOV lists/deferrals, and linter restatements, `0` leaks).
+    - *Opt-in Off-By-Default Unmapped Fallback (`unmappedFallback.test.ts`):* `0` calls when off; simulated local fallback lifts combined Set #1/#2 unmapped creep recall from `4/16` to `10/16` while keeping `4/4` clean abstain untouched and quarantining every suggestion strictly as `Likely — verify` (`0` promoted to `Confident`).
+  - **Next External Validation:** Collect 50–100 raw briefs from 5–8 independent writers anchored to `2026-12-18` per [`docs/SET3_COLLECTION_PROTOCOL.md`](docs/SET3_COLLECTION_PROTOCOL.md) and run once untouched.
 - Goal statements that imply commerce without explicit store/feature keywords (e.g., `"to sell drawings"` without `"online store"` or `"checkout"`) do not yet trigger follow-up questions on payment methods, printed & shipped vs. digital download delivery, or artwork photography — planned for **Round 3 project-type packs**.
 
 ---
