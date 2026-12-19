@@ -33,7 +33,7 @@ BriefReady turns a vague client email or chat message into a structured project 
 
 - **No Server / Zero Runtime AI:** Runs purely client-side with deterministic TypeScript rules in the browser. Zero external network requests were observed across full workspace flows in headless Brave DevTools (`3` local asset requests on load, `0` external requests, and active `fetch` probe blocked by CSP); `connect-src 'none'` CSP is enforced both in [`vercel.json`](./vercel.json) HTTP headers and directly inside [`index.html`](./index.html) `<meta http-equiv="Content-Security-Policy">` (verified by [`src/ui/privacy_csp.test.ts`](src/ui/privacy_csp.test.ts), with `0` vulnerabilities across `npm audit` and `npm audit --omit=dev`).
 - **Device-Only Drafts:** Working drafts (including ScopeCreep Diff drafts) persist only in browser `localStorage` on your device and are erased immediately when you click **Clear** or **New**.
-- **Accessibility Checked in Browser (`axe-core` WCAG 2.2 AA):** Verified **`0` WCAG 2.2 AA violations** across all 5 tabs (`Review`, `Brief`, `Tasks`, `Replies`, `Baseline`) via `axe-core@^4.14.1` in headless Chromium/Brave on the built `dist/` bundle (`npm run test:e2e`), `0` console errors, keyboard modal `Tab`/`Escape` focus restoration, and zero horizontal overflow (`scrollWidth === 375`) at `375px` width. *(Manual screen-reader VoiceOver/NVDA AT walkthrough and physical-device spot-check remain manual.)*
+- **Accessibility Checked in Browser (`axe-core`):** **`0` automated `axe-core` violations** on the screens tested (`Review`, `Brief`, `Tasks`, `Replies`, `Baseline`, dark mode, and the demo via `axe-core@^4.14.1` in headless Chromium/Brave on the built `dist/` bundle via `npm run test:e2e`), `0` console errors, keyboard modal `Tab`/`Escape` focus restoration, and zero horizontal overflow (`scrollWidth === 375`) at `375px` width. *(Manual screen-reader testing, physical-device checks, and the WCAG 1.4.11 non-text border-contrast fix are still pending.)*
 
 ---
 
@@ -46,7 +46,7 @@ BriefReady turns a vague client email or chat message into a structured project 
   - **[`giseldo/neodataset`](https://huggingface.co/datasets/giseldo/neodataset)** (**AFL-3.0** — 1,500 agile GitLab user stories sampled and mined offline)
   - **[PROMISE_exp](https://github.com/AleksandarMitrevski/se-requirements-classification)** (**no explicit SPDX license in repo** — 969 public research requirement sentences mined offline)
   - **[FNFC (`Software-Requirements-Classification`)](https://github.com/mahdikabootari/Software-Requirements-Classification)** (**no explicit SPDX license in repo** — 7,034 requirement sentences mined offline)
-- **Libraries & Tools:** **React (`19.3.1`)**, **React DOM (`19.3.1`)**, **TypeScript (`~7.0.2`)**, **Vite (`8.4.2`)**, **`@vitejs/plugin-react` (`6.3.0`)**, **Vitest (`5.1.2`)**, **Oxlint (`1.97.0`)**.
+- **Libraries & Tools (`package.json`):** **React (`^19.3.1`)**, **React DOM (`^19.3.1`)**, **TypeScript (`~7.0.2`)**, **Vite (`^8.4.0`)**, **`@vitejs/plugin-react` (`^6.3.0`)**, **Vitest (`^5.1.2`)**, **Oxlint (`^1.94.0`)**.
 - **AI Development Disclosure:** AI coding and planning assistants (Antigravity / Gemini, alongside external AI review checks during Round 1–2 planning) helped draft planning documents, generate TypeScript/React code and Vitest test suites, and run static/browser audits under team direction, review, and manual testing.
 
 ---
@@ -155,7 +155,7 @@ CI (`.github/workflows/ci.yml`) runs `git diff --exit-code frozen-sets-hashed --
     - *ScopeCreep Diff:* First-run `32/40` (`80.0%`, mapped `93.8%`, unmapped `33.3%`, clean `83.3%`) → Post-fix dev `36/40` (`90.0%`, mapped `100.0%`, unmapped `33.3%`, clean `100.0%`).
   - **Real Client Briefs Stratum (`16` genuine public freelance postings):** First-run `4/16` (`25.0%`) full pass, `28/43` (`65.1%`) inc recall → Post-fix dev `9/16` (`56.3%`) full pass, `39/43` (`90.7%`) inc recall, `0/1` deferred recall, `13/16` (`81.3%`) unclear presence.
   - **Calibrated Tiers, `BLIND 20`, Opt-In Fallback & Seeded Property Checks (regression/dev metrics):**
-    - *Calibrated tiers (`calibration.test.ts` on Set #2):* `Confident = 161/161` (`100.0%`, `0` leaks), `Likely — verify = 41/64` (`64.1%`), and English `WrongUnclear = 2/128` (`1.6%` `< 3%` target).
+    - *Calibrated tiers (`calibration.test.ts` on Set #2 — post-fix development result, not a fresh blind test):* `Confident = 161/161` (`100.0%`, `0` leaks), `Likely — verify = 41/64` (`64.1%`), and English `WrongUnclear = 2/128` (`1.6%` `< 3%` target).
     - *`BLIND 20` Linter (`linter_blind_eval.test.ts`):* `11/11` caught (`B20-06` fixed via qualitative strict-scope drop mechanism), `0/9` wrongly flagged.
     - *Seeded Property & Mutation Suite (`property_mutation.test.ts`, non-held-out regression):* `2,500/2,500` variants survived (`500/500` per mechanism across clause permutation, canonical date/budget equivalence, English negation lists + boundary resets, Hinglish SOV lists/deferrals, and linter restatements, `0` leaks).
     - *Opt-in Off-By-Default Unmapped Fallback (`unmappedFallback.test.ts`):* `0` calls when off; simulated local fallback lifts combined Set #1/#2 unmapped creep recall from `4/16` to `11/16` while keeping `4/4` clean abstain untouched and quarantining every suggestion strictly as `Likely — verify` (`0` promoted to `Confident`).
