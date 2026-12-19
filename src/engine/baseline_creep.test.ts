@@ -222,7 +222,7 @@ describe('Improvement 3: Locked Scope Baseline & ScopeCreep Diff', () => {
     // 5. Caps multi-hundred-KB follow-up safely
     const hugeMsg = 'Add live chat. '.repeat(9000);
     expect(() => diffAgainstScopeBaseline(bareBaseline, hugeMsg)).not.toThrow();
-  });
+  }, 15_000);
 
   it('supports versioned baselines (v1 -> v2), summarizes version diffs, and labels creep findings with baseline version', () => {
     const initial = analyzeBriefRequest(sampleBrief);

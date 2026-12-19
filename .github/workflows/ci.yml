@@ -33,4 +33,4 @@ jobs:
         run: npm run build
 
       - name: Run full test suite
-        run: npm test
+        run: npm test -- --maxWorkers=2
