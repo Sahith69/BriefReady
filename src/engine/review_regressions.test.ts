@@ -3,7 +3,10 @@ import {
   addChecklistItem,
   analyzeBriefRequest,
   applyClientReply,
+  createScopeBaseline,
+  diffAgainstScopeBaseline,
   editChecklistItem,
+  extractNormalizedBudget,
   formatBriefForCopy,
   formatChecklistForCopy,
   resolveAmbiguousMatch,
@@ -122,5 +125,89 @@ describe('Code-review & security regressions', () => {
       const picked = resolveAmbiguousMatch(res, maybeBlog.id, 0);
       expect(picked.items.find((i) => i.id === maybeBlog.id)?.status).toBe('Unclear');
     }
+  });
+
+  it('preserves trailing uncertainty/exclusion past thousands & date commas', () => {
+    const b1 = analyzeBriefRequest('Budget $1,500 maybe.');
+    expect(b1.items.find((i) => i.key === 'budget')?.status).toBe('Unclear');
+
+    const b2 = analyzeBriefRequest('Budget ₹40,000 Phase 2.');
+    expect(b2.items.find((i) => i.key === 'budget')?.scopeTag).not.toBe('Included');
+
+    const d1 = analyzeBriefRequest('Launch May 5, 2027 not needed.');
+    expect(d1.items.find((i) => i.key === 'deadline_date')?.scopeTag).toBe('Excluded');
+  });
+
+  it('keeps stretched Hinglish negations excluded and scopes English leading negation', () => {
+    for (const text of ['blog nahiii chahiye', 'blog nahii chahiye', 'blog mattt rakho']) {
+      const res = analyzeBriefRequest(text);
+      expect(res.items.find((i) => i.key === 'blog')?.scopeTag, text).toBe('Excluded');
+    }
+    const mixed = analyzeBriefRequest('No login aur contact form chahiye');
+    expect(mixed.items.find((i) => i.key === 'contact_form')?.scopeTag).not.toBe('Excluded');
+  });
+
+  it('detects from-old-to-new budget/date shifts and scopes tentative modifiers locally', () => {
+    const base = analyzeBriefRequest(
+      'Need a website. Budget $2,000. Target launch June 15, 2027.',
+    );
+    const bl = createScopeBaseline(base, { version: 1 });
+
+    const bDiff = diffAgainstScopeBaseline(bl, 'Change budget from $2,000 to $1,200');
+    expect(bDiff.findings.some((f) => f.kind === 'changed_budget')).toBe(true);
+
+    const dDiff = diffAgainstScopeBaseline(bl, 'Move launch from June 15, 2027 to June 30, 2027');
+    expect(dDiff.findings.some((f) => f.kind === 'changed_date')).toBe(true);
+
+    const skipDiff = diffAgainstScopeBaseline(bl, 'Skip May 20, 2027, stick with June 15, 2027');
+    expect(skipDiff.findings.some((f) => f.kind === 'changed_date')).toBe(false);
+
+    const approxOutside = diffAgainstScopeBaseline(bl, 'About 10 pages, budget is $1,500.');
+    expect(approxOutside.findings.find((f) => f.kind === 'changed_budget')?.severity).toBe('warning');
+
+    const maybeOutside = diffAgainstScopeBaseline(bl, 'Maybe add a blog too. Launch stays June 15, 2027.');
+    expect(maybeOutside.findings.some((f) => f.kind === 'unclear_shift')).toBe(false);
+  });
+
+  it('prevents goal/content (A)/(B)/(C) shortcut leakage onto budget questions and protects section labels', () => {
+    const base = analyzeBriefRequest('Need a restaurant website. Budget around $2000.');
+    const budgetItem = base.items.find((i) => i.key === 'budget');
+    expect(budgetItem).toBeDefined();
+    const replied = applyClientReply(base, '(C) Not decided yet', {
+      targetItemId: budgetItem!.id,
+    });
+    expect(replied.items.find((i) => i.key === 'site_mobile_app')).toBeUndefined();
+
+    const visitors = analyzeBriefRequest('Website for our blog. We expect 50k monthly visitors.');
+    expect(visitors.items.find((i) => i.key === 'budget')).toBeUndefined();
+
+    const labelRes = analyzeBriefRequest('Contact Page: Phone, email, and map.');
+    expect(labelRes.items.some((i) => i.key === 'page:contact' || /contact/i.test(i.text))).toBe(true);
+  });
+
+  it('handles explicit repair claims in the same segment and guards ReDoS digit runs', () => {
+    const rep = analyzeBriefRequest('Website. No wait, keep June 10, 2027 instead of June 20, 2027.');
+    const includedDates = rep.items.filter(
+      (i) => i.key === 'deadline_date' && i.scopeTag === 'Included',
+    );
+    expect(includedDates.some((i) => i.quote?.includes('10'))).toBe(true);
+
+    const noAds = analyzeBriefRequest('No ads. No ads.');
+    const adsItem = noAds.items.find((i) => i.key === 'ads');
+    if (adsItem?.ambiguousMatches && adsItem.ambiguousMatches.length > 1) {
+      const resolved = resolveAmbiguousMatch(noAds, adsItem.id, 0);
+      expect(resolved.items.find((i) => i.id === adsItem.id)?.scopeTag).toBe('Excluded');
+    }
+
+    const t0 = performance.now();
+    extractNormalizedBudget('1'.repeat(100_000));
+    expect(performance.now() - t0).toBeLessThan(200);
+  });
+
+  it('does not crash range budgets in tight-budget feasibility questions', () => {
+    const res = analyzeBriefRequest(
+      'Need a site with login, blog, search, and payments. Budget $10-12k.',
+    );
+    expect(res.questions.find((q) => q.id === 'q-feasibility-budget')).toBeUndefined();
   });
 });

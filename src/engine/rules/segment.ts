@@ -262,6 +262,19 @@ export function extractLocalClause(
 
   let m: RegExpExecArray | null;
   while ((m = separators.exec(segmentText)) !== null) {
+    if (m[0] === ',') {
+      const before = segmentText.slice(Math.max(0, m.index - 24), m.index);
+      const after = segmentText.slice(m.index + 1, m.index + 8);
+      if (/\d$/.test(before) && /^\d{3}(?!\d)/.test(after)) {
+        continue;
+      }
+      if (
+        /\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+\d{1,2}(?:st|nd|rd|th)?$/i.test(before) &&
+        /^\s*\d{4}\b/.test(after)
+      ) {
+        continue;
+      }
+    }
     if (/^par\b/i.test(m[0])) {
       const rightSide = segmentText.slice(m.index + m[0].length);
       if (!segIsHinglish || /^\s*(?:for|value|excellence|with)\b/i.test(rightSide)) {

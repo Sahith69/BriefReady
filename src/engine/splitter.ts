@@ -10,7 +10,7 @@ const CHAT_TIMESTAMP_PREFIX_RE =
   /^(?:\[\s*\d{1,4}[/-]\d{1,2}[/-]\d{1,4}(?:,\s*|\s+)\d{1,2}:\d{2}(?::\d{2})?(?:\s*[AP]M)?\s*\]|\[\s*\d{1,2}:\d{2}(?:\s*[AP]M)?,\s*\d{1,4}[/-]\d{1,2}[/-]\d{1,4}\s*\]|\d{1,4}[/-]\d{1,2}[/-]\d{1,4}(?:,\s*|\s+)\d{1,2}:\d{2}(?::\d{2})?(?:\s*[AP]M)?\s*[-–])\s*(?:[^:\n]{1,40}:\s*)?/i;
 
 const SECTION_OR_EXCLUSION_LABEL_RE =
-  /^(?:goal|pages?|features?|content|deadline|timeline|budget|scope|notes?|requirements?|deliverables?|summary|overview|excluded|exclusions?|out\s+of\s+scope|do\s+not\s+include|not\s+included|skip|phase\s*(?:\d|two)|v\d|version\s*\d)\s*:/i;
+  /^(?:goal|pages?|home\s*page|contact(?:\s+page)?|about(?:\s+us)?|pricing|services?|faq|portfolio|gallery|footer|header|hero|admin(?:\s+panel)?|mobile\s+app|features?|content|deadline|timeline|budget|scope|notes?|requirements?|deliverables?|summary|overview|excluded|exclusions?|out\s+of\s+scope|do\s+not\s+include|not\s+included|skip|phase\s*(?:\d|two)|v\d|version\s*\d)\s*:/i;
 
 const CHAT_SENDER_PREFIX_RE =
   /^(?:[A-Z][a-zA-Z]+(?:\s+[A-Z][a-zA-Z]+){0,2}|[Cc]lient|[Cc]ustomer|[Uu]ser|[Mm]e|[Yy]ou|\+\d[\d\s-]{6,15})\s*:\s+/;
@@ -21,7 +21,7 @@ const CHAT_NOISE_RE =
 const MAX_SPLITS_PER_SEGMENT = 200;
 
 const CLAUSE_BOUNDARY_RE =
-  /\s+(?=(?:no\b|without\b|exclude\b|avoid\b|don't\s+(?:need|want|add)|do\s+not\s+(?:need|want|add)|make\s+it\b|launch(?:ing)?(?:\s+(?:by|on|before))?|go\s+live(?:\s+(?:by|on|before))?|live\s+(?:by|no\s+later\s+than)|by\s+(?:mon(?:day)?|tue(?:sday)?|wed(?:nesday)?|thu(?:rsday)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?|next\s+week|end\s+of|\d)|before\s+\d|deadline\b|budget\b|max(?:imum)?\s+budget\b|under\s+(?:₹|rs\.?|inr|\$|usd|€|eur|£|gbp)|phase\s*2\b|v2\b)|(?<!don't\s|do\s+not\s|never\s)skip\b)/gi;
+  /(?<=\s)(?=\S)(?=(?:no\b|without\b|exclude\b|avoid\b|don't\s+(?:need|want|add)|do\s+not\s+(?:need|want|add)|make\s+it\b|launch(?:ing)?(?:\s+(?:by|on|before))?|go\s+live(?:\s+(?:by|on|before))?|live\s+(?:by|no\s+later\s+than)|by\s+(?:mon(?:day)?|tue(?:sday)?|wed(?:nesday)?|thu(?:rsday)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?|next\s+week|end\s+of|\d)|before\s+\d|deadline\b|budget\b|max(?:imum)?\s+budget\b|under\s+(?:₹|rs\.?|inr|\$|usd|€|eur|£|gbp)|phase\s*2\b|v2\b)|(?<!don't\s|do\s+not\s|never\s)skip\b)/gi;
 
 const NEGATED_PREFIX_RE =
   /^(?:no|skip|without|exclude|avoid|don't\s+(?:need|want|add)|do\s+not\s+(?:need|want|add))\s+/i;
@@ -167,6 +167,9 @@ export function splitMessyChatSegments(segments: TextSegment[]): SplitSegment[] 
       CLAUSE_BOUNDARY_RE.lastIndex = 0;
       let m: RegExpExecArray | null;
       while ((m = CLAUSE_BOUNDARY_RE.exec(body)) !== null) {
+        if (m[0].length === 0) {
+          CLAUSE_BOUNDARY_RE.lastIndex = m.index + 1;
+        }
         if (splitPoints.size >= MAX_SPLITS_PER_SEGMENT) {
           break;
         }

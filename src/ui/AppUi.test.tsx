@@ -24,6 +24,7 @@ import { RepliesTab } from './RepliesTab.tsx';
 import { ReplyLedgerPanel } from './ReplyLedgerPanel.tsx';
 import { RequestReviewTab } from './RequestReviewTab.tsx';
 import { ScopeBaselinePanel } from './ScopeBaselinePanel.tsx';
+import { deriveBriefMetaLine } from './projectTitle.ts';
 import { buildHighlightSlices } from './highlight.ts';
 import { findManualSplitBoundaries, splitRawTextAtSegmentBoundary } from './manualSplit.ts';
 import {
@@ -1166,5 +1167,33 @@ describe('BriefReady production UI rendering, persistence, and XSS safety', () =
     expect(showcaseHtml).toContain('Contradictions surface side by side.');
     expect(showcaseHtml).toContain('Lock v1. Catch every sneaky addition.');
     expect(showcaseHtml).toContain('Load WhatsApp Chat into App');
+  });
+
+  it('handles malformed backup JSON, duplicate baseline versions, mismatched rawText, and excluded meta dates safely', () => {
+    expect(parseImportedWorkspaceBackupJson('{bad').ok).toBe(false);
+
+    const rawText = 'Need a bakery site with gallery.';
+    const analysis = analyzeBriefRequest(rawText);
+    const json = exportWorkspaceBackupJson({ rawText, analysis }, ['  Flashy ', 'x', 'flashy']);
+    const normRes = parseImportedWorkspaceBackupJson(json);
+    expect(normRes.ok).toBe(true);
+    if (normRes.ok) {
+      expect(normRes.payload.customVagueWords).toEqual(['flashy']);
+    }
+    const mismatchJson = JSON.stringify({ ...JSON.parse(json), rawText: 'Different text' });
+    expect(parseImportedWorkspaceBackupJson(mismatchJson).ok).toBe(false);
+
+    const bl = createScopeBaseline(analysis, { version: 1 });
+    const dupBaselineJson = JSON.stringify({
+      schemaVersion: 1,
+      exportedAt: '2026-12-19T00:00:00Z',
+      versions: [bl, { ...bl, id: 'dup-id' }],
+    });
+    expect(parseImportedBaselinesJson(dupBaselineJson).ok).toBe(false);
+
+    const excludedDateBrief = analyzeBriefRequest('Not March 20, 2027. Target launch April 5, 2027.');
+    const meta = deriveBriefMetaLine(excludedDateBrief);
+    expect(meta).not.toContain('March 20');
+    expect(meta).toContain('April 5');
   });
 });

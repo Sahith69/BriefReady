@@ -106,7 +106,11 @@ export function useWorkspaceState() {
 
   useEffect(() => {
     if (!hasActiveWorkspace) {
-      clearSavedWorkspace();
+      try {
+        window.localStorage.removeItem('briefready.workspace.v1');
+      } catch {
+        // ignore storage errors
+      }
       return;
     }
     const savedOk = saveWorkspace({ rawText, analysis });
@@ -311,8 +315,13 @@ export function useWorkspaceState() {
     const nextVersions = [...baselineVersions, next].slice(-20);
     setBaselineVersions(nextVersions);
     setActiveBaselineVersion(nextVersion);
-    saveScopeBaselines({ activeVersion: nextVersion, versions: nextVersions });
-    showNotice(`Locked scope baseline v${nextVersion} on this device.`);
+    const savedOk = saveScopeBaselines({ activeVersion: nextVersion, versions: nextVersions });
+    showNotice(
+      savedOk
+        ? `Locked scope baseline v${nextVersion} on this device.`
+        : `Locked v${nextVersion} in memory, but browser storage failed — export .json backup.`,
+      !savedOk,
+    );
   };
 
   const handleSelectBaselineVersion = (version: number) => {
@@ -331,15 +340,23 @@ export function useWorkspaceState() {
     version: number,
     ack: ScopeBaseline['clientAcknowledged'],
   ) => {
+    const safeAck = ack
+      ? { ...ack, confirmationQuote: ack.confirmationQuote.slice(0, 1000) }
+      : ack;
     const nextVersions = baselineVersions.map((b) =>
-      (b.version ?? 1) === version ? { ...b, clientAcknowledged: ack } : b,
+      (b.version ?? 1) === version ? { ...b, clientAcknowledged: safeAck } : b,
     );
     setBaselineVersions(nextVersions);
-    saveScopeBaselines({
+    const savedOk = saveScopeBaselines({
       activeVersion: activeBaselineVersion,
       versions: nextVersions,
     });
-    showNotice(`Saved client acknowledgement on baseline v${version}.`);
+    showNotice(
+      savedOk
+        ? `Saved client acknowledgement on baseline v${version}.`
+        : 'Saved acknowledgement in memory, but browser storage failed — export .json backup.',
+      !savedOk,
+    );
   };
 
   const handleImportBaselines = (rawJson: string, mode: 'merge' | 'replace') => {
@@ -350,24 +367,32 @@ export function useWorkspaceState() {
     if (mode === 'replace') {
       setBaselineVersions(parsed.versions);
       setActiveBaselineVersion(parsed.activeVersion);
-      saveScopeBaselines({
+      const savedOk = saveScopeBaselines({
         activeVersion: parsed.activeVersion,
         versions: parsed.versions,
       });
-      showNotice(`Replaced baselines with ${parsed.versions.length} imported version(s).`);
+      showNotice(
+        savedOk
+          ? `Replaced baselines with ${parsed.versions.length} imported version(s).`
+          : 'Replaced baselines in memory, but browser storage failed.',
+        !savedOk,
+      );
       return { ok: true } as const;
     }
     const merged = mergeImportedBaselines(baselineVersions, parsed.versions);
     setBaselineVersions(merged.versions);
     setActiveBaselineVersion(merged.activeVersion);
-    saveScopeBaselines({
+    const savedOk = saveScopeBaselines({
       activeVersion: merged.activeVersion,
       versions: merged.versions,
     });
     showNotice(
-      merged.renumberedCount > 0
-        ? `Merged baselines (${merged.renumberedCount} colliding version renumbered).`
-        : `Merged ${parsed.versions.length} imported baseline(s).`,
+      !savedOk
+        ? 'Merged baselines in memory, but browser storage failed.'
+        : merged.renumberedCount > 0
+          ? `Merged baselines (${merged.renumberedCount} colliding version renumbered).`
+          : `Merged ${parsed.versions.length} imported baseline(s).`,
+      !savedOk,
     );
     return { ok: true } as const;
   };

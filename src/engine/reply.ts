@@ -301,8 +301,12 @@ export function applyClientReply(
   const targetItem = options?.targetItemId
     ? analysis.items.find((i) => i.id === options.targetItemId)
     : undefined;
-  const targetIsContent = targetItem?.cardId === 'content';
-  const targetIsGoal = targetItem?.cardId === 'goal';
+  const targetIsContent =
+    targetItem?.id === 'missing-content' || targetItem?.key === 'content_owner';
+  const targetIsGoal =
+    targetItem?.id === 'missing-goal' ||
+    targetItem?.key === 'site_platform_ambiguous' ||
+    targetItem?.key === 'goal';
   const hasOpenGoalPlatform = analysis.items.some(
     (i) =>
       i.cardId === 'goal' &&
@@ -817,15 +821,49 @@ export function applyClientReply(
   }
 
   const mergedReplyItems = mergeRepeatedQuotes(replyNewItems, replyIndex);
+  const survivingMergedIds = new Set(mergedReplyItems.map((i) => i.id));
+  const droppedReplyIds = replyNewItems
+    .filter((i) => !survivingMergedIds.has(i.id))
+    .map((i) => i.id);
+  const firstSurvivingByKey = new Map<string, string>();
+  for (const mItem of mergedReplyItems) {
+    if (mItem.key && !firstSurvivingByKey.has(mItem.key)) {
+      firstSurvivingByKey.set(mItem.key, mItem.id);
+    }
+  }
+  const mergedDropRemap = new Map<string, string>();
+  for (const dId of droppedReplyIds) {
+    const orig = replyNewItems.find((i) => i.id === dId);
+    const replacement =
+      (orig?.key ? firstSurvivingByKey.get(orig.key) : undefined) ??
+      mergedReplyItems[0]?.id;
+    if (replacement) mergedDropRemap.set(dId, replacement);
+  }
+  const confirmedMergedIds = new Set(
+    mergedReplyItems.filter((i) => i.status === 'Confirmed').map((i) => i.id),
+  );
+  const effectiveSettledCards = new Set<CardId>();
+  for (const cardId of settledCards) {
+    const hadNewItems = mergedReplyItems.some((i) => i.cardId === cardId);
+    const hasConfirmedItem = mergedReplyItems.some(
+      (i) => i.cardId === cardId && confirmedMergedIds.has(i.id),
+    );
+    if (!hadNewItems || hasConfirmedItem) {
+      effectiveSettledCards.add(cardId);
+    }
+  }
+  const filteredResolvedIds = resolvedItemIds.filter(
+    (id) => !id.startsWith('item-reply-') || confirmedMergedIds.has(id),
+  );
   const nextItems = [
     ...analysis.items.filter((item) => !removedIds.has(item.id)),
     ...mergedReplyItems,
   ];
 
   let updatedCards = analysis.cards;
-  if (settledCards.size > 0) {
+  if (effectiveSettledCards.size > 0) {
     updatedCards = { ...analysis.cards };
-    for (const cardId of settledCards) {
+    for (const cardId of effectiveSettledCards) {
       if (
         !addedConflicts.some((c) => c.cardId === cardId) &&
         updatedCards[cardId]?.builderGuess
@@ -839,11 +877,16 @@ export function applyClientReply(
   }
 
   const updatedCoverage =
-    coverageRemap.size > 0
+    coverageRemap.size > 0 || mergedDropRemap.size > 0
       ? analysis.coverage.map((seg) => ({
           ...seg,
           linkedItemIds: Array.from(
-            new Set(seg.linkedItemIds.map((id) => coverageRemap.get(id) ?? id)),
+            new Set(
+              seg.linkedItemIds.map((id) => {
+                const mapped = coverageRemap.get(id) ?? id;
+                return mergedDropRemap.get(mapped) ?? mapped;
+              }),
+            ),
           ),
         }))
       : analysis.coverage;
@@ -851,7 +894,7 @@ export function applyClientReply(
   const outcome: ReplyUpdateOutcome = {
     replyMessage,
     ignoredAsVague: false,
-    resolvedItemIds,
+    resolvedItemIds: filteredResolvedIds,
     addedConflicts,
     unmatchedSegments: unmatchedSegments.map((u) => u.text),
   };

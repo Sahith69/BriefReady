@@ -103,17 +103,17 @@ function detectConditionKind(conditionText: string): string | null {
   const norm = normalizeTypoText(conditionText).toLowerCase();
   if (/\bpilot\b/.test(norm)) return 'pilot';
   if (/\bphase\s*(?:two|2)\b/.test(norm)) return 'phase_two';
-  if (/\bowner\b.+\bsign|\bgreen\s+light\b/.test(norm)) return 'owner_signoff';
+  if (/\bowner\b.{0,80}\bsign|\bgreen\s+light\b/.test(norm)) return 'owner_signoff';
   if (/\bpayment\s+gateway\b|\bgateway\b/.test(norm)) return 'payment_gateway';
   if (/\blaunch(?:ed)?\b/.test(norm)) return 'launched';
   return null;
 }
 
 const CONDITION_MET_PATTERNS: Readonly<Record<string, RegExp>> = {
-  pilot: /\bpilot\b.+\b(?:wrap(?:ped)?\s+up|end(?:ed|s)?|finish(?:ed)?|done|over|complet(?:e|ed))\b|\b(?:wrap(?:ped)?\s+up|end(?:ed)?)\b.+\bpilot\b/i,
-  phase_two: /\bphase\s*(?:two|2)\b.+\b(?:beg(?:an|un|ins)|start(?:ed)?|kick(?:ed)?\s+off|here|live|open(?:ed)?|underway)\b|\b(?:entering|started|in)\s+phase\s*(?:two|2)\b/i,
-  owner_signoff: /\bowner\b.+\b(?:sign(?:ed)?\s+off|approv(?:ed|al)|gave\s+(?:the\s+)?green\s+light|okay(?:ed)?)\b|\bapproved\s+by\s+(?:the\s+)?owner\b/i,
-  payment_gateway: /\b(?:payment\s+)?gateway\b.+\b(?:approv(?:ed|al)|came\s+through|live|verified|ready|sorted|working)\b/i,
+  pilot: /\bpilot\b.{0,120}\b(?:wrap(?:ped)?\s+up|end(?:ed|s)?|finish(?:ed)?|done|over|complet(?:e|ed))\b|\b(?:wrap(?:ped)?\s+up|end(?:ed)?)\b.{0,120}\bpilot\b/i,
+  phase_two: /\bphase\s*(?:two|2)\b.{0,120}\b(?:beg(?:an|un|ins)|start(?:ed)?|kick(?:ed)?\s+off|here|live|open(?:ed)?|underway)\b|\b(?:entering|started|in)\s+phase\s*(?:two|2)\b/i,
+  owner_signoff: /\bowner\b.{0,120}\b(?:sign(?:ed)?\s+off|approv(?:ed|al)|gave\s+(?:the\s+)?green\s+light|okay(?:ed)?)\b|\bapproved\s+by\s+(?:the\s+)?owner\b/i,
+  payment_gateway: /\b(?:payment\s+)?gateway\b.{0,120}\b(?:approv(?:ed|al)|came\s+through|live|verified|ready|sorted|working)\b/i,
   launched: /\b(?:we(?:'ve|\s+have)?\s+launch(?:ed)?|site\s+(?:is\s+)?live|went\s+live|launch\s+(?:is\s+done|happened|went\s+through))\b/i,
 };
 
@@ -491,9 +491,13 @@ function isSupersededByAdoptedReply(
   );
   for (const conflict of adopted) {
     const origNorm = normalizeText(conflict.originalQuote);
+    const phraseRe =
+      pNorm.length >= 3
+        ? new RegExp(`(?:^|[^a-z0-9])${pNorm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:$|[^a-z0-9])`)
+        : null;
     if (
       (origNorm && (origNorm.includes(qNorm) || qNorm.includes(origNorm))) ||
-      (pNorm.length >= 3 && origNorm.includes(pNorm))
+      (phraseRe && phraseRe.test(origNorm))
     ) {
       return true;
     }

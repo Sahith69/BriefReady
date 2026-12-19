@@ -262,8 +262,9 @@ export function analyzeBriefRequest(
 
       if (segHasExplicitRepair && claim.key) {
         // Explicit repair ("No wait keep X") supersedes earlier conflicting/retracted claims on the same key
+        // without deleting other claims extracted from the same repair segment.
         for (let ci = candidates.length - 1; ci >= 0; ci -= 1) {
-          if (candidates[ci].key === claim.key) {
+          if (candidates[ci].key === claim.key && candidates[ci].segmentIndex !== entry.segIdx) {
             candidates.splice(ci, 1);
           }
         }

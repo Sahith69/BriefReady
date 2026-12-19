@@ -30,7 +30,8 @@ const HINGLISH_VARIANT_REPLACEMENTS: ReadonlyArray<readonly [RegExp, string]> = 
   [/में/g, 'mein'],
   [/करो/g, 'karo'],
   [/बनाओ/g, 'banao'],
-  [/\b(?:nahin|nai|nhi|nahee)\b/g, 'nahi'],
+  [/\b(?:nahin|nahi+|naahi+|nai|nhi|nahee)\b/g, 'nahi'],
+  [/\bmat+\b/g, 'mat'],
   [/\b(?:chahie|chaiye|chahiye|chaahiye)\b/g, 'chahiye'],
   [/\bkr(o|te|ti|ta|na|ni|ne|unga|ungi|enge|ega|oon)\b/g, 'kar$1'],
   [/\brh(e|a|i|na|te)\b/g, 'rah$1'],
@@ -328,7 +329,7 @@ const HINGLISH_DEFER_PREDS: ReadonlyArray<RegExp> = [
 
 const HINGLISH_EXCLUDE_PREDS: ReadonlyArray<RegExp> = [
   /\bnahi\s+(?:(?:hi|bhi|toh?)\s+)?(?:chahiye|karna|karni|karne|banana|banwana|rakhna|daalna|lagana|chahte|hona)\b/i,
-  /\bmat\s+(?:(?:hi|bhi|toh?)\s+)?(?:rakhna|daalna|banao|banana|karo|karna|lagana|daalo|do)\b/i,
+  /\bmat\s+(?:(?:hi|bhi|toh?)\s+)?(?:rakhna|rakho|daalna|banao|banana|karo|karna|lagana|lagao|daalo|do)\b/i,
   /\bbilkul\s+nahi\b/i,
   /\b(?:hata|nikal|rehne|chhod)\s+(?:(?:hi|bhi|toh?)\s+)?do\b/i,
   /\bskip\s+(?:(?:hi|bhi|toh?)\s+)?kar(?:o|na|ni|ne|enge)?\b/i,
@@ -376,14 +377,20 @@ export function classifyHinglishPolarity(clause: string): HinglishPolarityResult
       reason: 'Deferred to a later phase',
     };
   }
-  if (HINGLISH_EXCLUDE_PREDS.some((re) => re.test(c))) {
+  const hasStrongInclude = HINGLISH_INCLUDE_PREDS.some((re) => re.test(c));
+  const excludeMatched = HINGLISH_EXCLUDE_PREDS.some((re) =>
+    re.source.startsWith('^(?:no|without|exclude|avoid)') && hasStrongInclude
+      ? false
+      : re.test(c),
+  );
+  if (excludeMatched) {
     return {
       status: 'Confirmed',
       scopeTag: 'Excluded',
       reason: 'Explicitly excluded by client',
     };
   }
-  if (HINGLISH_INCLUDE_PREDS.some((re) => re.test(c))) {
+  if (hasStrongInclude) {
     return {
       status: 'Confirmed',
       scopeTag: 'Included',

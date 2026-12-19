@@ -1,7 +1,8 @@
 import { spawn } from 'node:child_process';
-import { existsSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { extname, join, resolve, sep } from 'node:path';
 
 const DIST_DIR = resolve(process.cwd(), 'dist');
@@ -144,7 +145,7 @@ async function main() {
   const { server, port } = await startStaticServer();
   const baseUrl = `http://127.0.0.1:${port}`;
   const debugPort = 9222 + Math.floor(Math.random() * 500);
-  const profileDir = `/tmp/briefready-e2e-profile-${debugPort}`;
+  const profileDir = mkdtempSync(join(tmpdir(), 'briefready-e2e-'));
   const browser = spawn(
     browserPath,
     [

@@ -88,7 +88,7 @@ export function IntakePane({
               <span
                 role="list"
                 aria-label="Custom vague words"
-                style={{ display: 'contents' }}
+                style={{ display: 'inline-flex', flexWrap: 'wrap', gap: '6px' }}
               >
                 {customVagueWords.map((word) => (
                   <span key={word} role="listitem" className="tag-neutral" style={{ gap: '4px' }}>

@@ -239,8 +239,7 @@ export function saveScopeBaselines(
     const active =
       versions.find((v) => (v.version ?? 1) === state.activeVersion) ??
       versions[versions.length - 1];
-    saveScopeBaseline(active, storage);
-    return true;
+    return saveScopeBaseline(active, storage);
   } catch {
     return false;
   }
@@ -384,6 +383,14 @@ export function parseImportedBaselinesJson(raw: string): ParseBaselineImportResu
     }
   }
   const versions = parsed.versions as unknown as ScopeBaseline[];
+  const seenVersions = new Set<number>();
+  for (const v of versions) {
+    const num = v.version ?? 1;
+    if (seenVersions.has(num)) {
+      return { ok: false, error: `Duplicate baseline version v${num} in imported file.` };
+    }
+    seenVersions.add(num);
+  }
   return {
     ok: true,
     activeVersion: versions[versions.length - 1]?.version ?? 1,

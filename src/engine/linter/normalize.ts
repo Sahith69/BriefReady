@@ -5,7 +5,7 @@ import type { BriefAnalysis } from '../types.ts';
 import { KEY_TO_CONCEPT, SUPPORTED_LINT_CONCEPT_GROUPS } from './concepts.ts';
 
 export const BUDGET_REGEX =
-  /(₹|rs\.?|inr|\$|usd|€|eur|£|gbp)\s*([\d,]+(?:\.\d+)?)(?:\s*([kKmM])\b)?|([\d,]+(?:\.\d+)?)(?:\s*([kKmM]))?\s*(rupees|dollars|euros|pounds|usd|inr|eur|gbp|rs\.?)\b/i;
+  /(₹|rs\.?|inr|\$|usd|€|eur|£|gbp)\s*([\d,]+(?:\.\d+)?)(?:\s*([kKmM])\b)?|(?<![\d,])([\d,]+(?:\.\d+)?)(?:\s*([kKmM]))?\s*(rupees|dollars|euros|pounds|usd|inr|eur|gbp|rs\.?)\b/i;
 export const DURATION_CAP_REGEX =
   /\b(?:within|no\s+later\s+than|not\s+later\s+than|in\s+under|inside|under|max(?:imum)?|by)\s+\d+(?:\s+(?:working|business|calendar))?\s*(?:day|days|week|weeks|month|months)\b/i;
 export const EXTRA_LINT_VAGUE_REGEX = /\b(?:engaging|nice|polished|sleek|intuitive|seamless|minimalist|contemporary|tbd|still\s+open|budget\s+(?:is\s+)?flexible|timeline\s+(?:is\s+)?flexible|stuff|whatever(?:\s+else)?)\b/gi;

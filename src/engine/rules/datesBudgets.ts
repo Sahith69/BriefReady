@@ -331,8 +331,8 @@ const BUDGET_PARTS = [
   `(?<![\\d,])\\b\\d+(?:,\\d+)*(?:\\.\\d+)?\\s*(?:usd|inr|eur|gbp|rs|rupees|dollars)\\b${BUDGET_HINGLISH_APPROX}`,
   // "max/around/roughly/under 10-12k (around/roughly) (ke aas-paas)"
   `\\b(?:max(?:imum)?|${BUDGET_APPROX_QUAL}|under|upto|up\\s+to)\\s+${BUDGET_SYMBOL}?${BUDGET_NUMBER_OR_RANGE}\\s*[kKmM]\\b(?:\\s+${BUDGET_APPROX_QUAL})?${BUDGET_HINGLISH_APPROX}`,
-  // Bare range with magnitude: "10-12k (around/roughly/max)"
-  `${BUDGET_SYMBOL}?${BUDGET_NUMBER_OR_RANGE}\\s*[kKmM]\\b(?:\\s+(?:${BUDGET_APPROX_QUAL}|max))?`,
+  // Bare range with magnitude: "10-12k (around/roughly/max)" — reject non-currency counts (50k visitors, 2M views)
+  `${BUDGET_SYMBOL}?${BUDGET_NUMBER_OR_RANGE}\\s*[kKmM]\\b(?!\\s+(?:monthly\\s+|daily\\s+|annual\\s+|active\\s+|total\\s+|new\\s+)?(?:visitors?|users?|subscribers?|followers?|views?|items?|products?|pages?|skus?|rows?|records?|orders?|downloads?|emails?|messages?|requests?|hits?|leads?|members?|customers?|clicks?|impressions?))\\b(?:\\s+(?:${BUDGET_APPROX_QUAL}|max))?`,
 ];
 export const BUDGET_PATTERN = new RegExp(BUDGET_PARTS.join('|'), 'i');
 

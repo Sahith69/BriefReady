@@ -413,7 +413,12 @@ export function parseImportedWorkspaceBackupJson(
   if (rawJson.length > MAX_STORAGE_BYTES) {
     return { ok: false, error: 'Backup file exceeds the 500 KB safety limit.' };
   }
-  const parsed = safeJsonParse(rawJson);
+  let parsed: unknown;
+  try {
+    parsed = safeJsonParse(rawJson);
+  } catch {
+    return { ok: false, error: 'Invalid JSON file in workspace backup.' };
+  }
   if (!isPlainRecord(parsed)) {
     return { ok: false, error: 'Invalid JSON object in workspace backup.' };
   }
@@ -441,6 +446,9 @@ export function parseImportedWorkspaceBackupJson(
   if (!isValidAnalysis(parsed.analysis)) {
     return { ok: false, error: 'Invalid analysis structure in workspace backup.' };
   }
+  if (parsed.rawText !== (parsed.analysis as BriefAnalysis).messages[0]?.text) {
+    return { ok: false, error: 'Backup rawText does not match original message text.' };
+  }
   if (
     !Array.isArray(parsed.customVagueWords) ||
     parsed.customVagueWords.length > 50 ||
@@ -448,6 +456,13 @@ export function parseImportedWorkspaceBackupJson(
   ) {
     return { ok: false, error: 'Invalid customVagueWords in workspace backup.' };
   }
+  const normalizedWords = Array.from(
+    new Set(
+      (parsed.customVagueWords as string[])
+        .map((w) => w.trim().toLowerCase())
+        .filter((w) => w.length >= 2),
+    ),
+  ).slice(0, 50);
   return {
     ok: true,
     payload: {
@@ -455,7 +470,7 @@ export function parseImportedWorkspaceBackupJson(
       exportedAt: parsed.exportedAt,
       rawText: parsed.rawText,
       analysis: parsed.analysis as BriefAnalysis,
-      customVagueWords: parsed.customVagueWords as string[],
+      customVagueWords: normalizedWords,
     },
   };
 }

@@ -149,7 +149,13 @@ export function resolveAmbiguousMatch(
         (s) => chosenNormStart >= s.start && chosenNormStart < s.end,
       );
       if (enclosingSeg) {
-        const localOffset = Math.max(0, chosenNormStart - enclosingSeg.start);
+        const rawLocalOffset = Math.max(0, chosenNormStart - enclosingSeg.start);
+        const leadingNegMatch = /^(?:no|not|without|skip|exclude|omit|drop|never)\s+/i.exec(
+          chosenQuote ?? '',
+        );
+        const localOffset = leadingNegMatch
+          ? rawLocalOffset + leadingNegMatch[0].length
+          : rawLocalOffset;
         const polarity = classifyPolarity(enclosingSeg.text, localOffset);
         chosenPolarityStatus = polarity.status;
         if (polarity.scopeTag) {
@@ -162,11 +168,12 @@ export function resolveAmbiguousMatch(
     }
 
     const isVagueKey = Boolean(item.key?.startsWith('vague:'));
-    const explicitCalendarDate =
-      chosenQuote !== undefined && EXPLICIT_DATE_PATTERN.test(chosenQuote);
+    const extractedDateToken =
+      chosenQuote !== undefined ? EXPLICIT_DATE_PATTERN.exec(chosenQuote)?.[0] : undefined;
+    const explicitCalendarDate = Boolean(extractedDateToken);
     const dateInspection =
-      item.key === 'deadline_date' && explicitCalendarDate && chosenQuote
-        ? inspectExplicitDate(chosenQuote)
+      item.key === 'deadline_date' && extractedDateToken
+        ? inspectExplicitDate(extractedDateToken)
         : undefined;
     const dateRejectedByValidation = Boolean(
       dateInspection &&

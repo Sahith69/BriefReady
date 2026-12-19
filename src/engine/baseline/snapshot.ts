@@ -49,13 +49,15 @@ const NEGATED_DATE_ATOM = [
   `${DATE_MONTH_WORD}\\s+\\d{1,2}(?:st|nd|rd|th)?(?:,?\\s+\\d{4})?`,
 ].join('|');
 const NEGATED_HINGLISH_DATE_RE = new RegExp(`\\b(?:${NEGATED_DATE_ATOM})\\s+nahi(?:n)?\\b`, 'gi');
-const NEGATED_ENGLISH_DATE_RE = new RegExp(`\\b(?:not|instead\\s+of)\\s+(?:${NEGATED_DATE_ATOM})\\b`, 'gi');
+const NEGATED_ENGLISH_DATE_RE = new RegExp(`\\b(?:not|instead\\s+of|skip(?:ping)?|don'?t\\s+(?:launch|ship|go\\s+live|deliver)\\s+on)\\s+(?:${NEGATED_DATE_ATOM})\\b`, 'gi');
+const FROM_OLD_TO_NEW_DATE_RE = new RegExp(`\\bfrom\\s+(?:${NEGATED_DATE_ATOM})(?=\\s+(?:to|until|til)\\s+(?:${NEGATED_DATE_ATOM}))`, 'gi');
 
-/** Removes explicitly negated old dates ("20 March nahi", "not March 20") before picking a replacement target date. */
+/** Removes explicitly negated or replaced old dates ("20 March nahi", "not March 20", "skip May 20", "from June 15 to June 30") before picking a replacement target date. */
 export function stripNegatedDates(text: string): string {
   return text
     .replace(NEGATED_HINGLISH_DATE_RE, ' ')
-    .replace(NEGATED_ENGLISH_DATE_RE, ' ');
+    .replace(NEGATED_ENGLISH_DATE_RE, ' ')
+    .replace(FROM_OLD_TO_NEW_DATE_RE, ' ');
 }
 
 export function extractRelativeTimelineMention(text: string): string | null {

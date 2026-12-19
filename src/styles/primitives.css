@@ -405,7 +405,6 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  pointer-events: none;
   box-shadow: 0 10px 28px rgba(17, 17, 16, 0.12);
 }
 

@@ -221,14 +221,16 @@ export function BriefCardsTab({
       (i) =>
         i.status === 'Confirmed' &&
         i.scopeTag === 'Included' &&
+        i.provenance !== 'builder' &&
         i.key !== 'budget' &&
+        i.key !== 'performance_constraint' &&
         i.cardId !== 'deadline',
     );
     const exclusions = analysis.items.filter(
       (i) => i.scopeTag === 'Excluded' || i.scopeTag === 'Deferred',
     );
     const openDecisions = analysis.items.filter(
-      (i) => i.status === 'Missing' || (i.status === 'Unclear' && !(i.key ?? '').startsWith('vague:')),
+      (i) => i.status === 'Missing' || i.status === 'Unclear',
     );
     const cleanLabel = (text: string) => text.replace(/^[^:]+:\s*/, '');
 

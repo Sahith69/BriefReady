@@ -51,6 +51,7 @@ export {
   formatBriefForCopy,
   formatChecklistForCopy,
   formatQuestionsForCopy,
+  sanitizeExportField,
 } from './export.ts';
 export type { FormatQuestionsOptions } from './export.ts';
 export { extractClaimsFromSegment } from './extract.ts';
@@ -66,6 +67,7 @@ export {
 } from './lexicon.ts';
 export {
   SUPPORTED_LINT_CONCEPT_GROUPS,
+  extractNormalizedBudget,
   lintChecklistDismissal,
   lintScopeEdit,
 } from './linter.ts';

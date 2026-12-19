@@ -447,7 +447,7 @@ export function buildQuestions(
   );
   const shortDeadlineDays = daysMatch ? Number(daysMatch[1]) : null;
   if (budgetItem?.quote) {
-    const numMatch = /(₹|\$|€|£|rs\.?|inr|usd|eur|gbp)?\s*(\d+(?:,\d+)*(?:\.\d+)?)\s*([kKmM])?/i.exec(
+    const numMatch = /(₹|\$|€|£|rs\.?|inr|usd|eur|gbp)?\s*(\d+(?:,\d+)*(?:\.\d+)?)(?:\s*-\s*\d+(?:,\d+)*(?:\.\d+)?)?\s*([kKmM])?/i.exec(
       budgetItem.quote,
     );
     if (numMatch) {
@@ -478,14 +478,47 @@ export function buildQuestions(
     }
   }
 
+  const hasSelfReversal = /\bactually\s*,?\s*(?:yes|we\s+(?:will|do|need)|add|include|scratch\s+that)\b/i.test(
+    rawRequest,
+  );
+
+  const hasAffirmativeMatch = (pattern: RegExp): boolean => {
+    let sawAffirmative = false;
+    let sawNegatedOrUnclear = false;
+
+    for (const seg of segmentMessage(rawRequest)) {
+      const m = pattern.exec(seg.text);
+      if (!m) {
+        continue;
+      }
+      // Keep question whenever clause expresses an unconfirmed "X or Y" choice
+      if (/\b(?:upi|card|paypal|stripe|razorpay|google|apple)\s+or\s+/i.test(seg.text)) {
+        sawNegatedOrUnclear = true;
+        continue;
+      }
+      const pol = classifyPolarity(seg.text, m.index);
+      if (pol.status === 'Confirmed' && pol.scopeTag === 'Included') {
+        sawAffirmative = true;
+      } else {
+        sawNegatedOrUnclear = true;
+      }
+    }
+
+    // Safe default for ambiguous / contradicted cases: keep the follow-up question
+    if (sawNegatedOrUnclear && hasSelfReversal) {
+      return false;
+    }
+    return sawAffirmative && !sawNegatedOrUnclear;
+  };
+
   const hasConfirmedPayments = items.some(
     (i) => i.key === 'payments' && i.status === 'Confirmed' && i.scopeTag === 'Included',
   );
   if (
     hasConfirmedPayments &&
     rawRequest.trim().length > 0 &&
-    !/\b(?:upi|gpay|google\s+pay|phonepe|paytm|stripe|razorpay|paypal|cash\s+on\s+delivery|cash-on-delivery|cod|credit\s+card|debit\s+card|cards?|net\s*banking)\b/i.test(
-      rawRequest,
+    !hasAffirmativeMatch(
+      /\b(?:upi|gpay|google\s+pay|phonepe|paytm|stripe|razorpay|paypal|cash\s+on\s+delivery|cash-on-delivery|cod|credit\s+card|debit\s+card|cards?|net\s*banking)\b/i,
     )
   ) {
     pushQuestion({
@@ -505,8 +538,8 @@ export function buildQuestions(
   if (
     hasConfirmedOrderTracking &&
     rawRequest.trim().length > 0 &&
-    !/\b(?:shiprocket|delhivery|courier|live|real[\s-]?time|status\s+updates?|simple\s+status)\b/i.test(
-      rawRequest,
+    !hasAffirmativeMatch(
+      /\b(?:shiprocket|delhivery|courier|live|real[\s-]?time|status\s+updates?|simple\s+status)\b/i,
     )
   ) {
     pushQuestion({
@@ -587,39 +620,6 @@ export function buildQuestions(
       { id: 'hr-book-sync', prompt: 'Booking: should appointments sync with Google/Outlook Calendar or stay manual?' },
       { id: 'hr-book-rules', prompt: 'Booking: what buffer time, capacity, or cancellation rules apply?' },
     ],
-  };
-
-  const hasSelfReversal = /\bactually\s*,?\s*(?:yes|we\s+(?:will|do|need)|add|include|scratch\s+that)\b/i.test(
-    rawRequest,
-  );
-
-  const hasAffirmativeMatch = (pattern: RegExp): boolean => {
-    let sawAffirmative = false;
-    let sawNegatedOrUnclear = false;
-
-    for (const seg of segmentMessage(rawRequest)) {
-      const m = pattern.exec(seg.text);
-      if (!m) {
-        continue;
-      }
-      // Keep question whenever clause expresses an unconfirmed "X or Y" choice
-      if (/\b(?:upi|card|paypal|stripe|razorpay|google|apple)\s+or\s+/i.test(seg.text)) {
-        sawNegatedOrUnclear = true;
-        continue;
-      }
-      const pol = classifyPolarity(seg.text, m.index);
-      if (pol.status === 'Confirmed' && pol.scopeTag === 'Included') {
-        sawAffirmative = true;
-      } else {
-        sawNegatedOrUnclear = true;
-      }
-    }
-
-    // Safe default for ambiguous / contradicted cases: keep the follow-up question
-    if (sawNegatedOrUnclear && hasSelfReversal) {
-      return false;
-    }
-    return sawAffirmative && !sawNegatedOrUnclear;
   };
 
   const DOMAIN_FOLLOWUP_PACKS: Readonly<

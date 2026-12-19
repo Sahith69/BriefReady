@@ -43,9 +43,19 @@ export function deriveProjectTitle(rawText: string, analysis: BriefAnalysis): st
 
 /** Formats concise budget + target date subtitle meta for paper headers. */
 export function deriveBriefMetaLine(analysis: BriefAnalysis): string {
-  const budget = analysis.items.find((i) => i.key === 'budget' && i.status !== 'Missing');
+  const budget = analysis.items.find(
+    (i) =>
+      i.key === 'budget' &&
+      i.status === 'Confirmed' &&
+      i.scopeTag !== 'Excluded' &&
+      i.scopeTag !== 'Deferred',
+  );
   const deadline = analysis.items.find(
-    (i) => (i.key === 'deadline_date' || i.key === 'deadline_cap') && i.status !== 'Missing',
+    (i) =>
+      (i.key === 'deadline_date' || i.key === 'deadline_cap') &&
+      i.status === 'Confirmed' &&
+      i.scopeTag !== 'Excluded' &&
+      i.scopeTag !== 'Deferred',
   );
   const parts: string[] = [];
   if (budget) {

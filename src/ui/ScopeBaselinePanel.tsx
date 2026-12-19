@@ -1,16 +1,17 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   classifyCreepFindingCalibration,
   computeBaselineContentHash,
   diffAgainstScopeBaseline,
   diffBaselineVersions,
   formatScopeReceipt,
+  sanitizeExportField,
   summarizeBaselineCounts,
 } from '../engine/index.ts';
 import type { ScopeBaseline, ScopeCreepDiffResult } from '../engine/index.ts';
-import { downloadTextFile } from './clipboardExport.ts';
+import { downloadJsonFile, downloadTextFile } from './clipboardExport.ts';
 import { CopyIcon, DownloadIcon, ShieldCheckIcon } from './Icons.tsx';
-import { loadCreepDiffDraft, saveCreepDiffDraft } from './storage.ts';
+import { exportBaselinesJson, loadCreepDiffDraft, saveCreepDiffDraft } from './storage.ts';
 
 interface ScopeBaselinePanelProps {
   hasInput: boolean;
@@ -94,16 +95,18 @@ export function ScopeBaselinePanel({
   const [ackQuote, setAckQuote] = useState('');
   const [importMode, setImportMode] = useState<'replace' | 'merge'>('merge');
   const [importError, setImportError] = useState<string | null>(null);
+  const baselineFileInputRef = useRef<HTMLInputElement | null>(null);
 
   const currentBaselineId = currentBaseline?.id ?? null;
   const currentBaselineVer = currentBaseline?.version ?? 1;
   if (prevBaselineId !== currentBaselineId) {
     setPrevBaselineId(currentBaselineId);
+    setAckQuote('');
     if (!currentBaseline) {
       setCreepInput('');
       setDiffResult(null);
       setReplyDrafts({});
-    } else if (creepInput.trim()) {
+    } else if (diffResult !== null && creepInput.trim()) {
       setDiffResult(
         diffAgainstScopeBaseline(currentBaseline, creepInput, { customVagueWords }),
       );
@@ -348,6 +351,7 @@ export function ScopeBaselinePanel({
               id="kn-creep-diff-input"
               className="kn-textarea"
               rows={3}
+              maxLength={100_000}
               aria-describedby="kn-creep-shortcut-hint"
               value={creepInput}
               onChange={(e) => {
@@ -433,7 +437,7 @@ export function ScopeBaselinePanel({
                           onClick={() =>
                             onCopyText(
                               'Unmapped Change Check',
-                              `Your latest message mentions items outside our automated check against locked baseline v${diffResult.baselineVersion ?? currentBaselineVer}:\n${diffResult.unmappedClauses.map((c) => `- "${c}"`).join('\n')}\nCould you confirm whether this is included in our current scope or a separate change request?`,
+                              `Your latest message mentions items outside our automated check against locked baseline v${diffResult.baselineVersion ?? currentBaselineVer}:\n${diffResult.unmappedClauses.map((c) => `- "${sanitizeExportField(c)}"`).join('\n')}\nCould you confirm whether this is included in our current scope or a separate change request?`,
                             )
                           }
                         >
@@ -617,13 +621,9 @@ export function ScopeBaselinePanel({
                   type="button"
                   className="btn-secondary btn-sm"
                   onClick={() =>
-                    downloadTextFile(
+                    downloadJsonFile(
                       `briefready-baselines-v${currentBaselineVer}.json`,
-                      JSON.stringify(
-                        { schemaVersion: 1, versions },
-                        null,
-                        2,
-                      ),
+                      exportBaselinesJson(versions),
                     )
                   }
                 >
@@ -641,28 +641,40 @@ export function ScopeBaselinePanel({
                     >
                       Import mode: {importMode}
                     </button>
-                    <label className="btn-secondary btn-sm" style={{ cursor: 'pointer' }}>
-                      <span>Import .json ({importMode})</span>
-                      <input
-                        type="file"
-                        accept="application/json,.json"
-                        style={{ display: 'none' }}
-                        onChange={(e) => {
-                          const file = e.target.files?.[0];
-                          if (!file) return;
-                          const reader = new FileReader();
-                          reader.onload = () => {
-                            const res = onImportBaselines(
-                              String(reader.result ?? ''),
-                              importMode,
-                            );
-                            setImportError(res.ok ? null : (res.error ?? 'Import failed.'));
-                          };
-                          reader.readAsText(file);
-                          e.target.value = '';
-                        }}
-                      />
-                    </label>
+                    <button
+                      type="button"
+                      className="btn-secondary btn-sm"
+                      onClick={() => {
+                        setImportError(null);
+                        baselineFileInputRef.current?.click();
+                      }}
+                    >
+                      Import .json ({importMode})
+                    </button>
+                    <input
+                      ref={baselineFileInputRef}
+                      type="file"
+                      accept="application/json,.json"
+                      className="sr-only"
+                      tabIndex={-1}
+                      aria-hidden="true"
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = '';
+                        if (!file) return;
+                        if (file.size > 500 * 1024) {
+                          setImportError('Imported file exceeds 500 KB limit.');
+                          return;
+                        }
+                        try {
+                          const text = await file.text();
+                          const res = onImportBaselines(text, importMode);
+                          setImportError(res.ok ? null : (res.error ?? 'Import failed.'));
+                        } catch {
+                          setImportError('Could not read the selected file.');
+                        }
+                      }}
+                    />
                   </>
                 )}
                 <button
@@ -710,6 +722,8 @@ export function ScopeBaselinePanel({
                     <input
                       type="text"
                       className="kn-input"
+                      aria-label="Client confirmation quote"
+                      maxLength={1000}
                       style={{ flex: 1, minWidth: '180px' }}
                       placeholder="Paste client confirmation quote (e.g. Yes, agreed!)"
                       value={ackQuote}

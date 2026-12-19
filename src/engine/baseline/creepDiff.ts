@@ -245,15 +245,27 @@ export function diffAgainstScopeBaseline(
   const nonExcludedDeadlineItems = parsed.items.filter(
     (i) => i.cardId === 'deadline' && i.scopeTag !== 'Excluded',
   );
-  const msgDateToken = extractNormalizedDateToken(stripNegatedDates(trimmed));
+  const strippedDatesText = stripNegatedDates(trimmed);
+  const msgDateToken = extractNormalizedDateToken(strippedDatesText);
   const relMention = extractRelativeTimelineMention(trimmed);
   const msgDateInfo = msgDateToken
     ? inspectExplicitDate(msgDateToken, options?.referenceDate)
     : null;
+  const dateClause = (() => {
+    if (!msgDateToken) return '';
+    const idx = strippedDatesText.toLowerCase().indexOf(msgDateToken.toLowerCase());
+    if (idx < 0) return strippedDatesText;
+    const before = strippedDatesText.slice(0, idx);
+    const after = strippedDatesText.slice(idx + msgDateToken.length);
+    const cStart = Math.max(before.lastIndexOf('.'), before.lastIndexOf('!'), before.lastIndexOf('?'), before.lastIndexOf(';'), before.lastIndexOf('\n')) + 1;
+    const nextStops = [after.indexOf('.'), after.indexOf('!'), after.indexOf('?'), after.indexOf(';'), after.indexOf('\n')].filter((n) => n >= 0);
+    const cEnd = nextStops.length > 0 ? idx + msgDateToken.length + Math.min(...nextStops) : strippedDatesText.length;
+    return strippedDatesText.slice(cStart, cEnd);
+  })();
   const isUnclearDate = Boolean(
     msgDateToken &&
       ((msgDateInfo && (!msgDateInfo.isValid || msgDateInfo.isAmbiguousOrder || msgDateInfo.isPast)) ||
-        TENTATIVE_DATE_RE.test(trimmed)),
+        TENTATIVE_DATE_RE.test(dateClause)),
   );
   const dateItemQuote =
     nonExcludedDeadlineItems.find((i) => i.quote)?.quote ?? msgDateToken ?? '';
@@ -388,7 +400,23 @@ export function diffAgainstScopeBaseline(
   }
 
   // 3. Numeric budget changes, additions, and approximate/unclear shifts
-  const msgBudget = extractNormalizedBudget(trimmed);
+  const strippedBudgetText = trimmed.replace(
+    /\bfrom\s+(?:₹|rs\.?|inr|\$|usd|€|eur|£|gbp)\s*[\d,]+(?:\.\d+)?(?:\s*[kKmM])?(?=\s+to\s+(?:₹|rs\.?|inr|\$|usd|€|eur|£|gbp)\s*[\d,])/gi,
+    ' ',
+  );
+  const msgBudget = extractNormalizedBudget(strippedBudgetText);
+  const budgetClause = (() => {
+    if (!msgBudget) return '';
+    const idx = strippedBudgetText.toLowerCase().indexOf(msgBudget.raw.toLowerCase());
+    if (idx < 0) return strippedBudgetText;
+    const before = strippedBudgetText.slice(0, idx);
+    const after = strippedBudgetText.slice(idx + msgBudget.raw.length);
+    const cStart = Math.max(before.lastIndexOf('.'), before.lastIndexOf('!'), before.lastIndexOf('?'), before.lastIndexOf(';'), before.lastIndexOf(','), before.lastIndexOf('\n')) + 1;
+    const nextStops = [after.indexOf('.'), after.indexOf('!'), after.indexOf('?'), after.indexOf(';'), after.indexOf('\n')].filter((n) => n >= 0);
+    const cEnd = nextStops.length > 0 ? idx + msgBudget.raw.length + Math.min(...nextStops) : strippedBudgetText.length;
+    return strippedBudgetText.slice(cStart, cEnd);
+  })();
+  const isApproxBudget = Boolean(msgBudget && APPROXIMATE_BUDGET_RE.test(budgetClause));
   const nonExcludedBudgetItem = parsed.items.find(
     (i) => i.key === 'budget' && i.scopeTag !== 'Excluded',
   );
@@ -402,7 +430,7 @@ export function diffAgainstScopeBaseline(
           (!baseCurrency || baseCurrency === msgBudget.currency)
         : msgBudget.digits === baseline.numericBudget.digits;
     if (!sameBudget) {
-      if (APPROXIMATE_BUDGET_RE.test(trimmed)) {
+      if (isApproxBudget) {
         const draft: Omit<ScopeCreepFinding, 'replyText'> = {
           id: 'creep-unclear-budget-shift',
           kind: 'unclear_shift',
@@ -431,7 +459,7 @@ export function diffAgainstScopeBaseline(
       }
     }
   } else if (!baseline.numericBudget && msgBudget && nonExcludedBudgetItem) {
-    if (APPROXIMATE_BUDGET_RE.test(trimmed)) {
+    if (isApproxBudget) {
       const draft: Omit<ScopeCreepFinding, 'replyText'> = {
         id: 'creep-unclear-new-budget',
         kind: 'unclear_shift',

@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import {
   DEFAULT_QUESTION_EXPORT_LIMIT,
   addChecklistItem,
@@ -10,6 +10,7 @@ import {
   formatQuestionsForCopy,
   formatScopeReceipt,
   markConflictClientInformed,
+  partitionChecklistItems,
   recordKeptLintWarning,
   removeChecklistItem,
   resolveAmbiguousMatch,
@@ -100,14 +101,29 @@ export function AppShell() {
   }, [theme]);
   const [reviewView, setReviewView] = useState<'intake' | 'review'>('intake');
   const demoBtnRef = useRef<HTMLButtonElement | null>(null);
+  const demoCloseTargetRef = useRef<'button' | 'main' | null>(null);
   const stepperRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
   const mobileTabRefs = useRef<Map<KnockTabId, HTMLButtonElement>>(new Map());
   const howBtnRef = useRef<HTMLButtonElement | null>(null);
   const privacyBtnRef = useRef<HTMLButtonElement | null>(null);
 
+  useEffect(() => {
+    if (!demoOpen && demoCloseTargetRef.current) {
+      const target = demoCloseTargetRef.current;
+      demoCloseTargetRef.current = null;
+      if (target === 'main') {
+        ws.mainRef.current?.focus();
+      } else {
+        demoBtnRef.current?.focus();
+      }
+    }
+  }, [demoOpen, ws.mainRef]);
+
+  const handleCloseInfoModal = useCallback(() => setInfoModal(null), []);
+
   const handleCloseDemo = () => {
+    demoCloseTargetRef.current = 'button';
     setDemoOpen(false);
-    demoBtnRef.current?.focus();
   };
 
   const handleLoadDemoIntoApp = async (id: DemoScenarioId) => {
@@ -126,6 +142,7 @@ export function AppShell() {
       creepDraft: null,
     });
     setReviewView('review');
+    demoCloseTargetRef.current = 'main';
     setDemoOpen(false);
     ws.showNotice(`Loaded ${scenario.label} into workspace.`);
   };
@@ -199,7 +216,10 @@ export function AppShell() {
       : ws.activeTab === 'brief'
         ? [briefMetaLine, `${ws.settledCardCount}/6 areas settled`].filter(Boolean).join(' · ')
         : ws.activeTab === 'checklist'
-          ? `${ws.analysis.checklist.filter((c) => c.kind === 'deliverable' && c.checked).length} of ${ws.analysis.checklist.filter((c) => c.kind === 'deliverable').length} completed · Unconfirmed items stay disabled`
+          ? (() => {
+              const deliv = partitionChecklistItems(ws.analysis.checklist).deliverables;
+              return `${deliv.filter((c) => c.checked).length} of ${deliv.length} completed · Unconfirmed items stay disabled`;
+            })()
           : ws.activeTab === 'replies'
             ? `${ws.openConflictCount} contradictory update${ws.openConflictCount === 1 ? '' : 's'} · ${ws.analysis.questions.length} open question${ws.analysis.questions.length === 1 ? '' : 's'}`
             : ws.activeScopeBaseline
@@ -336,7 +356,7 @@ export function AppShell() {
           aria-orientation="horizontal"
         >
           {stepperItems.map((step, i) => (
-            <span key={step.key} className="br-step-wrap">
+            <span key={step.key} role="none" className="br-step-wrap">
               {i > 0 && (
                 <span className="br-step-dot" aria-hidden="true">
                   ·
@@ -670,7 +690,7 @@ export function AppShell() {
 
       <InfoModal
         kind={infoModal}
-        onClose={() => setInfoModal(null)}
+        onClose={handleCloseInfoModal}
         howBtnRef={howBtnRef}
         privacyBtnRef={privacyBtnRef}
       />

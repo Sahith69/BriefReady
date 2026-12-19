@@ -155,15 +155,15 @@ export function ChecklistTab({
       const removedIdx = restoreRemoveFocusIdxRef.current;
       restoreRemoveFocusIdxRef.current = null;
       const nextRow =
-        analysis.checklist[removedIdx] ??
-        analysis.checklist[removedIdx - 1];
+        deliverableRows[removedIdx] ??
+        deliverableRows[removedIdx - 1];
       if (nextRow) {
         editBtnRefs.current.get(nextRow.id)?.focus();
       } else {
         deliverablesHeadingRef.current?.focus();
       }
     }
-  }, [editingId, analysis.checklist]);
+  }, [editingId, deliverableRows, analysis.checklist]);
 
   const handleAdd = (e: React.FormEvent) => {
     e.preventDefault();

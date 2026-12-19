@@ -169,6 +169,7 @@ export function DemoShowcase({
 
   useEffect(() => {
     lintTargetRef.current = scenario.lintEditText;
+    scheduleRef.current?.();
   }, [scenario.lintEditText]);
 
   useEffect(() => {
@@ -189,7 +190,8 @@ export function DemoShowcase({
     const maxScroll = Math.max(1, el.scrollHeight - el.clientHeight);
     const s = SCENES[Math.max(0, Math.min(SCENES.length - 1, idx))];
     const targetP = idx === 0 ? 0 : idx === SCENES.length - 1 ? 1 : (s.start + s.end) * 0.5;
-    el.scrollTo({ top: targetP * maxScroll, behavior: 'smooth' });
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+    el.scrollTo({ top: targetP * maxScroll, behavior: reduced ? 'auto' : 'smooth' });
   };
 
   useEffect(() => {
@@ -209,6 +211,7 @@ export function DemoShowcase({
             'button:not([disabled]), [href], [tabindex]:not([tabindex="-1"])',
           ),
         ).filter((el) => {
+          if (el.getClientRects().length === 0) return false;
           const scene = el.closest('.ds-scene');
           return !scene || scene.classList.contains('is-live');
         });
@@ -548,7 +551,14 @@ export function DemoShowcase({
           style={{ minHeight: '26px', padding: '2px 10px', borderRadius: '999px' }}
           aria-pressed={playing}
           onClick={() => {
-            if (!playing && activeScene === SCENES.length - 1) jumpToScene(0);
+            if (!playing && activeScene === SCENES.length - 1) {
+              const el = scrollerRef.current;
+              if (el) el.scrollTop = 0;
+              playingRef.current = true;
+              setPlaying(true);
+              scheduleRef.current?.();
+              return;
+            }
             setPlaying((p) => !p);
           }}
         >
