@@ -462,4 +462,28 @@ describe('Improvement 3: Locked Scope Baseline & ScopeCreep Diff', () => {
       ),
     ).toBe(true);
   });
+
+  it('handles negated old dates in Hinglish and English date replacement pivots', () => {
+    const base = createScopeBaseline(
+      analyzeBriefRequest('Ecommerce store with payments, deadline 20 March 2027.', {
+        referenceDate: new Date('2026-12-18T12:00:00Z'),
+      }),
+    );
+    const hinglishPivot = diffAgainstScopeBaseline(
+      base,
+      'Bhai 20 March nahi, 25 Jan 2027 tak launch karna padega ab, Republic Day sale hai.',
+      { referenceDate: new Date('2026-12-18T12:00:00Z') },
+    );
+    expect(hinglishPivot.findings.some((f) => f.kind === 'changed_date')).toBe(true);
+    expect(hinglishPivot.findings.find((f) => f.kind === 'changed_date')?.newItemText).toMatch(
+      /25\s+Jan\s+2027/i,
+    );
+
+    const englishPivot = diffAgainstScopeBaseline(
+      base,
+      'Not March 20, ship Jan 25 2027 instead.',
+      { referenceDate: new Date('2026-12-18T12:00:00Z') },
+    );
+    expect(englishPivot.findings.some((f) => f.kind === 'changed_date')).toBe(true);
+  });
 });

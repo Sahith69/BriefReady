@@ -655,7 +655,7 @@ export function extractClaimsFromSegment(
     );
     const isRangeOrApproxBudget =
       /\d+\s*-\s*\d+/.test(budgetQuote) ||
-      /\b(?:around|approx(?:imately)?|roughly)\b/i.test(budgetWin);
+      /\b(?:around|approx(?:imately)?|roughly)\b|\bke\s+aas[- ]?paas\b/i.test(budgetWin);
     const isUnclearBudget = isRangeOrApproxBudget || polarity.status === 'Unclear';
     const rangeMatch = /(\$|₹|€|£)?\s*(\d+(?:\.\d+)?)\s*-\s*(\d+(?:\.\d+)?)\s*([kKmM])\b/.exec(
       budgetQuote,
@@ -676,7 +676,9 @@ export function extractClaimsFromSegment(
       scopeTag: isUnclearBudget ? undefined : polarity.scopeTag,
       quote: budgetQuote,
       reason: isUnclearBudget
-        ? (polarity.reason ?? 'Approximate or range budget (confirm exact cap)')
+        ? (isRangeOrApproxBudget
+            ? 'Approximate or range budget (confirm exact cap)'
+            : (polarity.reason ?? 'Approximate or range budget (confirm exact cap)'))
         : polarity.reason,
       resolvesKeys: ['budget'],
     });

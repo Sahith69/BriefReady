@@ -340,6 +340,7 @@ const HINGLISH_EXCLUDE_PREDS: ReadonlyArray<RegExp> = [
 
 const HINGLISH_INCLUDE_PREDS: ReadonlyArray<RegExp> = [
   /\bchahiye\b/i,
+  /\bzaroori\s+hai\b/i,
   /\b(?:add|include|enable|build|make)\s+(?:(?:hi|bhi|toh?)\s+)?kar(?:o|na|ni|ne|ein|enge|unga|ungi|oon)?\b/i,
   /\b(?:add|include|daal|bana|laga)\s+(?:(?:hi|bhi|toh?)\s+)?do\b/i,
   /\b(?:banao|banana|banani|banwana|banwani|rakhna|rakho|daalna|daalo|lagana|lagao)\b/i,

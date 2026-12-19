@@ -525,4 +525,18 @@ describe('Hinglish Layer A & Layer B: fail-closed detection + SOV grammar', () =
     expect(survived).toBe(mutations.length);
     expect(wrongUnclear).toBe(0);
   });
+
+  it('handles zaroori hai, ke aas-paas approximate budgets, and multi-item abhi mat deferrals', () => {
+    const req = analyzeBriefRequest(
+      'Razorpay payments, search filter aur product gallery zaroori hai. Mobile app aur live chat abhi mat banao. Budget 18k ke aas-paas.',
+    );
+    expect(req.items.find((i) => i.key === 'search_filter')?.scopeTag).toBe('Included');
+    expect(req.items.find((i) => i.key === 'gallery')?.scopeTag).toBe('Included');
+    expect(req.items.find((i) => i.key === 'site_mobile_app')?.scopeTag).toBe('Deferred');
+    expect(req.items.find((i) => i.key === 'live_chat')?.scopeTag).toBe('Deferred');
+    const budget = req.items.find((i) => i.key === 'budget');
+    expect(budget?.status).toBe('Unclear');
+    expect(budget?.quote).toMatch(/18k ke aas-paas/i);
+    expect(budget?.reason).toMatch(/Approximate/i);
+  });
 });

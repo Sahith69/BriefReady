@@ -256,4 +256,25 @@ describe('Deep edge-case & workflow perfection suite (TDD)', () => {
     const port = analyzeBriefRequest('Need a portfolio website.');
     expect(port.questions.some((q) => q.id === 'q-dp-port-count')).toBe(true);
   });
+
+  it('gates deadline items on project intent and splits em-dash rationale after negated feature lists', () => {
+    const inquiry = analyzeBriefRequest(
+      "Are you free in Q1 2027 for some freelance consulting? Just checking your availability before my team figures out whether we're even doing a rebuild.",
+    );
+    expect(inquiry.items.some((i) => i.key === 'deadline_cap' || i.key === 'deadline_date')).toBe(false);
+
+    const realProject = analyzeBriefRequest('Need a bakery site, launch Q1 2027.');
+    expect(realProject.items.some((i) => i.key === 'deadline_cap' || i.key === 'deadline_date')).toBe(true);
+
+    const negatedDash = analyzeBriefRequest(
+      'No booking engine or ecommerce checkout—people wire transfer after calling.',
+    );
+    expect(negatedDash.items.filter((i) => i.scopeTag === 'Included')).toHaveLength(0);
+    const dashClause = negatedDash.coverage.find((s) => /booking engine/i.test(s.text));
+    expect(dashClause?.text).toBe('No booking engine or ecommerce checkout');
+    expect(dashClause?.text).not.toMatch(/wire transfer/i);
+
+    const positiveDash = analyzeBriefRequest('Need booking—people reserve online.');
+    expect(positiveDash.items.find((i) => i.key === 'booking')?.scopeTag).toBe('Included');
+  });
 });

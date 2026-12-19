@@ -121,14 +121,15 @@ export function segmentMessage(rawText: string): TextSegment[] {
         }
 
         if (atEndOrSpace) {
-          pushTrimmedSegment(segments, body, bodyBaseStart, segStart, endIdx + 1, isBullet);
+          pushWithNegatedDashSplit(segments, body, bodyBaseStart, segStart, endIdx + 1, isBullet);
           segStart = endIdx + 1;
           i = endIdx;
+          continue;
         }
       }
 
       if (segStart < body.length) {
-        pushTrimmedSegment(segments, body, bodyBaseStart, segStart, body.length, isBullet);
+        pushWithNegatedDashSplit(segments, body, bodyBaseStart, segStart, body.length, isBullet);
       }
     }
 
@@ -139,6 +140,45 @@ export function segmentMessage(rawText: string): TextSegment[] {
   }
 
   return segments;
+}
+
+function pushWithNegatedDashSplit(
+  out: TextSegment[],
+  source: string,
+  baseOffset: number,
+  from: number,
+  to: number,
+  isBullet: boolean,
+): void {
+  const piece = source.slice(from, to);
+  const dashMatch =
+    /\s*[—–]\s*|\s+-\s+|(?<=[a-z]{3})-(?=(?:people|users|customers|clients|we|they|our|because|since)\b)/i.exec(
+      piece,
+    );
+  if (dashMatch && dashMatch.index !== undefined) {
+    const leftPart = piece.slice(0, dashMatch.index).trim();
+    const rightPart = piece.slice(dashMatch.index + dashMatch[0].length).trim();
+    if (
+      rightPart.length > 0 &&
+      /^(?:no|not|without|skip|exclude|avoid)\b/i.test(leftPart) &&
+      leftPart.split(/\s+/).length <= 12 &&
+      !/\b(?:is|are|was|were|will|would|should|could|can|do|does|did|have|has|had|want|need)\b/i.test(
+        leftPart,
+      )
+    ) {
+      pushTrimmedSegment(out, source, baseOffset, from, from + dashMatch.index, isBullet);
+      pushTrimmedSegment(
+        out,
+        source,
+        baseOffset,
+        from + dashMatch.index + dashMatch[0].length,
+        to,
+        isBullet,
+      );
+      return;
+    }
+  }
+  pushTrimmedSegment(out, source, baseOffset, from, to, isBullet);
 }
 
 function pushTrimmedSegment(

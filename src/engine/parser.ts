@@ -353,6 +353,38 @@ export function analyzeBriefRequest(
     : dedupedItems;
   const reconciledItems = reconcileInitialContradictions(filteredDeduped);
 
+  // Drop deadline_date / deadline_cap on pure availability inquiries with no concrete project scope (FB2-EX-38).
+  const AVAILABILITY_ONLY_RE =
+    /\b(?:are\s+you\s+(?:free|available)|checking\s+(?:your\s+)?availability|free\s+in\s+Q[1-4]|before\s+(?:my|our)\s+team\s+figures?\s+out\s+whether)\b/i;
+  const BUILD_INTENT_RE =
+    /\b(?:build|redesign|rebuild|create|launch|develop|make)\s+(?:a|an|our|my|the)\b/i;
+  const hasConcreteScopeItem = reconciledItems.some(
+    (i) => i.cardId !== 'deadline' && i.status !== 'Missing',
+  );
+  const stripAvailabilityLead = rawText.replace(
+    /whether\s+we(?:'re|\s+are)\s+even\s+doing\s+a\s+\w+/gi,
+    '',
+  );
+  const shouldDropDeadlines =
+    !hasConcreteScopeItem &&
+    AVAILABILITY_ONLY_RE.test(rawText) &&
+    !BUILD_INTENT_RE.test(stripAvailabilityLead);
+  const droppedIds = new Set<string>();
+  const finalItems = shouldDropDeadlines
+    ? reconciledItems.filter((i) => {
+        if (i.key === 'deadline_date' || i.key === 'deadline_cap') {
+          droppedIds.add(i.id);
+          return false;
+        }
+        return true;
+      })
+    : reconciledItems;
+  if (droppedIds.size > 0) {
+    for (const cov of coverage) {
+      cov.linkedItemIds = cov.linkedItemIds.filter((id) => !droppedIds.has(id));
+    }
+  }
+
   const emptyCards = {} as Record<CardId, ScopeCard>;
   for (const cardId of Object.keys(CARD_TITLES) as CardId[]) {
     emptyCards[cardId] = {
@@ -368,7 +400,7 @@ export function analyzeBriefRequest(
   return recomputeAnalysis({
     messages,
     cards: emptyCards,
-    items: reconciledItems,
+    items: finalItems,
     coverage,
     checklist: [],
     questions: [],
