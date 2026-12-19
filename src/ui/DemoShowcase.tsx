@@ -133,6 +133,8 @@ export function DemoShowcase({
   const [playing, setPlaying] = useState(false);
   const [activeScene, setActiveScene] = useState(0);
 
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const exitBtnRef = useRef<HTMLButtonElement | null>(null);
   const scrollerRef = useRef<HTMLDivElement | null>(null);
   const progressRef = useRef<HTMLDivElement | null>(null);
   const aura1Ref = useRef<HTMLDivElement | null>(null);
@@ -159,6 +161,7 @@ export function DemoShowcase({
   const flagRefs = useRef<Array<HTMLDivElement | null>>([]);
   const ctaRef = useRef<HTMLDivElement | null>(null);
   const playingRef = useRef(false);
+  const scheduleRef = useRef<(() => void) | null>(null);
 
   const scenario = DEMO_SCENARIOS[scenarioId];
   const copy = COPY[scenarioId];
@@ -170,7 +173,14 @@ export function DemoShowcase({
 
   useEffect(() => {
     playingRef.current = playing;
+    if (playing) {
+      scheduleRef.current?.();
+    }
   }, [playing]);
+
+  useEffect(() => {
+    exitBtnRef.current?.focus();
+  }, []);
 
   const jumpToScene = (idx: number) => {
     const el = scrollerRef.current;
@@ -193,6 +203,26 @@ export function DemoShowcase({
       } else if (e.key === 'ArrowUp' || e.key === 'PageUp') {
         e.preventDefault();
         jumpToScene(Math.max(0, activeScene - 1));
+      } else if (e.key === 'Tab' && rootRef.current) {
+        const focusables = Array.from(
+          rootRef.current.querySelectorAll<HTMLElement>(
+            'button:not([disabled]), [href], [tabindex]:not([tabindex="-1"])',
+          ),
+        ).filter((el) => {
+          const scene = el.closest('.ds-scene');
+          return !scene || scene.classList.contains('is-live');
+        });
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        const active = document.activeElement as HTMLElement | null;
+        if (e.shiftKey && (active === first || !active || !rootRef.current.contains(active))) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && (active === last || !active || !rootRef.current.contains(active))) {
+          e.preventDefault();
+          first.focus();
+        }
       }
     };
     window.addEventListener('keydown', onKey);
@@ -389,7 +419,16 @@ export function DemoShowcase({
       }
     };
 
+    const schedule = () => {
+      if (!rafId) {
+        lastTime = performance.now();
+        rafId = requestAnimationFrame(tick);
+      }
+    };
+    scheduleRef.current = schedule;
+
     const tick = (now: number) => {
+      rafId = 0;
       const dt = Math.min(0.05, (now - lastTime) / 1000);
       lastTime = now;
       const maxScroll = Math.max(1, el.scrollHeight - el.clientHeight);
@@ -397,6 +436,7 @@ export function DemoShowcase({
         const nextTop = el.scrollTop + maxScroll * dt * 0.045;
         if (nextTop >= maxScroll) {
           el.scrollTop = maxScroll;
+          playingRef.current = false;
           setPlaying(false);
         } else {
           el.scrollTop = nextTop;
@@ -404,27 +444,36 @@ export function DemoShowcase({
       }
       const targetP = clamp01(el.scrollTop / maxScroll);
       smoothP = reduced ? targetP : smoothP + (targetP - smoothP) * 0.22;
-      if (Math.abs(targetP - smoothP) < 0.0004) smoothP = targetP;
-      paint(smoothP);
-      rafId = requestAnimationFrame(tick);
+      if (playingRef.current || Math.abs(targetP - smoothP) >= 0.0004) {
+        paint(smoothP);
+        rafId = requestAnimationFrame(tick);
+      } else {
+        smoothP = targetP;
+        paint(smoothP);
+      }
     };
 
     const pauseOnUserScroll = () => {
       if (playingRef.current) setPlaying(false);
     };
+    el.addEventListener('scroll', schedule, { passive: true });
     el.addEventListener('wheel', pauseOnUserScroll, { passive: true });
     el.addEventListener('touchstart', pauseOnUserScroll, { passive: true });
+    window.addEventListener('resize', schedule, { passive: true });
     paint(0);
-    rafId = requestAnimationFrame(tick);
     return () => {
-      cancelAnimationFrame(rafId);
+      scheduleRef.current = null;
+      if (rafId) cancelAnimationFrame(rafId);
+      el.removeEventListener('scroll', schedule);
       el.removeEventListener('wheel', pauseOnUserScroll);
       el.removeEventListener('touchstart', pauseOnUserScroll);
+      window.removeEventListener('resize', schedule);
     };
   }, []);
 
   return (
     <div
+      ref={rootRef}
       className="ds-root"
       role="dialog"
       aria-modal="true"
@@ -470,7 +519,7 @@ export function DemoShowcase({
             <span className="br-theme-icon is-sun" aria-hidden="true"><SunIcon size={13} /></span>
             <span className="br-theme-icon is-moon" aria-hidden="true"><MoonIcon size={13} /></span>
           </button>
-          <button type="button" className="btn-paper-primary btn-sm" onClick={onClose}>
+          <button ref={exitBtnRef} type="button" className="btn-paper-primary btn-sm" onClick={onClose}>
             Exit
           </button>
         </div>

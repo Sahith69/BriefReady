@@ -78,6 +78,7 @@ describe('BriefReady production UI rendering, persistence, and XSS safety', () =
 
     const reviewHtml = renderToStaticMarkup(
       <RequestReviewTab
+        mode="review"
         rawText={sample}
         hasInput
         analysis={analysis}
@@ -228,6 +229,7 @@ describe('BriefReady production UI rendering, persistence, and XSS safety', () =
 
     const reviewHtml = renderToStaticMarkup(
       <RequestReviewTab
+        mode="review"
         rawText={sample}
         hasInput
         analysis={analysis}
@@ -300,6 +302,7 @@ describe('BriefReady production UI rendering, persistence, and XSS safety', () =
 
     const reviewHtml = renderToStaticMarkup(
       <RequestReviewTab
+        mode="review"
         rawText={raw}
         hasInput
         analysis={analysis}
@@ -416,6 +419,8 @@ describe('BriefReady production UI rendering, persistence, and XSS safety', () =
     const shortAnalysis = analyzeBriefRequest(shortText);
     const shortHtml = renderToStaticMarkup(
       <RequestReviewTab
+        mode="review"
+        defaultSubTab="source"
         rawText={shortText}
         hasInput
         analysis={shortAnalysis}
@@ -433,8 +438,10 @@ describe('BriefReady production UI rendering, persistence, and XSS safety', () =
         : `Requirement line ${idx + 1} with appointment booking and contact form details.`,
     ).join('\n');
     const longAnalysis = analyzeBriefRequest(longText);
-    const longHtml = renderToStaticMarkup(
+    const longSourceHtml = renderToStaticMarkup(
       <RequestReviewTab
+        mode="review"
+        defaultSubTab="source"
         rawText={longText}
         hasInput
         analysis={longAnalysis}
@@ -443,8 +450,19 @@ describe('BriefReady production UI rendering, persistence, and XSS safety', () =
         onSwitchTab={() => {}}
       />,
     );
-    expect(longHtml).toContain('Expand');
-    expect(longHtml).toContain('Collapsed for long brief');
+    expect(longSourceHtml).toContain('Expand');
+    expect(longSourceHtml).toContain('Collapsed for long brief');
+    const longHtml = renderToStaticMarkup(
+      <RequestReviewTab
+        mode="review"
+        rawText={longText}
+        hasInput
+        analysis={longAnalysis}
+        onChangeRawText={() => {}}
+        onPickAmbiguousMatch={() => {}}
+        onSwitchTab={() => {}}
+      />,
+    );
     expect(longHtml).toContain('Showing 1–5 of 12 · Page 1 of 3');
     expect(longHtml).toContain('Confirmed (12)');
     expect(longHtml).toContain('Unclear (1)');
@@ -598,6 +616,8 @@ describe('BriefReady production UI rendering, persistence, and XSS safety', () =
     const replied = applyClientReply(base, '4 pages, launch May 20, 2027.');
     const html = renderToStaticMarkup(
       <RequestReviewTab
+        mode="review"
+        defaultSubTab="source"
         rawText={longText}
         hasInput
         analysis={replied}
@@ -638,6 +658,20 @@ describe('BriefReady production UI rendering, persistence, and XSS safety', () =
     });
     const reviewHtml = renderToStaticMarkup(
       <RequestReviewTab
+        mode="review"
+        rawText={messy}
+        hasInput
+        analysis={messyAnalysis}
+        customVagueWords={['flashy']}
+        onChangeCustomVagueWords={() => {}}
+        onChangeRawText={() => {}}
+        onPickAmbiguousMatch={() => {}}
+        onSwitchTab={() => {}}
+      />,
+    );
+    const intakeHtml = renderToStaticMarkup(
+      <RequestReviewTab
+        mode="intake"
         rawText={messy}
         hasInput
         analysis={messyAnalysis}
@@ -649,8 +683,8 @@ describe('BriefReady production UI rendering, persistence, and XSS safety', () =
       />,
     );
     expect(reviewHtml).toContain('split clause');
-    expect(reviewHtml).toContain('Custom vague words');
-    expect(reviewHtml).toContain('Remove custom vague word: flashy');
+    expect(intakeHtml).toContain('Custom vague words');
+    expect(intakeHtml).toContain('Remove custom vague word: flashy');
 
     const store = createMemoryStorage();
     saveCustomVagueWords(['flashy', 'kitschy'], store);
@@ -749,9 +783,10 @@ describe('BriefReady production UI rendering, persistence, and XSS safety', () =
     const shellHtml = renderToStaticMarkup(<AppShell />);
     expect(shellHtml).toContain('role="tabpanel" aria-label="Review &amp; Quotes"');
 
-    // 3. RequestReviewTab custom vague remove button satisfies 24x24px minimum target
+    // 3. IntakePane custom vague remove button satisfies 24x24px minimum target
     const reviewHtml = renderToStaticMarkup(
       <RequestReviewTab
+        mode="intake"
         rawText="Make it punchy"
         hasInput
         analysis={analyzeBriefRequest('Make it punchy', { customVagueWords: ['punchy'] })}

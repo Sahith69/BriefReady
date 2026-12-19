@@ -87,6 +87,10 @@ export function AppShell() {
   useEffect(() => {
     if (typeof document !== 'undefined') {
       document.documentElement.dataset.theme = theme;
+      const meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) {
+        meta.setAttribute('content', theme === 'dark' ? '#0c0e13' : '#f7f7f5');
+      }
     }
     try {
       window.localStorage.setItem('briefready.theme.v1', theme);

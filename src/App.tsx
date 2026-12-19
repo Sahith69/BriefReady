@@ -1,6 +1,8 @@
 import { Component } from 'react';
 import type { ReactNode } from 'react';
-import './App.css';
+import './styles/layout.css';
+import './styles/primitives.css';
+import './styles/workspace.css';
 import { AppShell } from './ui/AppShell.tsx';
 import { clearSavedWorkspace } from './ui/storage.ts';
 
